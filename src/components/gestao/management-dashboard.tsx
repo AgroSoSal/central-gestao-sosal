@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Suspense } from "react"
 import { Activity, ArrowUpRight, BarChart3, Boxes, CalendarDays, CircleAlert, Landmark, ShoppingCart, Users, Wallet } from "lucide-react"
 import { ExportDashboardCsv } from "./export-dashboard-csv"
+import { RemunerationSimulators, type ManagerTarget } from "./remuneration-simulators"
 import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { assessOtbGoLive, type OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
@@ -10,7 +11,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { summarizeDashboardSales, dashboardReference, type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 
 type Module = "estoque" | "financeiro" | "comercial" | "sop" | "diretoria" | "comissoes" | "inadimplencia"
-type Params = Promise<{ mes?: string; filial?: string }>
+type Params = Promise<{ mes?: string; filial?: string; metaMes?: string }>
 type Row = Record<string, unknown>
 type Metric = { label: string; value: number | null; kind?: "money" | "days" | "percent" | "number" }
 type Column = { key: string; label: string; kind?: Metric["kind"] }
@@ -21,6 +22,7 @@ const branchNames: Record<string,string> = {BDS:"Bandeirantes",CG:"Campo Grande"
 const moduleIcons = {estoque:Boxes,financeiro:Wallet,comercial:BarChart3,sop:CalendarDays,diretoria:Landmark,comissoes:Users,inadimplencia:Activity}
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
+const percentage = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 })
 function numeric(value: unknown): number | null {
   if (value === null || value === undefined || value === "" || (typeof value !== "number" && typeof value !== "string")) return null
   const n = Number(value)
@@ -36,7 +38,7 @@ function format(value: unknown, kind?: Metric["kind"]) {
   if (!kind) return value == null || value === "" ? "—" : String(value)
   const n = numeric(value)
   if (n === null) return "—"
-  return kind === "money" ? money.format(n) : kind === "percent" ? decimal.format(n * 100) + "%" : decimal.format(n) + (kind === "days" ? " d" : "")
+  return kind === "money" ? money.format(n) : kind === "percent" ? percentage.format(n * 100) + "%" : decimal.format(n) + (kind === "days" ? " d" : "")
 }
 const c = (key: string, label: string, kind?: Metric["kind"]): Column => ({ key, label, kind })
 const m = (label: string, value: number | null, kind: Metric["kind"] = "money"): Metric => ({ label, value, kind })
@@ -56,9 +58,11 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Campo_Grande", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
   const params = await searchParams
   const month = typeof params.mes === "string" && /^20(?:2[5-9]|3[0-5])-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : parts.slice(0, 7)
+  const metaMes=typeof params.metaMes==="string" && /^202[456]-(0[1-9]|1[0-2])$/.test(params.metaMes) && params.metaMes<="2026-10"?params.metaMes:month>="2024-01"&&month<="2026-10"?month:"2026-10"
   const filial = typeof params.filial === "string" && branches.includes(params.filial) ? params.filial : ""
   const filter = (rows: Row[]) => filial ? rows.filter(r => r.filial === filial) : rows
   const metrics: Metric[] = [], sections: Section[] = []
+  let managerTargets: ManagerTarget[] = []
   async function rpc(name: string, args?: Record<string, unknown>) {
     const { data, error } = await db!.rpc(name, args)
     return { rows: !error && Array.isArray(data) ? data as Row[] : [], error: Boolean(error) || !Array.isArray(data) }
@@ -104,6 +108,9 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       sections.push({title:"Metas por linha · rede",source:"Zacarini · metas de referência e vendido SISCOM; consultar origem da meta por competência.",rows:lines,columns:[c("linha","Linha"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação")],error:config.error||current.error})
     }
     if (module==="comercial") {
+      const targets=await rpc("fn_gestao_metas_vendedores_238",{p_mes:metaMes+"-01"})
+      const individuals=filter(targets.rows)
+      sections.push({title:"Metas individuais · "+metaMes,source:"Zacarini 2.3.8, tbMetasVend, 894 registros jan/2024–out/2026; confronto por código e filial com vendido SISCOM, linhas 1–4. Filtro de competência individual independente.",rows:individuals,columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("meta_saude","Saúde","money"),c("meta_nutricao","Nutrição","money"),c("meta_pastagem","Pastagem","money"),c("meta_outros","Outros","money"),c("meta_total","Meta total","money"),c("vendido","Vendido","money"),c("atingimento","Atingimento","percent"),c("situacao","Situação")],error:targets.error,warning:"Não associa código ausente, repetido ou sem venda localizada. Metas originais não são alteradas; desempenho de períodos sem base fica vazio."})
       const vendors=await rpc("fn_gestao_vendedores_mes",{p_mes:month+"-01"})
       sections.push({title:"Ranking por vendedor e filial",source:"SISCOM · linhas 1–4; vendido e saída são visões diferentes, não somar. Margem = lucro líquido da saída / venda bruta da saída.",rows:filter(vendors.rows),columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("vendido","Vendido","money"),c("saida","Saída bruta","money"),c("lucro_saida","Lucro saída","money"),c("margem","Margem saída","percent")],error:vendors.error})
     }
@@ -218,6 +225,14 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     sections.unshift({title:"Conferência com referência oficial · rede",source:"Aceite cadastrado do relatório de faturamento; não inclui recebimento. Divergências não são corrigidas automaticamente.",rows,columns:[c("indicador","Indicador"),c("referencia","Referência"),c("apurado","Apurado"),c("diferenca","Diferença"),c("situacao","Situação")],error:audit.error,warning:audit.rows.some(r=>r.situacao!=="Confere")?"Referência ausente ou divergente: não considerar a comissão homologada.":undefined})
   }
   if (module==="inadimplencia" || module==="diretoria") {
+    const pdd=await rpc("fn_gestao_inadimplencia_pdd_238",{p_filial:filial||null})
+    const active=pdd.rows.filter(r=>r.carteira_ativa===true)
+    const late=active.filter(r=>Number(r.ordem)>=2)
+    const totalPdd=sum(pdd.rows.filter(r=>Number(r.ordem)<=6),"pdd")
+    metrics.push(m("Carteira ativa · 360 dias",sum(active,"valor")),m("Vencido ativo",sum(late,"valor")),m("Inadimplência da carteira ativa",ratio(sum(late,"valor"),sum(active,"valor")),"percent"),m("PDD · política Zacarini",totalPdd))
+    sections.push({title:"Idade da carteira e PDD · Zacarini 2.3.8",source:"Inadimplência, B7/G11:G16: posição na data da carga de receber; 360d carteira ativa; cartões e quatro prefixos de empresas do grupo excluídos. Distinta da carteira geral SISCOM.",rows:pdd.rows,columns:[c("faixa","Faixa"),c("titulos","Títulos","number"),c("valor","Valor","money"),c("pct_carteira","% carteira cliente","percent"),c("taxa_pdd","Taxa PDD","percent"),c("pdd","PDD","money"),c("data_base","Data-base")],error:pdd.error,warning:"Provisão indicativa conforme política da referência, não lançamento contábil."})
+    const collection=await rpc("fn_gestao_cobranca_238",{p_filial:filial||null})
+    sections.push({title:"Receber Vencidos · classificação de cobrança",source:"Zacarini 2.3.8: grupo, PERDAS, >1825d, KOHL, ≤90d, ≤365d, jurídico, nessa ordem. Data-base da carga atual, não fotografia antiga da semana do fluxo.",rows:collection.rows.map(r=>({...r,entra:r.entra_fluxo===true?"Sim":"Não"})),columns:[c("classe","Classe"),c("titulos","Títulos","number"),c("valor","Principal","money"),c("entra","Elegível fluxo"),c("data_base","Data-base")],error:collection.error,warning:"Elegibilidade não garante recuperação; perda provável exige avaliação contábil/jurídica. Ajustes manuais por título não disponíveis nesta visão somente leitura."})
     const quality=await rpc("fn_gestao_inadimplencia_qualidade")
     const rows=quality.rows.map(r=>({...r,situacao:r.homologado===true?"Homologado":"Em revisão"}))
     sections.push({title:"Qualidade do histórico de recebimentos · rede",source:"Auditoria da base normalizada; grupos repetidos são candidatos à revisão, não exclusões automáticas.",rows,columns:[c("grupos_repetidos","Grupos repetidos","number"),c("registros_adicionais","Registros adicionais","number"),c("grupos_campos_iguais","Grupos com campos iguais","number"),c("ultima_carga","Última carga"),c("ultimo_aceite","Último aceite"),c("situacao","Situação")],error:quality.error,warning:rows.some(r=>r.situacao!=="Homologado")?"Histórico provisório. Conferir possíveis pagamentos distintos antes de deduplicar.":undefined})
@@ -229,12 +244,42 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   if ((module==="financeiro"||module==="diretoria") && !filial) {
     const reference=await rpc("fn_gestao_zacarini_238_financeiro_ref")
     const refRows=(tipo:string)=>reference.rows.filter(r=>r.tipo===tipo).map(r=>r.dados as Row)
-    sections.push({title:"DRE 2026 · setembro e acumulado",source:"Zacarini 2.3.8, DRE 2026, mês selecionado na planilha = setembro. Fotografia consolidada de Zacarini e empresas de serviço; independente do filtro de competência.",rows:refRows("dre_setembro_2026"),columns:[c("rubrica","Rubrica"),c("projetado","Orçado mês","money"),c("realizado","Realizado mês","money"),c("desvio","Desvio","money"),c("acum_projetado","Orçado acumulado","money"),c("acum_realizado","Realizado acumulado","money"),c("ano_projetado","Orçado anual","money"),c("ano_replanejado","Replanejado anual","money")],error:reference.error,warning:"Valores históricos da referência, não DRE recalculada com a base atual. Competências adicionais e conciliação contábil pendentes."})
+    if (["2026","2027"].includes(month.slice(0,4))) {
+      const dre=await rpc("fn_gestao_dre_ref_238",{p_mes:month+"-01"})
+      const rows=dre.rows.map(r=>{
+        const kind=r.unidade==="percent"?"percent":"money"
+        const actual=numeric(r.realizado),planned=numeric(r.projetado)
+        return {...r,projetado:format(r.projetado,kind),realizado:format(r.realizado,kind),desvio:format(actual===null||planned===null?null:actual-planned,kind),replanejado_mes:format(r.replanejado_mes,kind),acum_projetado:format(r.acum_projetado,kind),acum_realizado:format(r.acum_realizado,kind),ano_projetado:format(r.ano_projetado,kind),ano_replanejado:format(r.ano_replanejado,kind)}
+      })
+      sections.push({title:"DRE consolidada · "+month,source:"Orc_Dados 2.3.8 · fórmulas SUMPRODUCT por grupo/item, mês, acumulado e total anual. Realizado de 2026 disponível somente jan–set. 2027 = orçamento, sem realizado.",rows,columns:[c("rubrica","Rubrica"),c("projetado","Orçado mês"),c("realizado","Realizado mês"),c("desvio","Desvio"),c("replanejado_mes","Replanejado mês"),c("acum_projetado","Orçado acumulado"),c("acum_realizado","Realizado acumulado"),c("ano_projetado","Orçado anual"),c("ano_replanejado","Replanejado anual")],error:dre.error,warning:"Recalculado a partir da base da planilha; ainda não é DRE contábil atualizada automaticamente. Meses sem realizado não são zerados."})
+      const detail=await rpc("fn_gestao_fin_detalhe_238",{p_tipo:"orcamento",p_mes:month+"-01"})
+      sections.push({title:"Orçamento e DRE · detalhe por item",source:"Orc_Dados · "+month+" · Projetado/Realizado/Replanejado são cenários separados; não somá-los.",rows:detail.rows.map(r=>r.dados as Row),columns:[c("grupo","Grupo"),c("item","Item"),c("tipo","Cenário"),c("valor","Mês","money"),c("total","Ano","money")],error:detail.error})
+    }
+
     const budget=refRows("orcamento_2027")
     const budgetColumns=[c("mes","Mês"),c("receita","Receita bruta","money"),c("impostos","Impostos","money"),c("receita_liquida","Receita líquida","money"),c("cmv","CMV","money"),c("lucro_bruto","Lucro bruto","money"),c("logistica","Logística","money"),c("pessoal","Pessoal","money"),c("administrativo","Administrativo","money"),c("industrial","Industrial","money"),c("taxas","Taxas","money"),c("marketing","Marketing","money"),c("despesas","Total despesas","money"),c("ebitda","EBITDA","money"),c("financeiras","Despesas financeiras","money"),c("outros_tributos","Outros tributos","money"),c("lucro","Lucro líquido","money"),c("investimentos","Investimentos","money"),c("resultado","Após investimentos","money")]
     sections.push({title:"Orçamento 2027 · DRE consolidada",source:"Zacarini 2.3.8, Orçamento 2027, projetado por mês; subtotais recalculados pelas rubricas originais. Não equivale à soma das metas de venda por loja (incluem lojas futuras).",rows:budget,columns:budgetColumns,error:reference.error,chart:"receita",chartLabel:"mes",warning:"Orçamento de referência, não homologação ou autorização de gasto. Detalhamento por item e loja ainda pendente."})
     sections.push({title:"Dívidas · calendário de 2026",source:"Zacarini 2.3.8, Dívidas, linhas 6–10; juros e amortização com sinais originais. Cronograma do arquivo, não posição bancária atual.",rows:refRows("dividas_2026"),columns:[c("mes","Mês"),c("juros","Juros","money"),c("amortizacao","Amortização","money"),c("servico","Serviço da dívida","money"),c("captacoes","Captações","money"),c("fluxo","Fluxo líquido","money")],error:reference.error,warning:"Não utilizar para liquidar dívidas ou liberar OTB sem validar contratos e extratos."})
     sections.push({title:"Fluxo Previsto × Real · semanas da referência",source:"Zacarini 2.3.8, Fluxo Previsto x Real, linhas 15–19. Períodos originais preservados, inclusive sobreposição; não somar semanas.",rows:refRows("fluxo_previsto_real"),columns:[c("inicio","Início"),c("fim","Fim"),c("saldo_inicial","Saldo inicial","money"),c("entradas_previstas","Entradas previstas","money"),c("entradas_realizadas","Entradas realizadas","money"),c("desvio_entradas","Desvio entradas","percent"),c("saidas_previstas","Saídas previstas","money"),c("saidas_realizadas","Saídas realizadas","money"),c("desvio_saidas","Desvio saídas","percent"),c("saldo_previsto","Saldo previsto","money"),c("saldo_bancario","Saldo bancário","money")],error:reference.error,warning:"Cinco fotografias, quatro com realizado preenchido; captura automática e conciliação futura ainda pendentes."})
+  }
+  if ((module==="financeiro"||module==="diretoria") && !filial) {
+    for (const tipo of ["divida","lojas","grupo","fluxo"]) {
+      if(tipo==="divida"&&!month.startsWith("2026"))continue
+      const r=await rpc("fn_gestao_fin_detalhe_238",{p_tipo:tipo,p_mes:month+"-01"})
+      const rows=r.rows.map(x=>x.dados as Row)
+      if(tipo==="divida")sections.push({title:"Dívidas · contratos · "+month,source:"Divida_Dados · 60 registros de juros, amortizações e captações; calendário original de 2026, não saldo devedor atual.",rows,columns:[c("instituicao","Instituição"),c("credor","Credor"),c("contrato","Contrato"),c("tipo","Tipo"),c("valor","Mês","money"),c("total","Ano","money")],error:r.error})
+      if(tipo==="lojas")sections.push({title:"Orçamento 2027 · venda prevista por loja e canal",source:"Orçamento 2027, linhas 44–55. Inclui expansão e canais; receita orçada consolidada permanece fixa na referência.",rows,columns:[c("loja","Loja/canal"),c("valor_mes","Mês selecionado em 2027","money"),c("total","Venda anual","money"),c("receita_orcada","Receita orçada","money")],error:r.error,warning:"A planilha não traz despesas/EBITDA por loja em 2027. Não ratear artificialmente."})
+      if(tipo==="grupo")sections.push({title:"Empresas do Grupo · despesas e transferências",source:"Empresas do Grupo, 40 posições jan–out/2026 de A3, RZ, JH e PC. Diferença registro = extrato recebido menos pagamentos e transferências registradas. Consolidação usa despesa econômica, não soma repasse com despesa.",rows,columns:[c("mes","Mês"),c("empresa","Empresa"),c("despesas","Despesas","money"),c("pagamentos","Pagamentos Zacarini","money"),c("transferencias","Transferências","money"),c("recebido_extrato","Recebido extrato","money"),c("diferenca_despesas","Recebido menos despesa (registros)","money"),c("diferenca_registro","Diferença extrato","money")],error:r.error,warning:"Fotografia histórica, não conciliação bancária atual. IOF de R$ 3,69 da Zacarini em março permanece fora das quatro empresas."})
+      if(tipo==="fluxo")sections.push({title:"Fluxo Histórico · fotografias por item",source:"Fluxo_Histórico, 81 linhas congeladas na planilha; não substituir os valores previstos por realizados.",rows,columns:[c("inicio","Início"),c("fim","Fim"),c("grupo","Grupo"),c("item","Item"),c("previsto","Previsto","money"),c("foto","Data da foto")],error:r.error,warning:"A captura recorrente de novas previsões oficiais ainda depende da homologação do motor 26 semanas."})
+    }
+  }
+  if(module==="comissoes"){
+    const targets=await rpc("fn_gestao_rem_metas_238",{p_mes:month+"-01"})
+    const porte=await rpc("fn_gestao_rem_porte_238",{p_ano:Number(month.slice(0,4))})
+    const rows=filter(targets.rows).map(r=>({...r,fechado:r.fechado==="S"?"Sim":"Não"}))
+    sections.push({title:"Rem Metas · gerentes de loja · "+month,source:"Zacarini 2.3.8 Rem Metas; 105 registros de out/2026 a dez/2027, incluindo Cassilândia futura. Meta de margem consolidada usa mix real das linhas se sem ajuste manual.",rows,columns:[c("filial","Loja"),c("meta_nutricao","Nutrição","money"),c("meta_saude","Saúde","money"),c("meta_pastagem","Pastagem","money"),c("meta_outros","Outros","money"),c("meta_vendas","Venda meta","money"),c("margem_nutricao","Margem Nutrição","percent"),c("margem_saude","Margem Saúde","percent"),c("margem_pastagem","Margem Pastagem","percent"),c("margem_outros","Margem Outros","percent"),c("meta_dde","DDE máximo","days"),c("meta_despesas","Despesas","money"),c("meta_inadimplencia","Inadimplência máx.","percent"),c("meta_clientes","Clientes ativos","percent"),c("porte_ref","Porte ref."),c("fechado","Fechado")],error:targets.error,warning:"A fonte não possui nenhum mês marcado como fechado. Não existe prêmio homologado nesta referência."})
+    sections.push({title:"Porte vigente · faturamento anual fechado",source:"Rem Parâmetros, linhas 89–104; usa exercício civil anterior completo. Ano de 2026 ainda aberto no arquivo.",rows:filter(porte.rows),columns:[c("filial","Filial"),c("ano_base","Exercício"),c("receita_siscom","Receita na base","money"),c("meses","Meses","number"),c("receita_fechada","Receita fechada","money"),c("porte","Porte")],error:porte.error})
+    managerTargets=rows.map(r=>({filial:String(r.filial),annualRevenue:numeric(porte.rows.find(p=>p.filial===r.filial)?.receita_fechada),sales:numeric(r.meta_vendas),margins:[numeric(r.margem_nutricao),numeric(r.margem_saude),numeric(r.margem_pastagem),numeric(r.margem_outros)],overrideMargin:numeric(r.meta_margem_consolidada),dde:numeric(r.meta_dde),expenses:numeric(r.meta_despesas),delinquency:numeric(r.meta_inadimplencia),customers:numeric(r.meta_clientes)}))
   }
   const ModuleIcon=moduleIcons[module]
   return <main className="mx-auto w-full max-w-[1520px] min-w-0 space-y-6 pb-12 pt-6 text-slate-100">
@@ -244,12 +289,14 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     <nav aria-label="Módulos gerenciais" className="flex flex-wrap gap-2 rounded-xl border border-slate-700 p-3"><Link href="/compras" className="rounded-lg px-3 py-2 text-sm text-cyan-200 hover:bg-slate-800"><span className="inline-flex items-center gap-2"><ShoppingCart size={15}/>Compras</span></Link>{Object.entries(titles).map(([key,title])=><Link key={key} href={"/"+key+"?mes="+month+"&filial="+filial} aria-current={module===key?"page":undefined} className={module===key?"rounded-lg bg-cyan-800 px-3 py-2 text-sm font-semibold text-white":"rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"}>{title}</Link>)}</nav>
     <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-700 p-4" method="get">
       <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" min="2025-01" max="2035-12" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
+      {module==="comercial"&&<label className="grid gap-2 text-sm">Competência das metas individuais<input type="month" name="metaMes" min="2024-01" max="2026-10" defaultValue={metaMes} className="rounded-lg border border-slate-600 bg-slate-900 p-2"/></label>}
       <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b} value={b}>{branchNames[b]}</option>)}</select></label>
       <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">Aplicar filtros</button>
       <p className="text-xs text-slate-400">Consulta em {parts}. Posições atuais independem da competência; seções exclusivas da rede ficam ocultas ao filtrar filial.</p>
     </form>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(metric => <article className="erp-surface erp-metric min-w-0 rounded-2xl border border-slate-700 bg-[#101d2e] p-5" key={metric.label}><p className="text-xs text-slate-400">{metric.label}</p><p className="mt-3 break-words text-[clamp(1.15rem,2vw,1.8rem)] font-bold tabular-nums tracking-tight text-white">{format(metric.value,metric.kind)}</p></article>)}</div>
     {sections.map(section => <SectionView key={section.title} section={section} />)}
+    {module==="comissoes"&&<RemunerationSimulators key={month+"-"+filial} targets={managerTargets} month={month} referenceDate={parts}/> }
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 p-4 text-xs text-slate-400"><p>Ausência de dados exibida como —. Nenhuma projeção ou liberação de compras é criada nesta tela.</p><div className="flex flex-wrap gap-4"><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/dashboard">Painel de Compras <ArrowUpRight size={13}/></Link><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/otb">OTB <ArrowUpRight size={13}/></Link></div></div>
   </main>
 }

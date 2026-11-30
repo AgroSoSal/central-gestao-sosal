@@ -1,7 +1,7 @@
 "use client"
 import {useState} from "react"
 import {evaluateManager,evaluateOperations,operationRules,weightedMargin,type Reading} from "@/domains/gestao/manager-remuneration-238"
-export type ManagerTarget={filial:string;annualRevenue:Reading;sales:Reading;margins:Reading[];overrideMargin:Reading;dde:Reading;expenses:Reading;delinquency:Reading;customers:Reading}
+export type ManagerTarget={filial:string;annualRevenue:Reading;sales:Reading;margins:Reading[];overrideMargin:Reading;dde:Reading;expenses:Reading;delinquency:Reading;customers:Reading;observed?:{sales:Reading[];margin:Reading;dde:Reading;delinquency:Reading;days:Reading;periodDays:Reading;cutoff:string;position:string|null}}
 const money=(n:Reading)=>n===null?"—":n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
 const num=(v:string):Reading=>v.trim()===""?null:Number.isFinite(Number(v))?Number(v):null
 const pct=(n:Reading)=>n===null?"—":(n*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"%"
@@ -12,13 +12,17 @@ function Field({label,value,onChange}:{label:string;value:string;onChange:(s:str
 }
 function ManagerSimulation({target,month}:{target:ManagerTarget;month:string}){
  const [annual,setAnnual]=useState(target.annualRevenue===null?"":String(target.annualRevenue))
- const [sales,setSales]=useState(["","","",""])
- const [real,setReal]=useState(["","","","",""])
+ const observed=target.observed
+ const value=(n:Reading|undefined,factor=1)=>n===null||n===undefined?"":String(Number((n*factor).toFixed(8)))
+ const [sales,setSales]=useState(()=>Array.from({length:4},(_,i)=>value(observed?.sales[i])))
+ const [real,setReal]=useState(()=>[value(observed?.margin,100),value(observed?.dde),"",value(observed?.delinquency,100),""])
+ const canProject=observed?.days!=null&&observed.periodDays!=null&&observed.days>0&&observed.days<observed.periodDays&&observed.sales.every(n=>n!==null)
+ function projectSales(){if(canProject&&observed)setSales(observed.sales.map(n=>value(n,observed.periodDays!/observed.days!)))}
  const s=sales.map(num),total=s.every(v=>v!==null)?s.reduce<number>((a,b)=>a+(b??0),0):null
  const margin=weightedMargin(s,target.margins,target.overrideMargin)
  const actuals=[total,num(real[0])===null?null:num(real[0])!/100,num(real[1]),num(real[2]),num(real[3])===null?null:num(real[3])!/100,num(real[4])===null?null:num(real[4])!/100]
  const result=evaluateManager(num(annual),[target.sales,margin,target.dde,target.expenses,target.delinquency,target.customers],actuals)
- return <div className="space-y-4"><p className="text-xs text-slate-400">Competência {month} · {target.filial}. Preencha somente valores de simulação. Não grava pagamentos nem fechamento. Faturamento anual pré-preenchido, quando existente, é da referência 2.3.8.</p>
+ return <div className="space-y-4"><p className="text-xs text-slate-400">Competência {month} · {target.filial}. Preencha somente valores de simulação. Não grava pagamentos nem fechamento. Faturamento anual pré-preenchido, quando existente, é da referência 2.3.8.</p>{observed&&<div className="rounded-xl border border-cyan-400/20 p-3 text-xs text-cyan-100"><p>Campos preenchidos automaticamente com dados observados até {observed.cutoff} ({observed.days??"—"}/{observed.periodDays??"—"} dias). Posição de estoque/receber: {observed.position??"não disponível"}. Valores não homologados.</p>{canProject&&<button type="button" onClick={projectSales} className="mt-2 rounded-lg border border-cyan-400/40 px-3 py-2">Projetar vendas pelo ritmo do período (C33)</button>}</div>}
   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Field label="Receita anual fechada anterior (R$)" value={annual} onChange={setAnnual}/>{["Nutrição","Saúde","Pastagem","Outros"].map((l,i)=><Field key={l} label={"Venda realizada "+l+" (R$)"} value={sales[i]} onChange={v=>setSales(old=>old.map((x,j)=>i===j?v:x))}/>)}{["Margem realizada (%)","DDE realizado (dias)","Despesas controláveis líquidas (R$)","Inadimplência ativa (%)","Clientes ativos 90d (%)"].map((l,i)=><Field key={l} label={l} value={real[i]} onChange={v=>setReal(old=>old.map((x,j)=>i===j?v:x))}/>)}</div>
   <div className="grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-slate-400">Porte / fixo</p><p className="text-xl font-bold">{result.size?.name??"Pendente"} · {money(result.size?.fixed??null)}</p></div><div><p className="text-xs text-slate-400">Prêmio parcial calculável</p><p className="text-xl font-bold">{result.size?money(result.partial):"—"}</p></div><div><p className="text-xs text-slate-400">Remuneração simulada completa</p><p className="text-xl font-bold">{money(result.total)}</p></div></div>
   <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-400"><tr>{["KPI","Peso","Meta","Realizado","Atingimento","Multiplicador","Prêmio"].map(l=><th key={l} className="p-2 whitespace-nowrap">{l}</th>)}</tr></thead><tbody>{result.rows.map((r,i)=><tr key={r.label} className="border-t border-slate-700"><td className="p-2">{r.label}</td><td className="p-2">{pct(r.weight)}</td><td className="p-2">{[1,4,5].includes(i)?pct(r.meta):i===2?fmt(r.meta):money(r.meta)}</td><td className="p-2">{[1,4,5].includes(i)?pct(r.actual):i===2?fmt(r.actual):money(r.actual)}</td><td className="p-2">{pct(r.attainment)}</td><td className="p-2">{fmt(r.multiplier)}</td><td className="p-2">{money(r.prize)}</td></tr>)}</tbody></table></div>

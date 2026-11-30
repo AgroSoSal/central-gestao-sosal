@@ -281,6 +281,21 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     sections.push({title:"Porte vigente · faturamento anual fechado",source:"Rem Parâmetros, linhas 89–104; usa exercício civil anterior completo. Ano de 2026 ainda aberto no arquivo.",rows:filter(porte.rows),columns:[c("filial","Filial"),c("ano_base","Exercício"),c("receita_siscom","Receita na base","money"),c("meses","Meses","number"),c("receita_fechada","Receita fechada","money"),c("porte","Porte")],error:porte.error})
     managerTargets=rows.map(r=>({filial:String(r.filial),annualRevenue:numeric(porte.rows.find(p=>p.filial===r.filial)?.receita_fechada),sales:numeric(r.meta_vendas),margins:[numeric(r.margem_nutricao),numeric(r.margem_saude),numeric(r.margem_pastagem),numeric(r.margem_outros)],overrideMargin:numeric(r.meta_margem_consolidada),dde:numeric(r.meta_dde),expenses:numeric(r.meta_despesas),delinquency:numeric(r.meta_inadimplencia),customers:numeric(r.meta_clientes)}))
   }
+  const recency=await rpc("fn_gestao_recencia_fontes")
+  const recencyByModule: Record<Module,string[]> = {
+    estoque:["SISCOM · estoque","SISCOM · lotes","ABC · janela de venda"],
+    financeiro:["SISCOM · despesas","SISCOM · receber","SISCOM · recebidos","Extratos · posição por conta"],
+    comercial:["SISCOM · vendas","SISCOM · notas_canceladas"],
+    sop:["SISCOM · vendas","SISCOM · estoque","ABC · janela de venda","SISCOM · compras"],
+    diretoria:[],
+    comissoes:["Comissões · importações","SISCOM · vendas","SISCOM · recebidos"],
+    inadimplencia:["SISCOM · receber","SISCOM · recebidos"],
+  }
+  const sourceRows=recency.rows.filter(r=>(module==="diretoria"||recencyByModule[module].includes(String(r.fonte)))&&(!filial||[filial,"TODAS","Rede"].includes(String(r.escopo)))).map(r=>{
+    const parsed=typeof r.carga_em==="string"?new Date(r.carga_em):null
+    return {...r,carga_local:parsed&&!Number.isNaN(parsed.getTime())?new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Campo_Grande"}).format(parsed):null}
+  })
+  sections.unshift({title:"Atualização das fontes",source:"Metadados registrados no Supabase. Horário de Campo Grande. A data da carga não comprova que todos os registros de origem chegaram.",rows:sourceRows,columns:[c("fonte","Fonte"),c("escopo","Escopo"),c("carga_local","Última carga"),c("data_referencia","Data de referência"),c("linhas","Registros","number"),c("situacao","Situação")],error:recency.error,warning:"TODAS pode repetir a contagem por filial. Não somar os registros desta tabela. Extratos: data de referência é o saldo mais antigo da rede; não confundir importação recente com conciliação bancária."})
   const ModuleIcon=moduleIcons[module]
   return <main className="mx-auto w-full max-w-[1520px] min-w-0 space-y-6 pb-12 pt-6 text-slate-100">
     <header className="erp-reveal relative isolate flex flex-wrap items-start justify-between gap-4 overflow-hidden rounded-[28px] border border-cyan-400/20 bg-gradient-to-br from-[#0a1828] via-[#0d2236] to-[#10344a] p-5 sm:p-8">

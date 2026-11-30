@@ -5,7 +5,7 @@ import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { summarizeDashboardSales, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
+import { summarizeDashboardSales, dashboardReference, type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 
 type Module = "estoque" | "financeiro" | "comercial" | "sop" | "diretoria" | "comissoes" | "inadimplencia"
 type Params = Promise<{ mes?: string; filial?: string }>
@@ -64,14 +64,15 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   const needsFinance = ["financeiro", "diretoria"].includes(module)
   if (needsSales) {
     const [current, prior] = await Promise.all([rpc("fn_compras_dashboard_vendas_237", { p_competencia: month + "-01" }), rpc("fn_compras_dashboard_vendas_237", { p_competencia: String(Number(month.slice(0, 4)) - 1) + month.slice(4) + "-01" })])
-    const rows = filter(current.rows), oldRows = filter(prior.rows)
+    const rows = filter(current.rows)
     const currentSummary = summarizeDashboardSales(rows as DashboardSalesRow[])
-    const priorSummary = summarizeDashboardSales(oldRows as DashboardSalesRow[])
-    const actual = rows.some(r => r.visao === "vendido" && numeric(r.vendido_mes) !== null) ? currentSummary.vendidoMes : null
-    const previous = oldRows.some(r => r.visao === "vendido" && numeric(r.vendido_mes) !== null) ? priorSummary.vendidoMes : null
+
+    const series = await rpc("fn_gestao_vendas_serie",{p_ano:Number(month.slice(0,4))})
+    const seriesRows = filter(series.rows)
+    const actual = sum(seriesRows.filter(r=>r.mes===month+"-01"),"vendido")
+    const previous = sum(seriesRows.filter(r=>r.mes===String(Number(month.slice(0,4))-1)+month.slice(4)+"-01"),"vendido")
     metrics.push(m("Vendido no mês", actual), m("Mesmo mês ano anterior", previous), m("Variação anual", actual !== null && previous !== null && previous > 0 ? actual / previous - 1 : null, "percent"), m("Margem (visão saída)", currentSummary.margemBruta, "percent"))
     sections.push({ title: "Desempenho por filial", source: "SISCOM · fn_compras_dashboard_vendas_237 · linhas 1–4", rows: Object.entries(currentSummary.lojas).map(([key, val]) => ({ filial: key, loja: val.nome, vendido: val.vendidoMes, ano: val.vendidoAno, margem: val.margemBruta })), columns: [c("loja","Filial"), c("vendido","Vendido mês","money"), c("ano","Vendido acumulado ano","money"), c("margem","Margem saída","percent")], error: current.error, chart: "vendido" })
-    const series = await rpc("fn_gestao_vendas_serie",{p_ano:Number(month.slice(0,4))})
     const grouped = new Map<string, Row[]>()
     for (const row of filter(series.rows)) {
       const key = String(row.mes)
@@ -79,6 +80,29 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     }
     const monthly = Array.from(grouped.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([mes,items])=>({mes, vendido:sum(items,"vendido"), margem:ratio(sum(items,"lucro_saida"),sum(items,"saida_bruta"))}))
     sections.push({title:"Evolução mensal · ano selecionado e anterior",source:"SISCOM · meses comerciais, linhas 1–4; mês em andamento pode ser parcial",rows:monthly,columns:[c("mes","Competência"),c("vendido","Vendido","money"),c("margem","Margem saída","percent")],error:series.error,chart:"vendido",chartLabel:"mes"})
+    const config = await rpc("fn_compras_dashboard_config_237")
+    const refs = config.rows as DashboardReferenceRow[]
+    const selected = filial ? [filial] : branches
+    const targets = selected.map(code=>{
+      const target = dashboardReference(refs,"meta_loja_"+code,month+"-01")
+      const realized = sum(seriesRows.filter(r=>r.filial===code && r.mes===month+"-01"),"vendido")
+      return {filial:code,meta:target.valor,realizado:realized,atingimento:ratio(realized,target.valor),estado:target.estado,origem:target.origem}
+    })
+    const meta = sum(targets,"meta")
+    metrics.push(m("Meta comercial · referência",meta),m("Atingimento da meta",ratio(actual,meta),"percent"))
+    sections.push({title:"Metas versus realizado por filial",source:"Zacarini · seis filiais operacionais; Cassilândia futura excluída. Referência não equivale a aprovação.",rows:targets,columns:[c("filial","Filial"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação"),c("origem","Fonte")],error:config.error||series.error})
+    if (!filial) {
+      const lines = [1,2,3,4].map(l=>{
+        const target=dashboardReference(refs,"meta_linha_"+l,month+"-01")
+        const real=sum(rows.filter(r=>r.linha===l && r.visao==="vendido"),"vendido_mes")
+        return {linha:l,meta:target.valor,realizado:real,atingimento:ratio(real,target.valor),estado:target.estado}
+      })
+      sections.push({title:"Metas por linha · rede",source:"Zacarini · metas de referência e vendido SISCOM; consultar origem da meta por competência.",rows:lines,columns:[c("linha","Linha"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação")],error:config.error||current.error})
+    }
+    if (module==="comercial") {
+      const vendors=await rpc("fn_gestao_vendedores_mes",{p_mes:month+"-01"})
+      sections.push({title:"Ranking por vendedor e filial",source:"SISCOM · linhas 1–4; vendido e saída são visões diferentes, não somar. Margem = lucro líquido da saída / venda bruta da saída.",rows:filter(vendors.rows),columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("vendido","Vendido","money"),c("saida","Saída bruta","money"),c("lucro_saida","Lucro saída","money"),c("margem","Margem saída","percent")],error:vendors.error})
+    }
     if (prior.error) sections.push({ title: "Comparativo anual", source: "SISCOM", rows: [], columns: [], error: true })
   }
   if (needsPosition) {
@@ -96,6 +120,27 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   if (module === "estoque" || module === "sop") {
     const plan = await rpc("fn_compras_plano_estoque_237",{p_busca:null,p_competencia:month+"-01",p_pagina:1,p_tamanho:100})
     if (!filial) sections.push({title:"Cobertura e plano por subgrupo (até 100 linhas)",source:"Zacarini · posição rede · consulte Compras para lista completa",rows:plan.rows,columns:[c("grupo_subgrupo","Subgrupo"),c("valor_estoque","Estoque","money"),c("dde_observado","DDE atual","days"),c("dde_meta","DDE meta","days"),c("itens_estoque","Itens","number")],error:plan.error})
+  }
+  if (module === "estoque") {
+    const abc=await rpc("fn_gestao_estoque_abc",{p_filial:filial||null})
+    sections.push({title:"Curva ABC por venda de 90 dias",source:"Classificação analítica proposta: A até 80%, B até 95%, C restante; SKU consolidado no escopo. Sem histórico separado de venda zero. Não é classificação oficial de cadastro.",rows:abc.rows,columns:[c("curva","Curva"),c("skus","SKUs","number"),c("venda_90d","Venda 90d","money"),c("estoque_custo","Estoque informado","money"),c("data_abc","Data ABC"),c("estoque_atualizado_em","Carga estoque mais antiga")],error:abc.error,chart:"venda_90d",chartLabel:"curva"})
+    for (const status of ["excesso","sem_giro"]) {
+      const result=await rpc("fn_compras_liquidacao_237",{p_escopo:filial?"lojas":"rede",p_filial:filial||null,p_linha:null,p_busca:null,p_situacao:status,p_dde_limite:60,p_pagina:1,p_tamanho:30})
+      const label=status==="excesso"?"Excesso":"Sem giro"
+      sections.push({title:label+" · até 30 itens",source:"Regra Zacarini de liquidação, limite DDE 60d; previsão e exclusões existentes. Listagem parcial, não é autorização de compra ou transferência.",rows:result.rows,columns:[c("produto_cod","SKU"),c("descricao","Produto"),c("qtde_estoque","Quantidade","number"),c("valor_estoque","Estoque","money"),c("dde_previsto","DDE previsto","days"),c("valor_parado","Valor parado","money"),c("data_historico","Data histórico")],error:result.error})
+    }
+    const alerts=await rpc("fn_gestao_estoque_alertas",{p_filial:filial||null})
+    for (const type of ["ruptura_indicio","sem_venda_9m_indicio"]) {
+      const rupture=type==="ruptura_indicio"
+      sections.push({title:(rupture?"Indícios de ruptura":"Candidatos a fora de linha · 9 meses")+" · até 30 itens",source:rupture?"Venda positiva nos 90 dias e estoque sem registro ou não positivo. Ausência de linha não prova saldo zero.":"Estoque positivo, venda anterior conhecida, sem venda positiva nos últimos 9 meses comerciais completos. Somente filiais com presença de todos os meses.",warning:rupture?"Validar estoque físico e cadastro ativo antes de confirmar ruptura.":"Não desativar produtos automaticamente. Anastácio pode ficar ausente por histórico insuficiente.",rows:alerts.rows.filter(r=>r.tipo===type),columns:[c("filial","Filial"),c("produto_cod","SKU"),c("descricao","Produto"),c("qtde_estoque","Estoque informado","number"),c("valor_estoque","Valor informado","money"),c("venda_90d","Venda 90d","money"),c("meses_cobertos","Meses presentes","number"),c("ultima_venda_mes","Última venda positiva"),c("atualizado_em","Data estoque")],error:alerts.error})
+    }
+    sections.push({title:"Histórico de estoque",source:"Não há snapshot histórico identificado no contrato de dados atual. Posição corrente não pode ser retroagida.",rows:[],columns:[],warning:"Histórico de valor e DDE ainda depende de snapshots homologados."})
+  }
+  if (module==="sop" && !filial) {
+    const forecast=await rpc("fn_otb_abc_previsao_237",{p_data_base:parts})
+    const fresh=forecast.rows.length>0 && forecast.rows.every(r=>typeof r.data_fim==="string" && (Date.parse(parts)-Date.parse(r.data_fim))/86400000<=7 && r.data_fim<=parts)
+    const pending=sum(forecast.rows,"custos_producao_pendentes")
+    sections.push({title:"Previsão indicativa de demanda · próximos 90 dias",source:"Motor ABC/Zacarini existente · posição atual da rede, não competência selecionada. Não é cenário financeiro homologado.",warning:!fresh?"Histórico ABC ausente ou defasado; previsão indisponível.":pending!==null&&pending>0?"Existem custos de produção pendentes. Não utilizar para autorizar compras.":"Estimativa indicativa, sujeita à validação do planejamento.",rows:fresh?forecast.rows:[],columns:[c("linha","Linha"),c("grupo_subgrupo","Subgrupo"),c("venda_projetada_90d","Venda projetada","money"),c("cmv_projetado_90d","CMV projetado","money"),c("skus","SKUs","number"),c("custos_producao_pendentes","Custos pendentes","number"),c("data_fim","Data-base")],error:forecast.error})
   }
   if (needsFinance) {
     const expenses = await rpc("fn_gestao_despesas_mensal",{p_mes:month+"-01"})

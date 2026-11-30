@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Suspense } from "react"
+import { Activity, ArrowUpRight, BarChart3, Boxes, CalendarDays, CircleAlert, Landmark, ShoppingCart, Users, Wallet } from "lucide-react"
 import { ExportDashboardCsv } from "./export-dashboard-csv"
 import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
@@ -16,6 +17,8 @@ type Column = { key: string; label: string; kind?: Metric["kind"] }
 type Section = { title: string; source: string; rows: Row[]; columns: Column[]; error?: boolean; chart?: string; chartLabel?: string; warning?: string }
 const titles: Record<Module, string> = { estoque: "Estoque", financeiro: "Financeiro", comercial: "Comercial", sop: "S&OP", diretoria: "Diretoria", comissoes: "Comissões", inadimplencia: "Inadimplência" }
 const branches = ["BDS", "CG", "RIO", "CX", "PG", "AN"]
+const branchNames: Record<string,string> = {BDS:"Bandeirantes",CG:"Campo Grande",RIO:"Rio Verde",CX:"Coxim",PG:"Pedro Gomes",AN:"Anastácio"}
+const moduleIcons = {estoque:Boxes,financeiro:Wallet,comercial:BarChart3,sop:CalendarDays,diretoria:Landmark,comissoes:Users,inadimplencia:Activity}
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 function numeric(value: unknown): number | null {
@@ -58,7 +61,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   const metrics: Metric[] = [], sections: Section[] = []
   async function rpc(name: string, args?: Record<string, unknown>) {
     const { data, error } = await db!.rpc(name, args)
-    return { rows: !error && Array.isArray(data) ? data as Row[] : [], error: Boolean(error) }
+    return { rows: !error && Array.isArray(data) ? data as Row[] : [], error: Boolean(error) || !Array.isArray(data) }
   }
   const needsSales = ["comercial", "sop", "diretoria"].includes(module)
   const needsPosition = ["estoque", "financeiro", "sop", "diretoria", "inadimplencia"].includes(module)
@@ -206,29 +209,44 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       sections.push({title:"Comissão por "+tipo,source:"Relatório consolidado no Supabase · competência comercial no faturamento; mês da data no recebimento. Venda e margem são valores das linhas do relatório, podem incluir conjugações; não equivalem a faturamento/margem contábil. Não somar os dois regimes.",rows:group,columns:[c("filial","Filial"),c("vendedor","Vendedor"),c("venda","Valor de notas","money"),c("margem","Margem informada","money"),c("comissao","Comissão","money")],error:result.error})
     }
   }
-  return <main className="mx-auto w-full max-w-7xl space-y-6 py-6">
-    <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-cyan-400/20 bg-[#0a1828] p-7">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-cyan-300">Central de inteligência · Só Sal</p><h1 className="mt-2 text-3xl font-bold text-white">{titles[module]}</h1><p className="mt-2 text-sm text-slate-400">Indicadores gerenciais · somente leitura · fontes Supabase/SISCOM</p></div><ComprasSair />
+  if (module==="comissoes" && !filial) {
+    const audit=await rpc("fn_gestao_comissoes_conferencia",{p_mes:month+"-01"})
+    const rows=audit.rows.map(r=>({...r,referencia:format(r.referencia,r.indicador==="Vendedores"?"number":"money"),apurado:format(r.apurado,r.indicador==="Vendedores"?"number":"money"),diferenca:format(r.diferenca,r.indicador==="Vendedores"?"number":"money")}))
+    sections.unshift({title:"Conferência com referência oficial · rede",source:"Aceite cadastrado do relatório de faturamento; não inclui recebimento. Divergências não são corrigidas automaticamente.",rows,columns:[c("indicador","Indicador"),c("referencia","Referência"),c("apurado","Apurado"),c("diferenca","Diferença"),c("situacao","Situação")],error:audit.error,warning:audit.rows.some(r=>r.situacao!=="Confere")?"Referência ausente ou divergente: não considerar a comissão homologada.":undefined})
+  }
+  if (module==="inadimplencia" || module==="diretoria") {
+    const quality=await rpc("fn_gestao_inadimplencia_qualidade")
+    const rows=quality.rows.map(r=>({...r,situacao:r.homologado===true?"Homologado":"Em revisão"}))
+    sections.push({title:"Qualidade do histórico de recebimentos · rede",source:"Auditoria da base normalizada; grupos repetidos são candidatos à revisão, não exclusões automáticas.",rows,columns:[c("grupos_repetidos","Grupos repetidos","number"),c("registros_adicionais","Registros adicionais","number"),c("grupos_campos_iguais","Grupos com campos iguais","number"),c("ultima_carga","Última carga"),c("ultimo_aceite","Último aceite"),c("situacao","Situação")],error:quality.error,warning:rows.some(r=>r.situacao!=="Homologado")?"Histórico provisório. Conferir possíveis pagamentos distintos antes de deduplicar.":undefined})
+  }
+  if(module==="diretoria"){
+    const q=await rpc("fn_compras_dashboard_pedidos_qualidade_237")
+    sections.push({title:"Qualidade da carteira de compras · rede",source:"Carteira pendente conciliada; valores indicativos, não são verba disponível.",rows:q.rows,columns:[c("pedidos_pendentes","Pedidos","number"),c("itens_pendentes","Itens","number"),c("valor_pendente","Valor pendente","money"),c("itens_sem_grupo","Sem grupo","number"),c("valor_sem_grupo","Valor sem grupo","money"),c("itens_sem_previsao","Sem previsão","number"),c("itens_sem_condicao","Sem condição","number"),c("ultima_conciliacao","Conciliação")],error:q.error,warning:"Acesse Compras > Gerenciar e Follow-up para revisar classificação, condição e previsão. Não preencher dados presumidos."})
+  }
+  const ModuleIcon=moduleIcons[module]
+  return <main className="mx-auto w-full max-w-[1520px] min-w-0 space-y-6 pb-12 pt-6 text-slate-100">
+    <header className="erp-reveal relative isolate flex flex-wrap items-start justify-between gap-4 overflow-hidden rounded-[28px] border border-cyan-400/20 bg-gradient-to-br from-[#0a1828] via-[#0d2236] to-[#10344a] p-5 sm:p-8">
+      <div className="flex min-w-0 items-start gap-4"><span className="rounded-2xl border border-cyan-300/25 bg-cyan-300/10 p-3 text-cyan-200"><ModuleIcon size={26}/></span><div><Link href="/" className="text-xs font-bold uppercase tracking-widest text-cyan-300 hover:underline">Central de inteligência · Só Sal</Link><h1 className="mt-2 text-3xl font-bold tracking-tight text-white">{titles[module]}</h1><p className="mt-2 text-sm text-slate-300">Indicadores gerenciais · somente leitura · fontes Supabase/SISCOM</p><p className="mt-3 text-xs text-cyan-100">Escopo: {filial?branchNames[filial]:"Rede"} · Competência: {month}</p></div></div><ComprasSair />
     </header>
-    <nav aria-label="Módulos gerenciais" className="flex flex-wrap gap-2 rounded-xl border border-slate-700 p-3"><Link href="/compras" className="rounded-lg px-3 py-2 text-sm text-cyan-200 hover:bg-slate-800">Compras</Link>{Object.entries(titles).map(([key,title])=><Link key={key} href={"/"+key+"?mes="+month+"&filial="+filial} aria-current={module===key?"page":undefined} className={module===key?"rounded-lg bg-cyan-800 px-3 py-2 text-sm font-semibold text-white":"rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"}>{title}</Link>)}</nav>
+    <nav aria-label="Módulos gerenciais" className="flex flex-wrap gap-2 rounded-xl border border-slate-700 p-3"><Link href="/compras" className="rounded-lg px-3 py-2 text-sm text-cyan-200 hover:bg-slate-800"><span className="inline-flex items-center gap-2"><ShoppingCart size={15}/>Compras</span></Link>{Object.entries(titles).map(([key,title])=><Link key={key} href={"/"+key+"?mes="+month+"&filial="+filial} aria-current={module===key?"page":undefined} className={module===key?"rounded-lg bg-cyan-800 px-3 py-2 text-sm font-semibold text-white":"rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"}>{title}</Link>)}</nav>
     <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-700 p-4" method="get">
-      <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
-      <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b}>{b}</option>)}</select></label>
+      <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" min="2025-01" max="2035-12" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
+      <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b} value={b}>{branchNames[b]}</option>)}</select></label>
       <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">Aplicar filtros</button>
       <p className="text-xs text-slate-400">Consulta em {parts}. Posições atuais independem da competência; seções exclusivas da rede ficam ocultas ao filtrar filial.</p>
     </form>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(metric => <article className="rounded-2xl border border-slate-700 bg-[#101d2e] p-5" key={metric.label}><p className="text-xs text-slate-400">{metric.label}</p><p className="mt-3 text-2xl font-bold tabular-nums text-white">{format(metric.value,metric.kind)}</p></article>)}</div>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(metric => <article className="erp-surface erp-metric min-w-0 rounded-2xl border border-slate-700 bg-[#101d2e] p-5" key={metric.label}><p className="text-xs text-slate-400">{metric.label}</p><p className="mt-3 break-words text-[clamp(1.15rem,2vw,1.8rem)] font-bold tabular-nums tracking-tight text-white">{format(metric.value,metric.kind)}</p></article>)}</div>
     {sections.map(section => <SectionView key={section.title} section={section} />)}
-    <p className="text-xs text-slate-400">Ausência de dados exibida como —; nenhuma projeção ou liberação de compras é criada nesta tela. <Link className="text-cyan-300 underline" href="/compras/dashboard">Abrir painel operacional de Compras</Link></p>
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 p-4 text-xs text-slate-400"><p>Ausência de dados exibida como —. Nenhuma projeção ou liberação de compras é criada nesta tela.</p><div className="flex flex-wrap gap-4"><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/dashboard">Painel de Compras <ArrowUpRight size={13}/></Link><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/otb">OTB <ArrowUpRight size={13}/></Link></div></div>
   </main>
 }
 function SectionView({section}: {section:Section}) {
   const max = section.chart ? Math.max(0,...section.rows.map(r => Math.abs(numeric(r[section.chart!]) ?? 0))) : 0
-  return <section className="rounded-2xl border border-slate-700 bg-[#101d2e] p-5">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-white">{section.title}</h2><p className="mt-1 text-xs text-slate-400">{section.source}</p></div>{!section.error && section.rows.length>0 && <ExportDashboardCsv title={section.title} headers={section.columns.map(col=>col.label)} values={section.rows.map(row=>section.columns.map(col=>format(row[col.key],col.kind)))} warning={section.warning} source={section.source} />}</div>{section.warning && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-sm text-amber-200">{section.warning}</p>}
+  return <section className="erp-surface min-w-0 rounded-2xl border border-slate-700 bg-[#101d2e] p-4 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-white">{section.title}</h2><p className="mt-1 text-xs text-slate-400">{section.source}</p></div>{!section.error && section.rows.length>0 && <ExportDashboardCsv title={section.title} headers={section.columns.map(col=>col.label)} values={section.rows.map(row=>section.columns.map(col=>format(row[col.key],col.kind)))} warning={section.warning} source={section.source} />}</div>{section.warning && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-sm text-amber-200"><CircleAlert size={15} className="mr-2 inline-block shrink-0"/>{section.warning}</p>}
     {section.error ? <p role="alert" className="mt-4 text-amber-300">Fonte indisponível. Nenhum valor presumido.</p> : !section.rows.length ? <p className="mt-4 text-slate-400">Nenhum registro para a seleção.</p> : <>
-      {section.chart && max > 0 && <div className="my-5 grid gap-2">{section.rows.map((r,i) => <div className="grid grid-cols-[96px_1fr_120px] items-center gap-2 text-xs" key={i}><span>{String(r[section.chartLabel ?? "filial"] ?? "")}</span><div className="h-3 rounded bg-slate-800"><div className="h-full rounded bg-cyan-500" style={{width: (Math.abs(numeric(r[section.chart!]) ?? 0)/max*100)+"%"}} /></div><span className="text-right">{format(r[section.chart!],"money")}</span></div>)}</div>}
-      <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-600 text-slate-400">{section.columns.map(col=><th key={col.key} className="whitespace-nowrap px-3 py-2">{col.label}</th>)}</tr></thead><tbody>{section.rows.map((row,i)=><tr key={i} className="border-b border-slate-800">{section.columns.map(col=><td key={col.key} className="whitespace-nowrap px-3 py-3 tabular-nums">{format(row[col.key],col.kind)}</td>)}</tr>)}</tbody></table></div>
+      {section.chart && max > 0 && <div className="my-5 grid gap-2">{section.rows.map((r,i) => <div className="grid grid-cols-[minmax(60px,96px)_minmax(0,1fr)_minmax(85px,120px)] items-center gap-2 text-xs" key={i}><span>{String(r[section.chartLabel ?? "filial"] ?? "")}</span><div className="h-3 rounded bg-slate-800"><div className={numeric(r[section.chart!])!==null && numeric(r[section.chart!])!<0?"h-full rounded bg-rose-400":"h-full rounded bg-cyan-500"} style={{width: (Math.abs(numeric(r[section.chart!]) ?? 0)/max*100)+"%"}} /></div><span className="text-right">{format(r[section.chart!],"money")}</span></div>)}</div>}
+      <div className="mt-4 max-h-[38rem] overflow-auto rounded-lg border border-slate-800"><table className="w-full text-left text-sm"><thead className="sticky top-0 z-10 bg-[#101d2e]"><tr className="border-b border-slate-600 text-slate-400">{section.columns.map(col=><th key={col.key} className="whitespace-nowrap px-3 py-2">{col.label}</th>)}</tr></thead><tbody>{section.rows.map((row,i)=><tr key={i} className="border-b border-slate-800 odd:bg-slate-900/25 hover:bg-cyan-950/20">{section.columns.map(col=><td key={col.key} className="whitespace-nowrap px-3 py-3 tabular-nums">{format(row[col.key],col.kind)}</td>)}</tr>)}</tbody></table></div>
     </>}
   </section>
 }

@@ -1,4 +1,5 @@
-import { dashboardReference, type DashboardReferenceRow } from "./dashboard-zacarini-237"
+import { type DashboardReferenceRow } from "./dashboard-zacarini-237"
+import { plannedValue, type MonthlyPlan } from "./otb-monthly-plan"
 import type { PartialCashSeries } from "./dashboard-cash-contracts"
 
 /** Projeção OPERACIONAL a partir de premissas versionadas. Não é conciliação nem liberação OTB.
@@ -14,6 +15,7 @@ export type CashForecastInput = {
   contracts: PartialCashSeries
   stock: readonly ForecastStockLine[]
   overdue: number | null
+  monthlyPlans?: readonly MonthlyPlan[] | null
 }
 
 type ScenarioSeries = Record<CashScenario, number[]>
@@ -79,7 +81,8 @@ function unavailable(reason: string): CashForecastResult {
 type MonthData = { month: string; invoicing: Record<CashScenario, number>; deliveries: Record<CashScenario, number[]>; cmv: Record<CashScenario, number[]> }
 
 export function buildZacariniCashForecast(input: CashForecastInput): CashForecastResult {
-  const { today, references, contracts, stock, overdue } = input
+  const { today, references, contracts, stock, overdue, monthlyPlans = [] } = input
+  if(monthlyPlans===null)return unavailable("Cadastro versionado de premissas mensais indisponível; não presumir valores.")
   const todayMs = dateMs(today)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !Number.isFinite(todayMs) || isoDate(todayMs) !== today) return unavailable("Data-base inválida.")
   if (contracts.state !== "parcial" || contracts.openingCash === null || !Number.isFinite(contracts.openingCash) ||
@@ -92,7 +95,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     stock.some(s => s.linha < 1 || s.linha > 4 || !Number.isFinite(s.estoque) || s.estoque < 0 || !Number.isFinite(s.cmv90) || s.cmv90 < 0)) {
     return unavailable("Estoque a custo e CMV observados das quatro linhas são necessários.")
   }
-  const lookup = (code: string, month: string | null = null) => dashboardReference(references, code, month).valor
+  const lookup = (code: string, month: string | null = null) => plannedValue(references, monthlyPlans, code, month)
   const required = (code: string) => lookup(code)
   const config: Record<string, number> = {}
   for (const code of ["minimo_caixa", "vendas_a_vista", "fator_vendas_previstas", "recuperacao_vencidos_semana", "folha_mensal",
@@ -331,6 +334,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     saldoFinal:monthlyWorst[i],
   }))
   const warnings = [
+    ...(monthlyPlans.length?["Premissas manuais mensais em uso: "+monthlyPlans.map(p=>p.mes+" (#"+p.id+")").join(", ")+". São versões de planejamento, não homologação."]:[]),
     "Simulação de referência: compras e caixa NÃO homologados; nenhuma verba é liberada.",
     "Saldo-base bancário de " + contracts.base + " não reconciliado até a data da projeção; mudanças posteriores podem alterar todo o fluxo.",
     "Faltam entradas e saídas futuras não importadas: empréstimos, investimentos, pedidos a chegar, matéria-prima sazonal, liquidação de estoque e orçamento de despesas por categoria.",

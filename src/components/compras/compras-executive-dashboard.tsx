@@ -7,6 +7,7 @@ import { GroupedBarsChart, PerformanceGauge, ProjectionChart } from "@/component
 import { DASHBOARD_BLOCKS, dashboardReference, metricWithTarget, summarizeDashboardSales,
   type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
+import type { MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
 import { resolveReceivablesRecovery, type RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
 import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
@@ -22,7 +23,7 @@ type PendingOrdersQuality = { itens_pendentes: number | string; pedidos_pendente
   itens_sem_previsao: number | string; itens_sem_condicao: number | string;
   itens_com_previsao_futura: number | string; data_pedido_mais_antigo: string | null;
   ultima_conciliacao: string | null }
-type Props = { month: string; today: string; email: string; referenceRows: DashboardReferenceRow[]; salesRows: DashboardSalesRow[];
+type Props = { monthlyPlans?: MonthlyPlan[] | null; month: string; today: string; email: string; referenceRows: DashboardReferenceRow[]; salesRows: DashboardSalesRow[];
   shopPositions: Position[]; stockRows: Stock[]; bankRows: BankPositionRow[];
   contractedWeeks: ContractedWeek[]; contractedMonths: ContractedMonth[];
   recoveryRows: RecoverableReceivablesLine[];
@@ -75,7 +76,7 @@ function Indicator({ label, value, target, note }: { label: string; value: strin
   </div>
 }
 
-export function ComprasExecutiveDashboard({ month, today, email, referenceRows, salesRows, shopPositions,
+export function ComprasExecutiveDashboard({ monthlyPlans, month, today, email, referenceRows, salesRows, shopPositions,
   stockRows, bankRows, contractedWeeks, contractedMonths, recoveryRows, ddePlanRows = [], pendingOrdersQuality, errors }: Props) {
   const date = `${month}-01`
   const totals = summarizeDashboardSales(salesRows)
@@ -119,7 +120,7 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
   const partialCash = buildPartialCashSeries(errors.extratos ? [] : bankRows,
     errors.agenda26s ? [] : contractedWeeks, errors.agenda12m ? [] : contractedMonths, today)
   const forecast = buildZacariniCashForecast({
-    today, references: errors.premissas ? [] : referenceRows, contracts: partialCash,
+    today, monthlyPlans, references: errors.premissas ? [] : referenceRows, contracts: partialCash,
     stock: errors.estoque ? [] : [1,2,3,4].filter(line => stockByLine.has(line) && !incompleteStockLines.has(line)).map(line => ({
       linha: line, estoque: stockByLine.get(line)!.estoque, cmv90: stockByLine.get(line)!.cmv,
     })),

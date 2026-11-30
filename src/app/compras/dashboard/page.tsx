@@ -6,6 +6,7 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { ComprasExecutiveDashboard } from "@/components/compras/compras-executive-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import type { DashboardReferenceRow, DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import type { ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
 import type { ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
@@ -48,22 +49,24 @@ async function Content({ searchParams }: Props) {
     ? params.mes : now.month
   const competencia = `${month}-01`
 
-  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan] = await Promise.all([
+  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans] = await Promise.all([
     supabase.rpc("fn_compras_dashboard_config_237"),
     supabase.rpc("fn_compras_dashboard_vendas_237", { p_competencia: competencia }),
     supabase.rpc("fn_compras_dashboard_posicao_237"),
     supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: now.today }),
-    supabase.rpc("fn_otb_extratos_posicao_237"),
+    supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:now.today}),
     supabase.rpc("fn_compras_dashboard_agenda_26s_237", { p_inicio: now.today }),
     supabase.rpc("fn_otb_agenda_contratada_12m_237", { p_inicio: `${now.month}-01` }),
     supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),
     supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: now.today }),
     supabase.rpc("fn_compras_plano_estoque_237", { p_busca: null, p_competencia: competencia,
       p_pagina: 1, p_tamanho: 100 }),
+    supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:now.month+"-01",p_fim:addPlanMonths(now.month+"-01",11)}),
   ])
 
   return <ComprasExecutiveDashboard
     month={month}
+    monthlyPlans={monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]}
     email={user.email ?? ""}
     referenceRows={config.error ? [] : (config.data ?? []) as DashboardReferenceRow[]}
     salesRows={sales.error ? [] : (sales.data ?? []) as DashboardSalesRow[]}

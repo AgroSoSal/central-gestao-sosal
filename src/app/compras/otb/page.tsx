@@ -10,6 +10,7 @@ import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/do
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
 import { interpretOtbPurchaseSource } from "@/domains/compras/domain/otb-source-status"
 import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
+import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
 import { buildOtbAutomaticReference238 } from "@/domains/compras/domain/otb-automatic-reference-238"
 import { interpretOtbOrderSource238 } from "@/domains/compras/domain/otb-order-source-238"
@@ -76,7 +77,7 @@ export async function OtbContent() {
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit] = await Promise.all([
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans] = await Promise.all([
     supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
@@ -88,7 +89,7 @@ export async function OtbContent() {
     supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
     supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
     supabase.rpc("fn_compras_dashboard_config_237"),
-    supabase.rpc("fn_otb_extratos_posicao_237"),
+    supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO}),
     supabase.rpc("fn_compras_dashboard_agenda_26s_237", { p_inicio: todayISO }),
     supabase.rpc("fn_otb_agenda_contratada_12m_237", { p_inicio: `${todayISO.slice(0,7)}-01` }),
     supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
@@ -99,6 +100,7 @@ export async function OtbContent() {
     supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:firstOtbMonth}),
     supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
     supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
+    supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(todayISO.slice(0,7)+"-01",11)}),
   ])
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
@@ -123,7 +125,7 @@ export async function OtbContent() {
   }
   const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
   const forecast = buildZacariniCashForecast({
-    today:todayISO, references:config.error ? [] : (config.data ?? []) as DashboardReferenceRow[],
+    today:todayISO, monthlyPlans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[], references:config.error ? [] : (config.data ?? []) as DashboardReferenceRow[],
     contracts:partialCash, overdue:recovered?.eligible ?? null,
     stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
   })

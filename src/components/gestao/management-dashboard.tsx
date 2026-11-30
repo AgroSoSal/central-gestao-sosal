@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Suspense } from "react"
+import { ExportDashboardCsv } from "./export-dashboard-csv"
 import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { LoadingState } from "@/components/shared/mascot-loader"
@@ -11,7 +12,7 @@ type Params = Promise<{ mes?: string; filial?: string }>
 type Row = Record<string, unknown>
 type Metric = { label: string; value: number | null; kind?: "money" | "days" | "percent" | "number" }
 type Column = { key: string; label: string; kind?: Metric["kind"] }
-type Section = { title: string; source: string; rows: Row[]; columns: Column[]; error?: boolean; chart?: string }
+type Section = { title: string; source: string; rows: Row[]; columns: Column[]; error?: boolean; chart?: string; chartLabel?: string; warning?: string }
 const titles: Record<Module, string> = { estoque: "Estoque", financeiro: "Financeiro", comercial: "Comercial", sop: "S&OP", diretoria: "Diretoria", comissoes: "Comissões", inadimplencia: "Inadimplência" }
 const branches = ["BDS", "CG", "RIO", "CX", "PG", "AN"]
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -70,6 +71,14 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     const previous = oldRows.some(r => r.visao === "vendido" && numeric(r.vendido_mes) !== null) ? priorSummary.vendidoMes : null
     metrics.push(m("Vendido no mês", actual), m("Mesmo mês ano anterior", previous), m("Variação anual", actual !== null && previous !== null && previous > 0 ? actual / previous - 1 : null, "percent"), m("Margem (visão saída)", currentSummary.margemBruta, "percent"))
     sections.push({ title: "Desempenho por filial", source: "SISCOM · fn_compras_dashboard_vendas_237 · linhas 1–4", rows: Object.entries(currentSummary.lojas).map(([key, val]) => ({ filial: key, loja: val.nome, vendido: val.vendidoMes, ano: val.vendidoAno, margem: val.margemBruta })), columns: [c("loja","Filial"), c("vendido","Vendido mês","money"), c("ano","Vendido acumulado ano","money"), c("margem","Margem saída","percent")], error: current.error, chart: "vendido" })
+    const series = await rpc("fn_gestao_vendas_serie",{p_ano:Number(month.slice(0,4))})
+    const grouped = new Map<string, Row[]>()
+    for (const row of filter(series.rows)) {
+      const key = String(row.mes)
+      grouped.set(key,[...(grouped.get(key) ?? []),row])
+    }
+    const monthly = Array.from(grouped.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([mes,items])=>({mes, vendido:sum(items,"vendido"), margem:ratio(sum(items,"lucro_saida"),sum(items,"saida_bruta"))}))
+    sections.push({title:"Evolução mensal · ano selecionado e anterior",source:"SISCOM · meses comerciais, linhas 1–4; mês em andamento pode ser parcial",rows:monthly,columns:[c("mes","Competência"),c("vendido","Vendido","money"),c("margem","Margem saída","percent")],error:series.error,chart:"vendido",chartLabel:"mes"})
     if (prior.error) sections.push({ title: "Comparativo anual", source: "SISCOM", rows: [], columns: [], error: true })
   }
   if (needsPosition) {
@@ -88,6 +97,15 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     const plan = await rpc("fn_compras_plano_estoque_237",{p_busca:null,p_competencia:month+"-01",p_pagina:1,p_tamanho:100})
     if (!filial) sections.push({title:"Cobertura e plano por subgrupo (até 100 linhas)",source:"Zacarini · posição rede · consulte Compras para lista completa",rows:plan.rows,columns:[c("grupo_subgrupo","Subgrupo"),c("valor_estoque","Estoque","money"),c("dde_observado","DDE atual","days"),c("dde_meta","DDE meta","days"),c("itens_estoque","Itens","number")],error:plan.error})
   }
+  if (needsFinance) {
+    const expenses = await rpc("fn_gestao_despesas_mensal",{p_mes:month+"-01"})
+    for (const regime of ["competencia","caixa"]) {
+      const rows = filter(expenses.rows).filter(row=>row.regime===regime)
+      const label = regime==="caixa"?"Caixa":"Competência"
+      metrics.push(m("Despesas · "+label,sum(rows,"valor")))
+      sections.push({title:"Despesas por categoria · "+label,source:"SISCOM · valores com sinal original; regimes não são somáveis",rows,columns:[c("filial","Filial"),c("categoria","Categoria"),c("lancamentos","Lançamentos","number"),c("valor","Valor","money")],error:expenses.error})
+    }
+  }
   if (needsFinance && !filial) {
     const [agenda, bank] = await Promise.all([rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:parts.slice(0,7)+"-01"}),rpc("fn_otb_extratos_posicao_237",{p_corte:parts})])
     sections.push({title:"Fluxo contratado identificado · rede",source:"Títulos identificados; não é projeção homologada nem saldo disponível",rows:agenda.rows,columns:[c("mes","Mês"),c("receber_identificado","A receber","money"),c("pagar_identificado","A pagar","money"),c("saldo_contratado_identificado","Diferença","money")],error:agenda.error})
@@ -95,6 +113,17 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   }
   if (module === "inadimplencia") {
     const recovery = await rpc("fn_compras_dashboard_receber_recuperavel_237",{p_data_base:parts})
+    const year = Number(month.slice(0,4))
+    for (const y of [year-1,year].filter(y=>y>=2025)) {
+      const history = await rpc("fn_gestao_inadimplencia_safra",{p_ano:y})
+      const detail = filter(history.rows)
+      const grouped = new Map<string,Row[]>()
+      for (const row of detail) { const key=String(row.mes); grouped.set(key,[...(grouped.get(key)??[]),row]) }
+      const rows = Array.from(grouped.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([mes,items])=>({mes,...Object.fromEntries(["titulos","vencido","ate_5d","de_6_30d","de_31_60d","de_61_90d","apos_90d","aberto"].map(k=>[k,sum(items,k)]))}))
+      const approved = detail.length>0 && detail.every(r=>r.homologado===true)
+      const latest = detail[0]?.ultima_carga
+      sections.push({title:"Histórico por safra · "+y,source:"Títulos normalizados · última carga: "+(latest?String(latest):"não informada")+" · faixas ainda imaturas ficam vazias",warning:approved?undefined:"Dados provisórios — aceite histórico pendente. Não usar como indicador oficial.",rows,columns:[c("mes","Safra"),c("titulos","Títulos","number"),c("vencido","Principal","money"),c("ate_5d","Até 5d","money"),c("de_6_30d","6–30d","money"),c("de_31_60d","31–60d","money"),c("de_61_90d","61–90d","money"),c("apos_90d","Após 90d","money"),c("aberto","Aberto","money")],error:history.error})
+    }
     sections.push({title:"Recuperação de vencidos",source:"Principal identificado · posição atual, não histórico por safra",rows:filter(recovery.rows),columns:[c("filial","Filial"),c("principal_vencido","Principal vencido","money"),c("principal_recuperavel","Recuperável","money"),c("titulos_vencidos","Títulos","number")],error:recovery.error})
   }
   if (module === "comissoes") {
@@ -103,7 +132,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     for (const tipo of ["faturamento","recebimento"]) {
       const group = rows.filter(row => row.tipo === tipo)
       metrics.push(m("Comissão por "+tipo,sum(group,"comissao")))
-      sections.push({title:"Comissão por "+tipo,source:"Relatório consolidado no Supabase · competência comercial no faturamento; mês da data no recebimento",rows:group,columns:[c("filial","Filial"),c("vendedor","Vendedor"),c("venda","Valor de notas","money"),c("margem","Margem informada","money"),c("comissao","Comissão","money")],error:result.error})
+      sections.push({title:"Comissão por "+tipo,source:"Relatório consolidado no Supabase · competência comercial no faturamento; mês da data no recebimento. Venda e margem são valores das linhas do relatório, podem incluir conjugações; não equivalem a faturamento/margem contábil. Não somar os dois regimes.",rows:group,columns:[c("filial","Filial"),c("vendedor","Vendedor"),c("venda","Valor de notas","money"),c("margem","Margem informada","money"),c("comissao","Comissão","money")],error:result.error})
     }
   }
   return <main className="mx-auto w-full max-w-7xl space-y-6 py-6">
@@ -124,9 +153,9 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
 function SectionView({section}: {section:Section}) {
   const max = section.chart ? Math.max(0,...section.rows.map(r => Math.abs(numeric(r[section.chart!]) ?? 0))) : 0
   return <section className="rounded-2xl border border-slate-700 bg-[#101d2e] p-5">
-    <h2 className="text-lg font-semibold text-white">{section.title}</h2><p className="mt-1 text-xs text-slate-400">{section.source}</p>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-white">{section.title}</h2><p className="mt-1 text-xs text-slate-400">{section.source}</p></div>{!section.error && section.rows.length>0 && <ExportDashboardCsv title={section.title} headers={section.columns.map(col=>col.label)} values={section.rows.map(row=>section.columns.map(col=>format(row[col.key],col.kind)))} warning={section.warning} source={section.source} />}</div>{section.warning && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-sm text-amber-200">{section.warning}</p>}
     {section.error ? <p role="alert" className="mt-4 text-amber-300">Fonte indisponível. Nenhum valor presumido.</p> : !section.rows.length ? <p className="mt-4 text-slate-400">Nenhum registro para a seleção.</p> : <>
-      {section.chart && max > 0 && <div className="my-5 grid gap-2">{section.rows.map((r,i) => <div className="grid grid-cols-[60px_1fr_120px] items-center gap-2 text-xs" key={i}><span>{String(r.filial ?? "")}</span><div className="h-3 rounded bg-slate-800"><div className="h-full rounded bg-cyan-500" style={{width: (Math.abs(numeric(r[section.chart!]) ?? 0)/max*100)+"%"}} /></div><span className="text-right">{format(r[section.chart!],"money")}</span></div>)}</div>}
+      {section.chart && max > 0 && <div className="my-5 grid gap-2">{section.rows.map((r,i) => <div className="grid grid-cols-[96px_1fr_120px] items-center gap-2 text-xs" key={i}><span>{String(r[section.chartLabel ?? "filial"] ?? "")}</span><div className="h-3 rounded bg-slate-800"><div className="h-full rounded bg-cyan-500" style={{width: (Math.abs(numeric(r[section.chart!]) ?? 0)/max*100)+"%"}} /></div><span className="text-right">{format(r[section.chart!],"money")}</span></div>)}</div>}
       <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-600 text-slate-400">{section.columns.map(col=><th key={col.key} className="whitespace-nowrap px-3 py-2">{col.label}</th>)}</tr></thead><tbody>{section.rows.map((row,i)=><tr key={i} className="border-b border-slate-800">{section.columns.map(col=><td key={col.key} className="whitespace-nowrap px-3 py-3 tabular-nums">{format(row[col.key],col.kind)}</td>)}</tr>)}</tbody></table></div>
     </>}
   </section>

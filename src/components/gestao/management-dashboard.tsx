@@ -3,6 +3,7 @@ import { Suspense } from "react"
 import { ExportDashboardCsv } from "./export-dashboard-csv"
 import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
+import { assessOtbGoLive, type OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { summarizeDashboardSales, dashboardReference, type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
@@ -51,7 +52,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   if (denied) return <section role="alert" className="rounded-2xl border border-amber-400/30 p-8"><ComprasSair /><h1 className="text-xl font-bold">Acesso restrito ao Master ativo</h1><p>Não foi possível autorizar a consulta.</p></section>
   const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Campo_Grande", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
   const params = await searchParams
-  const month = typeof params.mes === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : parts.slice(0, 7)
+  const month = typeof params.mes === "string" && /^20(?:2[5-9]|3[0-5])-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : parts.slice(0, 7)
   const filial = typeof params.filial === "string" && branches.includes(params.filial) ? params.filial : ""
   const filter = (rows: Row[]) => filial ? rows.filter(r => r.filial === filial) : rows
   const metrics: Metric[] = [], sections: Section[] = []
@@ -63,7 +64,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   const needsPosition = ["estoque", "financeiro", "sop", "diretoria", "inadimplencia"].includes(module)
   const needsFinance = ["financeiro", "diretoria"].includes(module)
   if (needsSales) {
-    const [current, prior] = await Promise.all([rpc("fn_compras_dashboard_vendas_237", { p_competencia: month + "-01" }), rpc("fn_compras_dashboard_vendas_237", { p_competencia: String(Number(month.slice(0, 4)) - 1) + month.slice(4) + "-01" })])
+    const current = await rpc("fn_compras_dashboard_vendas_237", { p_competencia: month + "-01" })
     const rows = filter(current.rows)
     const currentSummary = summarizeDashboardSales(rows as DashboardSalesRow[])
 
@@ -71,8 +72,8 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     const seriesRows = filter(series.rows)
     const actual = sum(seriesRows.filter(r=>r.mes===month+"-01"),"vendido")
     const previous = sum(seriesRows.filter(r=>r.mes===String(Number(month.slice(0,4))-1)+month.slice(4)+"-01"),"vendido")
-    metrics.push(m("Vendido no mês", actual), m("Mesmo mês ano anterior", previous), m("Variação anual", actual !== null && previous !== null && previous > 0 ? actual / previous - 1 : null, "percent"), m("Margem (visão saída)", currentSummary.margemBruta, "percent"))
-    sections.push({ title: "Desempenho por filial", source: "SISCOM · fn_compras_dashboard_vendas_237 · linhas 1–4", rows: Object.entries(currentSummary.lojas).map(([key, val]) => ({ filial: key, loja: val.nome, vendido: val.vendidoMes, ano: val.vendidoAno, margem: val.margemBruta })), columns: [c("loja","Filial"), c("vendido","Vendido mês","money"), c("ano","Vendido acumulado ano","money"), c("margem","Margem saída","percent")], error: current.error, chart: "vendido" })
+    metrics.push(m("Vendido no mês", actual), m("Mesmo mês ano anterior", previous), m("Variação anual", actual !== null && previous !== null && previous > 0 ? actual / previous - 1 : null, "percent"), m("Margem (visão saída)", ratio(sum(seriesRows.filter(r=>r.mes===month+"-01"),"lucro_saida"),sum(seriesRows.filter(r=>r.mes===month+"-01"),"saida_bruta")), "percent"))
+    sections.push({ title: "Desempenho por filial", source: "SISCOM · fn_compras_dashboard_vendas_237 · linhas 1–4", rows: Object.entries(currentSummary.lojas).filter(([key])=>!filial || key===filial).map(([key, val]) => { const observed=seriesRows.filter(r=>r.filial===key && r.mes===month+"-01"); return { filial: key, loja: val.nome, vendido: sum(observed,"vendido"), ano: val.vendidoAno, margem: ratio(sum(observed,"lucro_saida"),sum(observed,"saida_bruta")) } }), columns: [c("loja","Filial"), c("vendido","Vendido mês","money"), c("ano","Vendido acumulado ano","money"), c("margem","Margem saída","percent")], error: current.error, chart: "vendido" })
     const grouped = new Map<string, Row[]>()
     for (const row of filter(series.rows)) {
       const key = String(row.mes)
@@ -103,7 +104,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       const vendors=await rpc("fn_gestao_vendedores_mes",{p_mes:month+"-01"})
       sections.push({title:"Ranking por vendedor e filial",source:"SISCOM · linhas 1–4; vendido e saída são visões diferentes, não somar. Margem = lucro líquido da saída / venda bruta da saída.",rows:filter(vendors.rows),columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("vendido","Vendido","money"),c("saida","Saída bruta","money"),c("lucro_saida","Lucro saída","money"),c("margem","Margem saída","percent")],error:vendors.error})
     }
-    if (prior.error) sections.push({ title: "Comparativo anual", source: "SISCOM", rows: [], columns: [], error: true })
+    if (series.error) sections.push({ title: "Comparativo anual", source: "SISCOM", rows: [], columns: [], error: true })
   }
   if (needsPosition) {
     const position = await rpc("fn_compras_dashboard_posicao_237")
@@ -134,7 +135,12 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       const rupture=type==="ruptura_indicio"
       sections.push({title:(rupture?"Indícios de ruptura":"Candidatos a fora de linha · 9 meses")+" · até 30 itens",source:rupture?"Venda positiva nos 90 dias e estoque sem registro ou não positivo. Ausência de linha não prova saldo zero.":"Estoque positivo, venda anterior conhecida, sem venda positiva nos últimos 9 meses comerciais completos. Somente filiais com presença de todos os meses.",warning:rupture?"Validar estoque físico e cadastro ativo antes de confirmar ruptura.":"Não desativar produtos automaticamente. Anastácio pode ficar ausente por histórico insuficiente.",rows:alerts.rows.filter(r=>r.tipo===type),columns:[c("filial","Filial"),c("produto_cod","SKU"),c("descricao","Produto"),c("qtde_estoque","Estoque informado","number"),c("valor_estoque","Valor informado","money"),c("venda_90d","Venda 90d","money"),c("meses_cobertos","Meses presentes","number"),c("ultima_venda_mes","Última venda positiva"),c("atualizado_em","Data estoque")],error:alerts.error})
     }
-    sections.push({title:"Histórico de estoque",source:"Não há snapshot histórico identificado no contrato de dados atual. Posição corrente não pode ser retroagida.",rows:[],columns:[],warning:"Histórico de valor e DDE ainda depende de snapshots homologados."})
+    const historyStart=new Date(Date.parse(parts)-89*86400000).toISOString().slice(0,10)
+    const history=await rpc("fn_gestao_estoque_historico",{p_inicio:historyStart,p_fim:parts,p_filial:filial||null})
+    const byDay=new Map<string,Row[]>()
+    for(const row of history.rows){const key=String(row.data_base);byDay.set(key,[...(byDay.get(key)??[]),row])}
+    const daily=Array.from(byDay.entries()).sort(([a],[b])=>a.localeCompare(b)).filter(([,items])=>items.length===(filial?1:6)).map(([data,items])=>({data,estoque:sum(items,"estoque_custo"),dde:ratio(sum(items,"estoque_custo"),sum(items,"cmv_90d"),90),skus:sum(items,"skus"),abc:items[0]?.data_abc}))
+    sections.push({title:"Histórico diário de estoque · últimos 90 dias",source:"Capturas reais no Supabase a partir de 30/11/2026 · posição de custo e DDE ponderado pelo CMV 90d. Datas ausentes não são preenchidas.",rows:daily,columns:[c("data","Data"),c("estoque","Estoque a custo","money"),c("dde","DDE","days"),c("skus","Registros SKU/filial","number"),c("abc","Data ABC")],error:history.error,chart:"estoque",chartLabel:"data"})
   }
   if (module==="sop" && !filial) {
     const forecast=await rpc("fn_otb_abc_previsao_237",{p_data_base:parts})
@@ -171,6 +177,26 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     }
     sections.push({title:"Recuperação de vencidos",source:"Principal identificado · posição atual, não histórico por safra",rows:filter(recovery.rows),columns:[c("filial","Filial"),c("principal_vencido","Principal vencido","money"),c("principal_recuperavel","Recuperável","money"),c("titulos_vencidos","Títulos","number")],error:recovery.error})
   }
+  if (module === "diretoria") {
+    const {data:rawStatus,error:statusError}=await db.rpc("fn_otb_situacao_homologacao")
+    const status = !statusError && rawStatus && typeof rawStatus==="object" && !Array.isArray(rawStatus) ? rawStatus as OtbGoLiveStatus : null
+    const readiness=assessOtbGoLive(status)
+    const checkpoints: Row[]=readiness.available && status ? [
+      {controle:"Caixa bancário",situacao:status.caixa.caixa_oficial_conciliado?"Conciliado":"Pendente",evidencia:status.caixa.conciliadas+" de "+status.caixa.contas+" contas conciliadas"},
+      {controle:"Auditoria de extratos",situacao:status.arquivos.auditados===status.arquivos.importados&&status.arquivos.divergentes===0?"Conferido":"Pendente",evidencia:status.arquivos.auditados+" de "+status.arquivos.importados+" importações auditadas"},
+      {controle:"Premissas financeiras",situacao:status.premissas.versoes_financeiras>0&&status.premissas.homologadas>0?"Cadastradas":"Pendente",evidencia:status.premissas.versoes_financeiras+" versões financeiras"},
+      {controle:"Projeção 12M",situacao:status.projecao.horizonte_completo?"Horizonte completo":"Pendente",evidencia:status.projecao.linhas_homologadas+" linhas homologadas"},
+      {controle:"Verba OTB",situacao:readiness.safeToRelease?"Homologada":"Bloqueada",evidencia:status.data_base}
+    ]:[]
+    sections.unshift({title:"Painel executivo · governança e alertas de Compras",source:"Situação da rede · consulta atual no Supabase, independente da filial e competência.",rows:checkpoints,columns:[c("controle","Controle"),c("situacao","Situação"),c("evidencia","Evidência")],error:!readiness.available,warning:readiness.safeToRelease?undefined:"OTB não autorizado. "+readiness.blockers.join(" ")})
+    if(!filial && readiness.available && status) metrics.push(m("Saldo SISCOM parcial · não oficial",numeric(status.caixa.saldo_operacional_parcial)),m("Contas conciliadas",status.caixa.conciliadas,"number"))
+    const commissions=await rpc("fn_gestao_comissoes_mensal",{p_mes:month+"-01"})
+    const commissionRows=["faturamento","recebimento"].map(tipo=>({tipo,valor:sum(filter(commissions.rows).filter(r=>r.tipo===tipo),"comissao")}))
+    sections.push({title:"Comissões · visão executiva",source:"Relatórios de comissões; faturamento e recebimento não são somáveis. Valores sujeitos a conferência.",rows:commissionRows,columns:[c("tipo","Regime"),c("valor","Comissão","money")],error:commissions.error})
+    const recovery=await rpc("fn_compras_dashboard_receber_recuperavel_237",{p_data_base:parts})
+    const selectedRecovery=filter(recovery.rows)
+    sections.push({title:"Recuperação de recebíveis · posição atual",source:"Principal identificado; não representa recuperação garantida.",rows:selectedRecovery,columns:[c("filial","Filial"),c("principal_vencido","Vencido","money"),c("principal_recuperavel","Recuperável","money"),c("titulos_vencidos","Títulos","number")],error:recovery.error})
+  }
   if (module === "comissoes") {
     const result = await rpc("fn_gestao_comissoes_mensal",{p_mes:month+"-01"})
     const rows = filter(result.rows)
@@ -184,6 +210,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-cyan-400/20 bg-[#0a1828] p-7">
       <div><p className="text-xs font-bold uppercase tracking-widest text-cyan-300">Central de inteligência · Só Sal</p><h1 className="mt-2 text-3xl font-bold text-white">{titles[module]}</h1><p className="mt-2 text-sm text-slate-400">Indicadores gerenciais · somente leitura · fontes Supabase/SISCOM</p></div><ComprasSair />
     </header>
+    <nav aria-label="Módulos gerenciais" className="flex flex-wrap gap-2 rounded-xl border border-slate-700 p-3"><Link href="/compras" className="rounded-lg px-3 py-2 text-sm text-cyan-200 hover:bg-slate-800">Compras</Link>{Object.entries(titles).map(([key,title])=><Link key={key} href={"/"+key+"?mes="+month+"&filial="+filial} aria-current={module===key?"page":undefined} className={module===key?"rounded-lg bg-cyan-800 px-3 py-2 text-sm font-semibold text-white":"rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"}>{title}</Link>)}</nav>
     <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-700 p-4" method="get">
       <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
       <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b}>{b}</option>)}</select></label>

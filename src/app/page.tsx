@@ -31,7 +31,7 @@ export default function Home() {
                 <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
                   Inteligência e operação conectadas em um único ambiente. Acompanhe os módulos da plataforma e acesse suas ferramentas de gestão.
                 </p>
-                <div className="mt-7 flex flex-wrap items-center gap-4 text-xs text-slate-400"><span className="inline-flex items-center gap-2"><Layers3 size={14} className="text-cyan-400" /> Plataforma modular</span><span className="inline-flex items-center gap-2"><ShieldCheck size={14} className="text-emerald-400" /> Acesso protegido em Compras</span></div>
+                <div className="mt-7 flex flex-wrap items-center gap-4 text-xs text-slate-400"><span className="inline-flex items-center gap-2"><Layers3 size={14} className="text-cyan-400" /> Plataforma modular</span><span className="inline-flex items-center gap-2"><ShieldCheck size={14} className="text-emerald-400" /> Acesso protegido</span></div>
               </div>
               <div className="sosal-hero-mascot relative mx-auto h-[215px] w-[215px] sm:h-[240px] sm:w-[230px] lg:h-[270px] lg:w-[280px]">
                 <Image src="/brand/sosal-mascot.png" alt="Mascote Só Sal" fill sizes="(max-width: 640px) 215px, (max-width: 1024px) 230px, 280px" className="object-contain object-bottom drop-shadow-[0_22px_28px_rgba(0,0,0,.42)]" priority />
@@ -131,7 +131,7 @@ export default function Home() {
                 </div>
                 <CardDescription>
                   Consulta de pedidos integrada ao Supabase, com dados das extrações SISCOM.
-                  Os demais módulos continuam em planejamento.
+                  Os dashboards gerenciais complementam o módulo de Compras.
                 </CardDescription>
               </CardHeader>
               <CardContent className="relative z-10 pt-0">

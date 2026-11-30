@@ -1,0 +1,133 @@
+import Link from "next/link"
+import { Suspense } from "react"
+import { connection } from "next/server"
+import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
+import { LoadingState } from "@/components/shared/mascot-loader"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { summarizeDashboardSales, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
+
+type Module = "estoque" | "financeiro" | "comercial" | "sop" | "diretoria" | "comissoes" | "inadimplencia"
+type Params = Promise<{ mes?: string; filial?: string }>
+type Row = Record<string, unknown>
+type Metric = { label: string; value: number | null; kind?: "money" | "days" | "percent" | "number" }
+type Column = { key: string; label: string; kind?: Metric["kind"] }
+type Section = { title: string; source: string; rows: Row[]; columns: Column[]; error?: boolean; chart?: string }
+const titles: Record<Module, string> = { estoque: "Estoque", financeiro: "Financeiro", comercial: "Comercial", sop: "S&OP", diretoria: "Diretoria", comissoes: "Comissões", inadimplencia: "Inadimplência" }
+const branches = ["BDS", "CG", "RIO", "CX", "PG", "AN"]
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
+const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
+function numeric(value: unknown): number | null {
+  if (value === null || value === undefined || value === "" || (typeof value !== "number" && typeof value !== "string")) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+function sum(rows: Row[], key: string) {
+  if (!rows.length) return null
+  const values = rows.map(row => numeric(row[key]))
+  return values.some(value => value === null) ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0)
+}
+function ratio(a: number | null, b: number | null, factor = 1) { return a !== null && b !== null && b > 0 ? a / b * factor : null }
+function format(value: unknown, kind?: Metric["kind"]) {
+  if (!kind) return value == null || value === "" ? "—" : String(value)
+  const n = numeric(value)
+  if (n === null) return "—"
+  return kind === "money" ? money.format(n) : kind === "percent" ? decimal.format(n * 100) + "%" : decimal.format(n) + (kind === "days" ? " d" : "")
+}
+const c = (key: string, label: string, kind?: Metric["kind"]): Column => ({ key, label, kind })
+const m = (label: string, value: number | null, kind: Metric["kind"] = "money"): Metric => ({ label, value, kind })
+
+export function ManagementDashboard({ module, searchParams }: { module: Module; searchParams: Params }) {
+  return <Suspense fallback={<LoadingState label="Carregando indicadores..." />}><Content module={module} searchParams={searchParams} /></Suspense>
+}
+
+async function Content({ module, searchParams }: { module: Module; searchParams: Params }) {
+  await connection()
+  const db = await createSupabaseServerClient()
+  if (!db) return <ComprasLogin configured={false} />
+  const { data: { user }, error: authError } = await db.auth.getUser()
+  if (!user || authError) return <ComprasLogin configured />
+  const { error: denied } = await db.rpc("fn_listar_decisoes_compra", { p_chaves: [] })
+  if (denied) return <section role="alert" className="rounded-2xl border border-amber-400/30 p-8"><ComprasSair /><h1 className="text-xl font-bold">Acesso restrito ao Master ativo</h1><p>Não foi possível autorizar a consulta.</p></section>
+  const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Campo_Grande", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+  const params = await searchParams
+  const month = typeof params.mes === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : parts.slice(0, 7)
+  const filial = typeof params.filial === "string" && branches.includes(params.filial) ? params.filial : ""
+  const filter = (rows: Row[]) => filial ? rows.filter(r => r.filial === filial) : rows
+  const metrics: Metric[] = [], sections: Section[] = []
+  async function rpc(name: string, args?: Record<string, unknown>) {
+    const { data, error } = await db!.rpc(name, args)
+    return { rows: !error && Array.isArray(data) ? data as Row[] : [], error: Boolean(error) }
+  }
+  const needsSales = ["comercial", "sop", "diretoria"].includes(module)
+  const needsPosition = ["estoque", "financeiro", "sop", "diretoria", "inadimplencia"].includes(module)
+  const needsFinance = ["financeiro", "diretoria"].includes(module)
+  if (needsSales) {
+    const [current, prior] = await Promise.all([rpc("fn_compras_dashboard_vendas_237", { p_competencia: month + "-01" }), rpc("fn_compras_dashboard_vendas_237", { p_competencia: String(Number(month.slice(0, 4)) - 1) + month.slice(4) + "-01" })])
+    const rows = filter(current.rows), oldRows = filter(prior.rows)
+    const currentSummary = summarizeDashboardSales(rows as DashboardSalesRow[])
+    const priorSummary = summarizeDashboardSales(oldRows as DashboardSalesRow[])
+    const actual = rows.some(r => r.visao === "vendido" && numeric(r.vendido_mes) !== null) ? currentSummary.vendidoMes : null
+    const previous = oldRows.some(r => r.visao === "vendido" && numeric(r.vendido_mes) !== null) ? priorSummary.vendidoMes : null
+    metrics.push(m("Vendido no mês", actual), m("Mesmo mês ano anterior", previous), m("Variação anual", actual !== null && previous !== null && previous > 0 ? actual / previous - 1 : null, "percent"), m("Margem (visão saída)", currentSummary.margemBruta, "percent"))
+    sections.push({ title: "Desempenho por filial", source: "SISCOM · fn_compras_dashboard_vendas_237 · linhas 1–4", rows: Object.entries(currentSummary.lojas).map(([key, val]) => ({ filial: key, loja: val.nome, vendido: val.vendidoMes, ano: val.vendidoAno, margem: val.margemBruta })), columns: [c("loja","Filial"), c("vendido","Vendido mês","money"), c("ano","Vendido acumulado ano","money"), c("margem","Margem saída","percent")], error: current.error, chart: "vendido" })
+    if (prior.error) sections.push({ title: "Comparativo anual", source: "SISCOM", rows: [], columns: [], error: true })
+  }
+  if (needsPosition) {
+    const position = await rpc("fn_compras_dashboard_posicao_237")
+    const rows = filter(position.rows), stock = sum(rows,"estoque_custo"), cmv = sum(rows,"cmv_90d"), open = sum(rows,"carteira_aberta"), overdue = sum(rows,"carteira_vencida")
+    if (module !== "inadimplencia" && module !== "financeiro") {
+      metrics.push(m("Estoque a custo",stock),m("DDE observado",ratio(stock,cmv,90),"days"))
+      sections.push({ title: "Estoque atual por filial", source: "SISCOM · posição atual, não histórica", rows, columns: [c("filial","Filial"),c("estoque_custo","Estoque","money"),c("cmv_90d","CMV 90 dias","money"),c("dde_observado","DDE","days")],error:position.error,chart:"estoque_custo" })
+    }
+    if (module === "financeiro" || module === "diretoria" || module === "inadimplencia") {
+      metrics.push(m("Carteira em aberto",open),m("Carteira vencida",overdue),m("Percentual vencido",ratio(overdue,open),"percent"))
+      sections.push({ title: "Carteira atual por filial", source: "SISCOM · posição atual", rows, columns: [c("filial","Filial"),c("carteira_aberta","Em aberto","money"),c("carteira_vencida","Vencido","money"),c("percentual_vencido","Vencido %","percent")],error:position.error,chart:"carteira_vencida" })
+    }
+  }
+  if (module === "estoque" || module === "sop") {
+    const plan = await rpc("fn_compras_plano_estoque_237",{p_busca:null,p_competencia:month+"-01",p_pagina:1,p_tamanho:100})
+    if (!filial) sections.push({title:"Cobertura e plano por subgrupo (até 100 linhas)",source:"Zacarini · posição rede · consulte Compras para lista completa",rows:plan.rows,columns:[c("grupo_subgrupo","Subgrupo"),c("valor_estoque","Estoque","money"),c("dde_observado","DDE atual","days"),c("dde_meta","DDE meta","days"),c("itens_estoque","Itens","number")],error:plan.error})
+  }
+  if (needsFinance && !filial) {
+    const [agenda, bank] = await Promise.all([rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:parts.slice(0,7)+"-01"}),rpc("fn_otb_extratos_posicao_237",{p_corte:parts})])
+    sections.push({title:"Fluxo contratado identificado · rede",source:"Títulos identificados; não é projeção homologada nem saldo disponível",rows:agenda.rows,columns:[c("mes","Mês"),c("receber_identificado","A receber","money"),c("pagar_identificado","A pagar","money"),c("saldo_contratado_identificado","Diferença","money")],error:agenda.error})
+    sections.push({title:"Posição bancária informativa · rede",source:"Extratos SISCOM; valores não conciliados não constituem caixa oficial",rows:bank.rows,columns:[c("banco","Banco"),c("filial","Filial"),c("data_ultimo_saldo","Data do saldo"),c("ultimo_saldo","Último saldo","money"),c("conciliado","Conciliado")],error:bank.error})
+  }
+  if (module === "inadimplencia") {
+    const recovery = await rpc("fn_compras_dashboard_receber_recuperavel_237",{p_data_base:parts})
+    sections.push({title:"Recuperação de vencidos",source:"Principal identificado · posição atual, não histórico por safra",rows:filter(recovery.rows),columns:[c("filial","Filial"),c("principal_vencido","Principal vencido","money"),c("principal_recuperavel","Recuperável","money"),c("titulos_vencidos","Títulos","number")],error:recovery.error})
+  }
+  if (module === "comissoes") {
+    const result = await rpc("fn_gestao_comissoes_mensal",{p_mes:month+"-01"})
+    const rows = filter(result.rows)
+    for (const tipo of ["faturamento","recebimento"]) {
+      const group = rows.filter(row => row.tipo === tipo)
+      metrics.push(m("Comissão por "+tipo,sum(group,"comissao")))
+      sections.push({title:"Comissão por "+tipo,source:"Relatório consolidado no Supabase · competência comercial no faturamento; mês da data no recebimento",rows:group,columns:[c("filial","Filial"),c("vendedor","Vendedor"),c("venda","Valor de notas","money"),c("margem","Margem informada","money"),c("comissao","Comissão","money")],error:result.error})
+    }
+  }
+  return <main className="mx-auto w-full max-w-7xl space-y-6 py-6">
+    <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-cyan-400/20 bg-[#0a1828] p-7">
+      <div><p className="text-xs font-bold uppercase tracking-widest text-cyan-300">Central de inteligência · Só Sal</p><h1 className="mt-2 text-3xl font-bold text-white">{titles[module]}</h1><p className="mt-2 text-sm text-slate-400">Indicadores gerenciais · somente leitura · fontes Supabase/SISCOM</p></div><ComprasSair />
+    </header>
+    <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-700 p-4" method="get">
+      <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
+      <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b}>{b}</option>)}</select></label>
+      <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">Aplicar filtros</button>
+      <p className="text-xs text-slate-400">Consulta em {parts}. Posições atuais independem da competência; seções exclusivas da rede ficam ocultas ao filtrar filial.</p>
+    </form>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(metric => <article className="rounded-2xl border border-slate-700 bg-[#101d2e] p-5" key={metric.label}><p className="text-xs text-slate-400">{metric.label}</p><p className="mt-3 text-2xl font-bold tabular-nums text-white">{format(metric.value,metric.kind)}</p></article>)}</div>
+    {sections.map(section => <SectionView key={section.title} section={section} />)}
+    <p className="text-xs text-slate-400">Ausência de dados exibida como —; nenhuma projeção ou liberação de compras é criada nesta tela. <Link className="text-cyan-300 underline" href="/compras/dashboard">Abrir painel operacional de Compras</Link></p>
+  </main>
+}
+function SectionView({section}: {section:Section}) {
+  const max = section.chart ? Math.max(0,...section.rows.map(r => Math.abs(numeric(r[section.chart!]) ?? 0))) : 0
+  return <section className="rounded-2xl border border-slate-700 bg-[#101d2e] p-5">
+    <h2 className="text-lg font-semibold text-white">{section.title}</h2><p className="mt-1 text-xs text-slate-400">{section.source}</p>
+    {section.error ? <p role="alert" className="mt-4 text-amber-300">Fonte indisponível. Nenhum valor presumido.</p> : !section.rows.length ? <p className="mt-4 text-slate-400">Nenhum registro para a seleção.</p> : <>
+      {section.chart && max > 0 && <div className="my-5 grid gap-2">{section.rows.map((r,i) => <div className="grid grid-cols-[60px_1fr_120px] items-center gap-2 text-xs" key={i}><span>{String(r.filial ?? "")}</span><div className="h-3 rounded bg-slate-800"><div className="h-full rounded bg-cyan-500" style={{width: (Math.abs(numeric(r[section.chart!]) ?? 0)/max*100)+"%"}} /></div><span className="text-right">{format(r[section.chart!],"money")}</span></div>)}</div>}
+      <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-600 text-slate-400">{section.columns.map(col=><th key={col.key} className="whitespace-nowrap px-3 py-2">{col.label}</th>)}</tr></thead><tbody>{section.rows.map((row,i)=><tr key={i} className="border-b border-slate-800">{section.columns.map(col=><td key={col.key} className="whitespace-nowrap px-3 py-3 tabular-nums">{format(row[col.key],col.kind)}</td>)}</tr>)}</tbody></table></div>
+    </>}
+  </section>
+}

@@ -5,6 +5,17 @@ on:
       - "src/app/compras/**"
       - "src/components/compras/**"
       - "src/domains/compras/**"
+      - "src/components/gestao/**"
+      - "src/domains/shared/**"
+      - "src/app/estoque/**"
+      - "src/app/financeiro/**"
+      - "src/app/comercial/**"
+      - "src/app/sop/**"
+      - "src/app/diretoria/**"
+      - "src/app/comissoes/**"
+      - "src/app/inadimplencia/**"
+      - "src/app/page*"
+      - "package*.json"
       - ".github/workflows/compras-zacarini-ci.yml"
   workflow_dispatch:
 permissions:

@@ -1,3 +1,4 @@
+import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -6,32 +7,14 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { OtbDashboard } from "@/components/compras/otb-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
-import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
-import { interpretOtbPurchaseSource } from "@/domains/compras/domain/otb-source-status"
-import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
-import { addPlanMonths, assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import { assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
-import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
-import { buildOtbAutomaticReference238 } from "@/domains/compras/domain/otb-automatic-reference-238"
-import { interpretOtbOrderSource238 } from "@/domains/compras/domain/otb-order-source-238"
-import { interpretOtbTiedSales238, interpretOtbDeliveryCalendar238 } from "@/domains/compras/domain/otb-manual-calendar-238"
 import { interpretOtbApAudit239 } from "@/domains/compras/domain/otb-ap-reconciliation-239"
-import { resolveReceivablesRecovery, type RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
-import { nextOtbPurchaseNeeds } from "@/domains/compras/domain/otb-indicative-months"
-import { dashboardReference, type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
-import { buildOtbSubgroupPreview, type OtbSubgroupPreview } from "@/domains/compras/domain/otb-subgroup-preview"
-import { interpretOtbSeasonalHistory } from "@/domains/compras/domain/otb-seasonal-source"
-import { interpretOtbAbcProjection } from "@/domains/compras/domain/otb-abc-projection-237"
-import { mergeOtbAbcStock238 } from "@/domains/compras/domain/otb-abc-stock-merge-238"
-import { subtractOtbConsignedStock } from "@/domains/compras/domain/otb-consigned-stock-237"
-import { fetchOtbSubgroupPlans } from "@/domains/compras/domain/otb-subgroup-plan-source"
-import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
+import { type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import type { OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
 import type { Otb12mDraftHeader } from "@/domains/compras/domain/otb-projection-draft-12m"
 import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 import { buildCommercialScenarios } from "@/domains/compras/domain/commercial-scenarios-12m"
-import { simulateHistoricalCash } from "@/domains/compras/domain/historical-cash-simulation"
 
 export default function ComprasOtbPage() {
   return <Suspense fallback={<LoadingState label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
@@ -65,148 +48,8 @@ export async function OtbContent() {
     </div>
   }
 
-  // A RPC de listagem antiga é suficiente para a telemetria de importação
-  // e evita o custo da conciliação integral de NFs a cada abertura da OTB.
-  // Isto NÃO constitui saldo a receber, Projeção 12M, DDE nem meta de MP.
-  const lastClosedMonth = lastClosedMonthInCampoGrande()
-  const [year, month] = lastClosedMonth.split("-").map(Number)
-  const firstMonth = new Date(Date.UTC(year, month - 24, 1)).toISOString().slice(0, 10)
-  const todayParts = new Intl.DateTimeFormat("en-US", {
-    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Campo_Grande",
-  }).formatToParts(new Date())
-  const today = (type: string) => todayParts.find((part) => part.type === type)?.value ?? ""
-  const todayISO = `${today("year")}-${today("month")}-${today("day")}`
-  const firstOtbMonth=new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
-    .toISOString().slice(0,10)
 
-  // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
-  // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals] = await Promise.all([
-    supabase.rpc("fn_listar_pedidos_compra", {
-    p_busca: null,
-    p_loja: null,
-    p_inicio: null,
-    p_fim: null,
-    p_pagina: 1,
-    p_tamanho: 1,
-    }),
-    supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
-    supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
-    supabase.rpc("fn_compras_dashboard_config_237"),
-    supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO}),
-    supabase.rpc("fn_compras_dashboard_agenda_26s_237", { p_inicio: todayISO }),
-    supabase.rpc("fn_otb_agenda_contratada_12m_237", { p_inicio: `${todayISO.slice(0,7)}-01` }),
-    supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
-    supabase.rpc("fn_otb_estoque_consignado_237"),
-    supabase.rpc("fn_otb_situacao_homologacao"),
-    supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
-    supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:firstOtbMonth}),
-    supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
-    supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
-    supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
-    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
-  ])
-  const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
-  const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
-  const stockPosition = interpretOtbStockPosition(stock.data, stock.error)
-  // OTB!I desconta a marca consignada de Liquidação Lojas!B7 (GALLAGHER).
-  // A foto bruta é preservada para auditoria; só a projeção usa o líquido.
-  const consignedPosition=subtractOtbConsignedStock(stockPosition,consigned.data,consigned.error)
-
-  // Mesmo cenário operacional simulado da dashboard, sem teto oficial nem
-  // autorizar compra. OTB!B7 inicia no mês SEGUINTE ao fluxo.
-  const partialCash = buildPartialCashSeries(bank.error ? [] : (bank.data ?? []) as BankPositionRow[],
-    weeks.error ? [] : (weeks.data ?? []) as ContractedWeek[],
-    months.error ? [] : (months.data ?? []) as ContractedMonth[], todayISO)
-  const stocks = new Map<number,{linha:number;estoque:number;cmv90:number;incompleto:boolean}>()
-  if (consignedPosition.state === "conectado") for (const row of consignedPosition.subgroups) {
-    if (row.line < 1 || row.line > 4) continue
-    const group = stocks.get(row.line) ?? {linha:row.line,estoque:0,cmv90:0,incompleto:false}
-    group.estoque += row.stockCost
-    if (row.cmv90d===null) group.incompleto=true
-    else group.cmv90+=row.cmv90d
-    stocks.set(row.line,group)
-  }
-  const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
-  const forecastInput = {
-    today:todayISO, monthlyPlans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[], references:config.error ? [] : withZacarini2314((config.data ?? []) as DashboardReferenceRow[]),
-    contracts:partialCash, overdue:recovered?.eligible ?? null,
-    stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
-  }
-  const forecast = buildZacariniCashForecast(forecastInput)
-  const historicalCash=simulateHistoricalCash(forecastInput,historical.error?null:historical.data,lastClosedMonth)
-  const indicativeMonths = forecast.state === "simulado" ?
-    nextOtbPurchaseNeeds(todayISO,forecast.monthLabels,forecast.monthlyNewPurchases.noventa) : null
-
-  // OTB!B7: competência seguinte ao mês-base. A RPC entrega apenas quatro
-  // janelas consolidadas de SAÍDA; não consulta diretamente vendas no navegador.
-  const seasonalMonth=indicativeMonths?.[0]?.month??new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
-    .toISOString().slice(0,10)
-  const [seasonalResponse,abcResponse]=await Promise.all([
-    supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:seasonalMonth}),
-    supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}),
-  ])
-  const seasonalHistory=interpretOtbSeasonalHistory(seasonalResponse.data,seasonalResponse.error,seasonalMonth)
-  const abcProjection=interpretOtbAbcProjection(abcResponse.data,abcResponse.error)
-
-  let subgroupPreview:OtbSubgroupPreview|null=null
-  let abcCoverageMissing:string[]=[]
-  if(indicativeMonths?.length===3&&forecast.state==="simulado"){
-    if(stockPosition.status!=="conectado"||consignedPosition.state!=="conectado"||config.error){
-      subgroupPreview={state:"indisponivel",reason:"Estoque líquido da marca consignada ou parâmetros de planejamento indisponíveis.",authorizesPurchases:false}
-    }else{
-      const nextMonths=indicativeMonths.map(item=>item.month) as [string,string,string]
-      const planSource=await fetchOtbSubgroupPlans(nextMonths,async competencia=>
-        supabase.rpc("fn_compras_plano_estoque_237",{
-          p_busca:null,p_competencia:competencia,p_pagina:1,p_tamanho:100,
-        }))
-      if(planSource.state==="indisponivel"){
-        subgroupPreview={state:"indisponivel",reason:planSource.reason,authorizesPurchases:false}
-      }else{
-        const references=withZacarini2314((config.data??[]) as DashboardReferenceRow[])
-        const fallbackDde:Record<number,number>={}
-        for(let line=1;line<=4;line++){
-          const target=dashboardReference(references,`dde_alvo_linha_${line}`,null).valor
-          if(target!==null&&target>=0)fallbackDde[line]=target
-        }
-        const merged=mergeOtbAbcStock238(
-          consignedPosition.subgroups
-            .filter(row=>row.line>=1&&row.line<=4)
-            .map(row=>({line:row.line,subgroup:row.subgroup,stockCost:row.stockCost,cmv90d:row.cmv90d})),
-          abcProjection,
-        )
-        const positions=merged.positions
-        abcCoverageMissing=merged.missingAbc
-        // Se ABC não abrange todos os subgrupos do estoque, o helper NÃO
-        // inventa venda/CMV zero: a prévia assume o modo proxy, identificado
-        // ao usuário no relatório de cobertura da fonte.
-        subgroupPreview=buildOtbSubgroupPreview({
-          months:nextMonths,referenceMonths:forecast.monthLabels,
-          projectedCmv:forecast.monthlyCmvByLine.noventa,
-          ...(abcProjection.state==="conectado"?{
-            projectedDeliveries:forecast.monthlyDeliveriesByLine.noventa,
-          }:{}),
-          positions,
-          plans:planSource.plans,fallbackDde,
-          historicalSales:seasonalHistory.state==="conectado"?seasonalHistory.groups:undefined,
-        })
-      }
-    }
-  }
-
-  // Fluxo completo em modo REFERÊNCIA: fontes SISCOM + projeção 12M +
-  // vencimentos 3M e MP + teto do pior caso + orçamento por subgrupo.
-  // NÃO autoriza pedidos e expõe lacunas de conciliação/entradas pendentes.
-  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,firstOtbMonth)
-  const plannedSource=interpretOtbDeliveryCalendar238(plannedDues.data,plannedDues.error,todayISO)
-  const automaticReference=buildOtbAutomaticReference238({
-    baseDate:todayISO,preview:subgroupPreview,forecast,
-    references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),
-    orders:interpretOtbOrderSource238(openOrders.data,openOrders.error,todayISO),
-    tiedSales:tiedSource,
-  })
-
+  const {lastClosedMonth,todayISO,firstOtbMonth,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=await loadOtbSnapshot(supabase)
   const commercialHorizon=buildCommercialScenarios({goals:googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],history:historical.error?null:historical.data,lastClosed:lastClosedMonth,start:firstOtbMonth,references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),plans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]})
   const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
   const completePlanMonths=planHorizon.filter(row=>row.complete).length

@@ -21,6 +21,7 @@ export type PreviewSubgroupInput = {
   positions: readonly PreviewStockSubgroup[]
   plans: readonly PreviewDdePlan[]
   fallbackDde: Readonly<Record<number,number>>
+  fallbackMpDde?:number
   /** Vendas entregues no ano anterior: histórico completo de toda a linha. */
   historicalSales?: readonly OtbHistoricalGroup[]
 }
@@ -154,7 +155,8 @@ export function buildOtbSubgroupPreview(input:PreviewSubgroupInput):OtbSubgroupP
       }
       for(const month of input.months){
         const values=planByKey.get(`${group.subgroup}\0${month}`)??[]
-        const fallback=parsedDays(input.fallbackDde[line])
+        const isMp=line===1&&group.subgroup.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().includes("MATERIA PRIMA")
+        const fallback=parsedDays(isMp&&input.fallbackMpDde!==undefined?input.fallbackMpDde:input.fallbackDde[line])
         if(values.length>1)issue="Metas DDE duplicadas para a competência."
         const days=values.length===1?values[0]:values.length>1?null:fallback
         if(days===null)issue=issue??"Meta DDE ausente para uma competência."

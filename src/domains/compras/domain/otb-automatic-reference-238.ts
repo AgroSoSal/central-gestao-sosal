@@ -140,7 +140,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   const mpConsumption=dashboardReference(references,"otb_mp_consumo",null).valor
   const factorConsumption238=mpConsumption??1
   const mpCandidates=preview.rows.filter(row=>row.line===1&&
-    row.name.toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
+    row.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
   if(mpCandidates.length!==1) return unavailable("Subgrupo de matéria-prima não identificado unicamente.")
   const mp=mpCandidates[0]
   if(mp.kind!=="S"||mp.targets.length!==3||mp.targets.some(t=>!validAmount(t.days))) {

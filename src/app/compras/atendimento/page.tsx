@@ -8,9 +8,11 @@ import { AtendimentoFornecedor, type AttendanceProduct, type PurchaseDraft, type
 import { AtendimentoDespesas, type ExpenseCatalogEntry, type ExpenseDraft238 } from "@/components/compras/atendimento-despesas"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
+import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
+import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 
-type Params = { busca?: string; filial?: string }
+type Params = { busca?: string; filial?: string; conferirOtb?:string }
 const filiais = ["REDE","BDS","CG","RIO","CX","PG","AN"] as const
 const nomes = ["Rede consolidada","Bandeirantes","Campo Grande","Rio Verde","Coxim","Pedro Gomes","Anastácio"]
 
@@ -67,13 +69,18 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const ddeObservado=posicao.status==="conectado"
     ?posicao.subgroups.map(s=>({grupo_subgrupo:s.subgroup,dde_observado:s.observedDde})):[]
 
+  let otbReference:AttendanceOtbReference|null=null
+  if(params.conferirOtb==="1"&&products.length>0){
+    try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)}
+    catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
+  }
   return <main className="mx-auto max-w-[1600px] space-y-6 pb-12 text-slate-100">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <Link href="/compras" className="inline-flex items-center gap-2 text-xs font-bold text-cyan-300"><ArrowLeft size={16}/> Voltar a Compras</Link>
       <ComprasSair />
     </div>
     <section className="erp-surface erp-reveal rounded-3xl p-6 sm:p-9">
-      <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Gestão Zacarini 2.3.8</span>
+      <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Referência Zacarini 2.3.14</span>
       <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Atendimento <span className="text-cyan-300">Fornecedor</span></h1>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas; a gravação no SISCOM permanece bloqueada até aprovação financeira oficial.</p>
       <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
@@ -95,7 +102,8 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           Metas combinadas por subgrupo são consultadas no Supabase; sem meta manual, o DDE da posição de estoque é aproximado da meta básica pelos fatores mensais 30%, 55%, 75%, 87%, 95% e 100% da planilha.
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
-        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} />
+        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
+        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} />
         </>}
     <AtendimentoDespesas branch={filial} catalog={expenseCatalog} unavailable={!!expenseCatalogResult.error} drafts={expenseDrafts} draftsUnavailable={!!expenseDraftsResult.error} budget={expenseBudget} budgetUnavailable={!!budgetResult.error||!expenseBudget} />
   </main>

@@ -13,6 +13,7 @@ import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-com
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
+import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
 
 export type AttendanceProduct = {
@@ -28,7 +29,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -49,7 +50,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const [notice,setNotice] = useState("")
@@ -119,6 +120,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const chosen=entries.filter(x=>x.qty>0)
   const invalid=chosen.some(x=>!x.quote||!x.isMerchandise)
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
+  const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
+  const referenceMonth=referenceRows[0]?.month
+  const lineSpent=(line:number)=>chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const units=chosen.reduce((sum,x)=>sum+x.qty,0)
   const qtdParcelas=Number(numeroParcelas)
   const primeiro=Number(primeiraParcela)
@@ -165,7 +169,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     verbasPorLinha:testMode&&(manualMode||testBudgetsValid)?testLines.map(line=>({
       linha:String(line),valor:chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0),
       saldo:manualMode?manualScenario.lineBudgets[line]??null:validTestAmount(testLineBudget[line]),
-    })):null,
+    })):!testMode&&otbReference?.state==="referencia"&&otbReference.complete?testLines.map(line=>({linha:String(line),valor:lineSpent(line),saldo:referenceRows.find(r=>r.month===referenceMonth&&r.line===line)?.balance??null})):null,
     quantidadeOrfa:false,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
   })
   async function loadManualInputsFromServer() {
@@ -218,7 +222,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     deliveryDate:chegadaEstimada||baseDate,terms:termos,
     installmentCount:forecast?.paymentDays.length??qtdParcelas,freight:frete,
     buyer:comprador.trim()||compradorProposto,baseDate,
-    authorized:!testMode&&conferencia.podeGravar,
+    authorized:false,
     items:chosen.map(x=>{
       const rateio=allocation.find(a=>a.code===x.p.produto_cod)
       return {code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
@@ -404,7 +408,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </section>
         <div className="mt-5 rounded-xl border border-white/10 bg-[#0a1c30] p-5">
           <h3 className="text-sm font-bold text-white">Verificação de pedido · K22 a K27</h3>
-          <p className="mt-1 text-[11px] leading-5 text-slate-400">As cinco conferências usam as mesmas condições da planilha. Pendente indica uma fonte ainda não homologada no Supabase, nunca aprovação implícita. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
+          {otbReference&&<div className="my-4 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">Saldo por linha · referência OTB</h3>{otbReference.state==="indisponivel"?<p className="mt-2 text-xs text-amber-200">{otbReference.reason}</p>:<><p className="mt-2 text-xs text-amber-200">{otbReference.complete?"Prévia compartilhada, não homologada.":"Cobertura parcial; não utilizar como autorização."} Valores do primeiro mês menos o pedido atual; venda casada não é presumida.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[680px] text-xs"><thead><tr>{["Linha","Saldo bruto","Gravado","Excesso","Saldo antes","Pedido atual","Saldo depois"].map(t=><th key={t} className="p-2 text-left">{t}</th>)}</tr></thead><tbody>{referenceRows.filter(r=>r.month===referenceMonth).map(r=><tr key={r.line}><td className="p-2">{r.line}</td>{[r.released+r.tiedSales,r.recorded,r.excess,r.balance,lineSpent(r.line),r.balance-lineSpent(r.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div><details className="mt-3 text-xs text-slate-400"><summary>Saldo dos três meses e limitações</summary>{referenceRows.map(r=><p key={r.month+"-"+r.line}>{r.month.slice(0,7)} · Linha {r.line}: {money.format(r.balance)}</p>)}{otbReference.warnings.map((w,i)=><p key={i}>{w}</p>)}</details></>}</div>}
+         <p className="mt-1 text-[11px] leading-5 text-slate-400">As cinco conferências usam as mesmas condições da planilha. Pendente indica uma fonte ainda não homologada no Supabase, nunca aprovação implícita. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
           <div className="mt-4 space-y-2">
             {conferencia.validacoes.map(c=><div key={c.celula} className="flex items-start gap-3 rounded-lg border border-white/10 px-3 py-2 text-xs">
               <span className="w-10 shrink-0 font-mono font-bold text-cyan-300">{c.celula}</span>

@@ -28,6 +28,7 @@ import { fetchOtbSubgroupPlans } from "@/domains/compras/domain/otb-subgroup-pla
 import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import type { OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
 import type { Otb12mDraftHeader } from "@/domains/compras/domain/otb-projection-draft-12m"
+import { googleMetaHorizon, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 
 export default function ComprasOtbPage() {
   return <Suspense fallback={<LoadingState label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
@@ -77,7 +78,7 @@ export async function OtbContent() {
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans] = await Promise.all([
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals] = await Promise.all([
     supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
@@ -101,6 +102,7 @@ export async function OtbContent() {
     supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
     supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(todayISO.slice(0,7)+"-01",11)}),
+    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
   ])
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
@@ -200,7 +202,21 @@ export async function OtbContent() {
     tiedSales:tiedSource,
   })
 
+  const commercialHorizon=googleMetaHorizon(googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],firstOtbMonth)
+  const fullCommercialMonths=commercialHorizon.filter(row=>row.target!==null).length
+  const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>
+    <section aria-label="Cobertura comercial da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <h2 className="text-xl font-bold text-white">Metas comerciais · próximos 12 meses</h2>
+      <p className="mt-2 text-xs leading-6 text-slate-400">Google Sheets → Supabase. A meta registrada não é previsão de recebimento, saldo disponível nem autorização de compra. Nenhum valor ausente é convertido em zero.</p>
+      {googleGoals.error?<p role="alert" className="mt-3 text-sm text-amber-200">Fonte de metas indisponível. Não foi presumida cobertura.</p>:<>
+        <p role="status" className="mt-3 text-sm font-semibold text-cyan-200">{fullCommercialMonths}/12 competências com cobertura comercial completa</p>
+        <div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[660px] text-left text-xs">
+          <thead><tr><th className="p-3">Competência</th><th className="p-3">Subtotal registrado</th><th className="p-3">Meta consolidada</th><th className="p-3">Conferência</th></tr></thead>
+          <tbody>{commercialHorizon.map(row=><tr key={row.competencia}><td className="p-3">{row.competencia.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{money(row.recorded)}</td><td className="p-3">{money(row.target)}</td><td className={`p-3 ${row.target===null?"text-amber-200":"text-emerald-200"}`}>{row.target!==null?"Cobertura completa":[row.missing.length?"Fontes ausentes ou duplicadas: "+row.missing.join(", "):null,row.review?"Revisar inconsistências":null, !row.missing.length&&!row.review?"Valor não confirmado":null].filter(Boolean).join(" · ")}</td></tr>)}</tbody>
+        </table></div>
+      </>}
+    </section>
     {abcCoverageMissing.length>0&&<div role="status" className="mx-auto max-w-[1600px] rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100">
       <strong>Projeção ABC incompleta em {abcCoverageMissing.length} subgrupo(s).</strong> Não foram presumidas vendas ou CMV zerados. O planejamento mostra a estimativa pelo histórico (proxy), sem homologação. Conferir correspondência de nomes do SISCOM no cadastro.
     </div>}

@@ -5,6 +5,7 @@ const state=vi.hoisted(()=>({planCalls:[] as string[],seasonalCalls:[] as string
 
 vi.mock("next/server",()=>({connection:async()=>undefined}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:async()=>({
+  from:()=>({select:()=>({gte:()=>({lte:async()=>({data:[],error:null})})})}),
   auth:{getUser:async()=>({data:{user:{email:"master@sosal.com.br"}},error:null})},
   rpc:async(name:string,args?:Record<string,unknown>)=>{
     if(name==="fn_listar_decisoes_compra")return {data:[],error:null}
@@ -57,6 +58,7 @@ describe("OTB no servidor — ligação operacional Supabase",()=>{
     const {OtbContent}=await import("./page")
     render(await OtbContent())
     const props=JSON.parse(screen.getByTestId("otb-props").textContent??"{}")
+    expect(screen.getByText("0/12 competências com cobertura comercial completa")).toBeTruthy()
     expect(state.planCalls).toHaveLength(3)
     expect(state.seasonalCalls).toHaveLength(1)
     expect(state.seasonalCalls[0]).toBe(props.indicativeMonths[0].month)

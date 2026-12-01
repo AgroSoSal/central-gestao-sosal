@@ -35,3 +35,14 @@ export function googleMetaAccumulated(rows: readonly GoogleMetaRow[], month: str
   }
   return total
 }
+
+/** Cobertura comercial do horizonte de 12 competências. Metas não são previsão
+ * de caixa nem autorização de compras. Ausência permanece nula. */
+export function googleMetaHorizon(rows: readonly GoogleMetaRow[], firstMonth: string) {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(firstMonth)) return []
+  const [year, month] = firstMonth.split("-").map(Number)
+  return Array.from({ length: 12 }, (_, i) => {
+    const competencia = new Date(Date.UTC(year, month - 1 + i, 1)).toISOString().slice(0,10)
+    return { competencia, ...googleMetaMonth(rows, competencia) }
+  })
+}

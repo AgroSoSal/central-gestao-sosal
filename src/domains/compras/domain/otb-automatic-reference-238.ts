@@ -137,7 +137,8 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   // A fórmula da referência 2.3.8 usa H12=1 para converter CMV de
   // produção própria em necessidade de MP. Fator financeiro de 1,3 em
   // outro relatório NÃO substitui esta regra. Mostra claramente a origem.
-  const factorConsumption238=1
+  const mpConsumption=dashboardReference(references,"otb_mp_consumo",null).valor
+  const factorConsumption238=mpConsumption??1
   const mpCandidates=preview.rows.filter(row=>row.line===1&&
     row.name.toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
   if(mpCandidates.length!==1) return unavailable("Subgrupo de matéria-prima não identificado unicamente.")

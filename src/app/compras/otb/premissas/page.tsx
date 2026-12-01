@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
 import Link from "next/link"
+import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import { OtbMonthlyPlanForm } from "@/components/compras/otb-monthly-plan-form"
 import type { MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import { googleMetaMonth, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
@@ -37,5 +38,5 @@ async function PremissasContent({ searchParams }: { searchParams: Promise<{ mes?
     supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").eq("competencia",month+"-01"),
   ])
   const googleMeta=googleGoals.error?null:googleMetaMonth((googleGoals.data??[]) as GoogleMetaRow[],month+"-01")
-  return <><OtbPremissasForm key={"financeiro-"+month} month={month} versions={versions} enabled={!error}/><OtbMonthlyPlanForm key={"mensal-"+month} month={month} googleMeta={googleMeta} versions={planning.error?[]:(planning.data??[]) as MonthlyPlan[]} references={config.error?[]:(config.data??[]) as DashboardReferenceRow[]} enabled={!planning.error&&!config.error}/></>
+  return <><OtbPremissasForm key={"financeiro-"+month} month={month} versions={versions} enabled={!error}/><OtbMonthlyPlanForm key={"mensal-"+month} month={month} googleMeta={googleMeta} versions={planning.error?[]:(planning.data??[]) as MonthlyPlan[]} references={config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[])} enabled={!planning.error&&!config.error}/></>
 }

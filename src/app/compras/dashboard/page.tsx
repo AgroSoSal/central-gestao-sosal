@@ -7,6 +7,7 @@ import { ComprasExecutiveDashboard } from "@/components/compras/compras-executiv
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import type { DashboardReferenceRow, DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import type { ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
 import type { ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
@@ -72,7 +73,7 @@ async function Content({ searchParams }: Props) {
     googleGoals={googleGoals.error ? [] : (googleGoals.data ?? []) as GoogleMetaRow[]}
     monthlyPlans={monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]}
     email={user.email ?? ""}
-    referenceRows={config.error ? [] : (config.data ?? []) as DashboardReferenceRow[]}
+    referenceRows={config.error ? [] : withZacarini2314((config.data ?? []) as DashboardReferenceRow[])}
     salesRows={sales.error ? [] : (sales.data ?? []) as DashboardSalesRow[]}
     shopPositions={position.error ? [] : position.data ?? []}
     stockRows={stock.error ? [] : stock.data ?? []}

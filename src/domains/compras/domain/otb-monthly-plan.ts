@@ -22,3 +22,20 @@ export function plannedValue(refs:readonly DashboardReferenceRow[],plans:readonl
  }
  return dashboardReference(refs,key,month).valor
 }
+
+/** Diagnóstico das 21 entradas de cada competência. Uma versão registrada não é
+ * uma homologação financeira. Referências históricas permanecem identificadas. */
+export function assessMonthlyPlanHorizon(refs: readonly DashboardReferenceRow[], plans: readonly MonthlyPlan[] | null, start: string) {
+ if (!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start)) return []
+ return Array.from({length:12},(_,i)=>{
+  const mes=addPlanMonths(start,i)
+  const versions=plans?.filter(p=>p.mes===mes)??[]
+  const source=plans===null?"indisponivel":versions.length===0?"referencia":versions.length===1&&validateMonthlyValues(versions[0].valores)?"versionado":"invalido"
+  const missing=monthlyFields.filter(f=>{
+   if(source==="indisponivel"||source==="invalido")return true
+   const v=plannedValue(refs,plans??[],f.key,mes)
+   return v===null||!Number.isFinite(v)||v<0||v>1e12||(f.key.startsWith("proj_entrega_noventa_")&&v<=0)
+  })
+  return {mes,source,missing,complete:missing.length===0,available:monthlyFields.length-missing.length,versionId:source==="versionado"?versions[0].id:null}
+ })
+}

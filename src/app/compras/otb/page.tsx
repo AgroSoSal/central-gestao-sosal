@@ -10,7 +10,7 @@ import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/do
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
 import { interpretOtbPurchaseSource } from "@/domains/compras/domain/otb-source-status"
 import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
-import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import { addPlanMonths, assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
 import { buildOtbAutomaticReference238 } from "@/domains/compras/domain/otb-automatic-reference-238"
 import { interpretOtbOrderSource238 } from "@/domains/compras/domain/otb-order-source-238"
@@ -203,6 +203,8 @@ export async function OtbContent() {
   })
 
   const commercialHorizon=googleMetaHorizon(googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],firstOtbMonth)
+  const planHorizon=assessMonthlyPlanHorizon(config.error?[]:(config.data??[]) as DashboardReferenceRow[],monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],firstOtbMonth)
+  const completePlanMonths=planHorizon.filter(row=>row.complete).length
   const fullCommercialMonths=commercialHorizon.filter(row=>row.target!==null).length
   const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>
@@ -216,6 +218,12 @@ export async function OtbContent() {
           <tbody>{commercialHorizon.map(row=><tr key={row.competencia}><td className="p-3">{row.competencia.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{money(row.recorded)}</td><td className="p-3">{money(row.target)}</td><td className={`p-3 ${row.target===null?"text-amber-200":"text-emerald-200"}`}>{row.target!==null?"Cobertura completa":[row.missing.length?"Fontes ausentes ou duplicadas: "+row.missing.join(", "):null,row.review?"Revisar inconsistências":null, !row.missing.length&&!row.review?"Valor não confirmado":null].filter(Boolean).join(" · ")}</td></tr>)}</tbody>
         </table></div>
       </>}
+    </section>
+    <section aria-label="Diagnóstico de premissas da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold text-white">Preparação da Projeção 12M</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conferência das 21 entradas por mês: faturamento, entregas, CMV, meta comercial e venda extra de Saúde. O diagnóstico não equivale à aprovação do caixa.</p></div><Link href="/compras/otb/fluxo-caixa" className="text-sm font-semibold text-cyan-300 underline">Conferir caixa e extratos</Link></div>
+      {(config.error||monthlyPlans.error)&&<p role="alert" className="mt-3 text-sm text-amber-200">Uma fonte de premissas está indisponível; revise a conexão antes de registrar alterações.</p>}
+      <p role="status" className="mt-4 text-sm font-semibold text-cyan-200">{completePlanMonths}/12 competências com 21 premissas disponíveis</p>
+      <div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[740px] text-left text-xs"><thead><tr><th className="p-3">Competência</th><th className="p-3">Origem</th><th className="p-3">Cobertura</th><th className="p-3">Pendências</th><th className="p-3">Ação</th></tr></thead><tbody>{planHorizon.map(row=><tr key={row.mes}><td className="p-3">{row.mes.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{row.source==="versionado"?"Versão #"+row.versionId:row.source==="referencia"?"Referência Zacarini":row.source==="invalido"?"Versão inconsistente":"Indisponível"}</td><td className="p-3">{row.available}/21</td><td className="p-3">{row.complete?<span className="text-emerald-200">Entradas completas · sem homologação</span>:<details><summary className="cursor-pointer text-amber-200">{row.missing.length} entradas a conferir</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-slate-300">{row.missing.map(f=><li key={f.key}>{f.group} · {f.label}</li>)}</ul></details>}</td><td className="p-3"><Link className="font-semibold text-cyan-300 underline" href={`/compras/otb/premissas?mes=${row.mes.slice(0,7)}`}>Revisar mês</Link></td></tr>)}</tbody></table></div>
     </section>
     {abcCoverageMissing.length>0&&<div role="status" className="mx-auto max-w-[1600px] rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100">
       <strong>Projeção ABC incompleta em {abcCoverageMissing.length} subgrupo(s).</strong> Não foram presumidas vendas ou CMV zerados. O planejamento mostra a estimativa pelo histórico (proxy), sem homologação. Conferir correspondência de nomes do SISCOM no cadastro.

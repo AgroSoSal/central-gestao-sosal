@@ -3,6 +3,7 @@ import { connection } from "next/server"
 import Link from "next/link"
 import { OtbMonthlyPlanForm } from "@/components/compras/otb-monthly-plan-form"
 import type { MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import { googleMetaMonth, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 import type { DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import { OtbPremissasForm, type ExistingPremise } from "@/components/compras/otb-premissas-form"
 import { ComprasLogin } from "@/components/compras/compras-auth"
@@ -30,9 +31,11 @@ async function PremissasContent({ searchParams }: { searchParams: Promise<{ mes?
   const { data, error } = await supabase.rpc("fn_otb_premissas_listar", { p_inicio: `${month}-01` })
   const versions = !error && Array.isArray(data) ? data as ExistingPremise[] : []
 
-  const [planning,config]=await Promise.all([
+  const [planning,config,googleGoals]=await Promise.all([
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:month+"-01",p_fim:month+"-01",p_historico:true}),
     supabase.rpc("fn_compras_dashboard_config_237"),
+    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").eq("competencia",month+"-01"),
   ])
-  return <><OtbPremissasForm key={month} month={month} versions={versions} enabled={!error}/><OtbMonthlyPlanForm key={month} month={month} versions={planning.error?[]:(planning.data??[]) as MonthlyPlan[]} references={config.error?[]:(config.data??[]) as DashboardReferenceRow[]} enabled={!planning.error&&!config.error}/></>
+  const googleMeta=googleGoals.error?null:googleMetaMonth((googleGoals.data??[]) as GoogleMetaRow[],month+"-01")
+  return <><OtbPremissasForm key={"financeiro-"+month} month={month} versions={versions} enabled={!error}/><OtbMonthlyPlanForm key={"mensal-"+month} month={month} googleMeta={googleMeta} versions={planning.error?[]:(planning.data??[]) as MonthlyPlan[]} references={config.error?[]:(config.data??[]) as DashboardReferenceRow[]} enabled={!planning.error&&!config.error}/></>
 }

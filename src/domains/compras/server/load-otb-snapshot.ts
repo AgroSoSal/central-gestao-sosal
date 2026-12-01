@@ -40,6 +40,8 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const firstOtbMonth=new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
     .toISOString().slice(0,10)
 
+  const purchaseStart=addPlanMonths(firstOtbMonth,1)
+
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
   const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals] = await Promise.all([
@@ -62,7 +64,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     supabase.rpc("fn_otb_situacao_homologacao"),
     supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
     supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:addPlanMonths(firstOtbMonth,1)}),
+    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:purchaseStart}),
     supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
     supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
@@ -105,7 +107,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   // OTB!B7: competência seguinte ao mês-base. A RPC entrega apenas quatro
   // janelas consolidadas de SAÍDA; não consulta diretamente vendas no navegador.
   const physical=physicalPlanningHorizon(todayISO.slice(0,7)+"-01",forecastInput.references,forecastInput.monthlyPlans)
-  const seasonalMonth=firstOtbMonth
+  const seasonalMonth=purchaseStart
   const [seasonalResponse,abcResponse]=await Promise.all([
     supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:seasonalMonth}),
     supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}),
@@ -120,7 +122,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const physicalMonths=forecast.state==="simulado"?forecast.monthLabels:physical?.months
   const physicalCmv=forecast.state==="simulado"?forecast.monthlyCmvByLine.noventa:physical?.cmv
   const physicalDeliveries=forecast.state==="simulado"?forecast.monthlyDeliveriesByLine?.noventa:physical?.deliveries
-  const nextMonths=[firstOtbMonth,addPlanMonths(firstOtbMonth,1),addPlanMonths(firstOtbMonth,2)] as [string,string,string]
+  const nextMonths=[purchaseStart,addPlanMonths(purchaseStart,1),addPlanMonths(purchaseStart,2)] as [string,string,string]
   const strictPlanMonths=nextMonths.filter(m=>stockPlanMonths2314.some(p=>p===m))
   if(physicalMonths&&physicalCmv){
     if(stockPosition.status!=="conectado"||consignedPosition.state!=="conectado"||config.error){
@@ -170,15 +172,17 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   // Fluxo completo em modo REFERÊNCIA: fontes SISCOM + projeção 12M +
   // vencimentos 3M e MP + teto do pior caso + orçamento por subgrupo.
   // NÃO autoriza pedidos e expõe lacunas de conciliação/entradas pendentes.
-  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,addPlanMonths(firstOtbMonth,1))
+  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,purchaseStart)
   const plannedSource=interpretOtbDeliveryCalendar238(plannedDues.data,plannedDues.error,todayISO)
-  const automaticReference=buildOtbAutomaticReference238({
+  const automaticInput={
     baseDate:todayISO,preview:subgroupPreview,forecast,
     references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),
     orders:referenceOrders,
     tiedSales:tiedSource,
-  })
+  }
+  const baselineReference=buildOtbAutomaticReference238(automaticInput)
+  const automaticReference=buildOtbAutomaticReference238({...automaticInput,existingOrderCalendar:plannedSource})
 
 
-  return {lastClosedMonth,todayISO,firstOtbMonth,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

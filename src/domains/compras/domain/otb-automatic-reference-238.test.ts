@@ -212,3 +212,16 @@ describe("Zacarini 2.3.14 — valores originais C630:N632 e B652:D652",()=>{
   expect(buildOtbAutomaticReference238({baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders:openOrders(),tiedSales:{...tiedSales,entries:1,total:100,rows:[{name:"NAO CADASTRADO",month:months[1],amount:100,reason:"teste",updated:"2026-11-24"}]}}).state).toBe("indisponivel")
  })
 })
+
+it("reserva parcelas existentes antes da trava e não aumenta a verba por causa da reserva",()=>{
+ const input={baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders:openOrders(),tiedSales}
+ const base=buildOtbAutomaticReference238(input)
+ const stressed=buildOtbAutomaticReference238({...input,existingOrderCalendar:{state:"conectado",base:input.baseDate,itemCount:1,pendingValue:50000000,assumedArrivalItems:1,explicitArrivalItems:0,termsToReview:0,weeks:[],months:months.map((month,i)=>({month,amount:i===0?50000000:0,installments:i===0?1:0}))}})
+ expect(base.state).toBe("referencia_parcial")
+ expect(stressed.state).toBe("referencia_parcial")
+ if(stressed.state!=="referencia_parcial")throw Error(stressed.reason)
+ expect(stressed.cash.cashCaps).toEqual([0,0,0])
+ expect(stressed.existingOrderReserve?.total).toBe(50000000)
+ expect(stressed.authorizesPurchases).toBe(false)
+ expect(buildOtbAutomaticReference238({...input,existingOrderCalendar:{state:"indisponivel",reason:"teste"}}).state).toBe("indisponivel")
+})

@@ -59,6 +59,7 @@ type Props = {
   officialScenario?: OtbResult | null
   /** Referência automática de dados reais, mas com pendências explícitas; não aprova pedidos. */
   automaticReference?: OtbAutomaticReference238
+  baselineReference?:OtbAutomaticReference238
   /** U/AD/AM: entradas aprovadas pelo Master, não orçamento aprovado. */
   tiedSales?:OtbTiedSales238
   tiedSalesStart?:string
@@ -112,7 +113,7 @@ function Metric({ label, value, sub, icon }: { label: string; value: string; sub
   </div>
 }
 
-export function OtbDashboard({ email, purchaseSource, historicalSource, stockPosition, indicativeMonths, forecastIssues, forecast, draftForecast, readinessStatus, recentDrafts, draftSourceError, subgroupPreview, seasonalHistory, abcProjection, consignedPosition, officialScenario, automaticReference, simulationBaseDate, tiedSales, tiedSalesStart, plannedDeliveries, apReconciliation }: Props) {
+export function OtbDashboard({ email, purchaseSource, historicalSource, stockPosition, indicativeMonths, forecastIssues, forecast, draftForecast, readinessStatus, recentDrafts, draftSourceError, subgroupPreview, seasonalHistory, abcProjection, consignedPosition, officialScenario, automaticReference, baselineReference, simulationBaseDate, tiedSales, tiedSalesStart, plannedDeliveries, apReconciliation }: Props) {
   const goLive = assessOtbGoLive(readinessStatus ?? null)
   const [testActive, setTestActive] = useState(false)
   const [testCashCaps, setTestCashCaps] = useState<[string, string, string]>(["120000", "150000", "180000"])
@@ -535,6 +536,7 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
             <p className="mt-1 text-lg font-bold tabular-nums text-slate-100">{money.format(automaticReference.freeCashReconciliation.freeCashForOtb[0])}</p>
           </div>
         </div>
+        {automaticReference.existingOrderReserve&&<div className="my-4 rounded-xl border p-4"><h3 className="font-bold text-sm">Impacto das parcelas de pedidos já abertos</h3><p className="mt-2">Reserva acumulada no horizonte: {money.format(automaticReference.existingOrderReserve.total)}. É um cenário de pressão, que pode contar a mesma obrigação também nos títulos; nenhum vínculo é presumido.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[660px]"><thead><tr>{["Competência","Teto sem reserva","Teto com reserva","Verba calculada com reserva"].map(h=><th className="p-2 text-left" key={h}>{h}</th>)}</tr></thead><tbody>{automaticReference.result.months.map((m,i)=><tr key={m.month}><td className="p-2">{m.month.slice(0,7)}</td><td className="p-2">{baselineReference?.state==="referencia_parcial"?money.format(baselineReference.result.months[i].cashCap):"—"}</td><td className="p-2">{money.format(m.cashCap)}</td><td className="p-2">{money.format(m.releasedTotal)}</td></tr>)}</tbody></table></div></div>}
         <ul className="mt-2 list-inside list-disc space-y-1">{automaticReference.limitations.map(text=><li key={text}>{text}</li>)}</ul>
         <p className="mt-2">Subgrupos com cálculo incompleto: {automaticReference.excludedSubgroups.length}. A carteira atualizada foi considerada no estoque disponível (OTB!J) e no gravado dos três meses (OTB!V/AE/AN), mas pedidos totalmente recebidos e vendas casadas ainda exigem confirmação documental.</p>
         <div className="mt-4 rounded-xl border border-cyan-300/20 bg-[#0d1d30] p-4">

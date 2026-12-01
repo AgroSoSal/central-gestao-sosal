@@ -1,3 +1,5 @@
+import {existingOrderReserve2314,type OrderReserve2314} from "./otb-existing-order-reserve-2314"
+import type {OtbDeliveryCalendar238} from "./otb-manual-calendar-238"
 import { calculateOtb, type OtbResult, type OtbSubgroupInput, type OtbTriple } from "./otb-calculation"
 import { calculateWorstCaseOtbCaps, type OtbWorstCashResult } from "./otb-cash-projection"
 import { dashboardReference, type DashboardReferenceRow } from "./dashboard-zacarini-237"
@@ -26,6 +28,7 @@ export type OtbAutomaticReference238 =
       result:OtbResult
       cash:OtbWorstCashResult
       freeCashReconciliation:OtbFreeCash238
+      existingOrderReserve?:Extract<OrderReserve2314,{state:"calculado"}>
       excludedSubgroups:string[]
       mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS"
       rawMaterialNeeds:OtbTriple<number>
@@ -44,6 +47,7 @@ export type AutomaticInput238 = {
   references:readonly DashboardReferenceRow[]
   orders?:OtbOrderSource238|null
   tiedSales?:OtbTiedSales238|null
+  existingOrderCalendar?:OtbDeliveryCalendar238
 }
 
 const DAY=86400000
@@ -254,6 +258,8 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     }
     return lineNeeds.map(v=>Math.max(0,v))
   })
+  const reserve=input.existingOrderCalendar?existingOrderReserve2314(input.existingOrderCalendar,baseDate,forecast.monthLabels):null
+  if(reserve?.state==="indisponivel")return unavailable(reserve.reason)
   let caps!:OtbWorstCashResult
   let result:OtbResult
   let freeCashReconciliation:OtbFreeCash238
@@ -276,7 +282,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
         source:"PROJECAO_12M_SOSAL_ESTIMATIVA_238",
         forecastStart:forecast.monthLabels[0],
         cashBuffer:0,
-        worstFreeCash:freeCashReconciliation.freeCashForOtb,
+        worstFreeCash:freeCashReconciliation.freeCashForOtb.map((v,i)=>v-(reserve?.state==="calculado"?reserve.cumulative[i]:0)),
         monthlyNeeds:monthLines.map(row=>row.reduce((total,value)=>total+value,0)),
         cumulativeDues:dues,
       })
@@ -310,6 +316,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   return {
     state:"referencia_parcial",authorizesPurchases:false,result,cash:caps,
     freeCashReconciliation,
+    ...(reserve?.state==="calculado"?{existingOrderReserve:reserve}:{}),
     mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS",
     rawMaterialNeeds:mpTriple,mpPriorOrders,mpRecorded,
     orderSummary:{
@@ -327,6 +334,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       `${orders.unmappedItems} itens, R$ ${orders.unmappedValue.toFixed(2)}, sem subgrupo identificado; não foram imputados em nenhuma linha.`,
       ...(groupMatch.unmatched.length?[`${groupMatch.unmatched.length} grupo(s) da carteira não tiveram correspondência segura com a posição de estoque. Pendência R$ ${unmatchedPending.toFixed(2)}.`]:[]),
       `A trava de caixa desconta o mínimo de R$ ${freeCashReconciliation.safetyFloor.toLocaleString("pt-BR",{minimumFractionDigits:2})} e devolve R$ ${freeCashReconciliation.returnedPaymentsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})} de compras previstas que a OTB recalcula, evitando dupla contagem (Projeção 12M!607:613).`,
+      ...(reserve?.state==="calculado"?["Cenário conservador: reserva R$ "+reserve.total.toFixed(2)+" de parcelas de pedidos existentes no horizonte. Pode haver sobreposição com títulos a pagar; nenhum candidato foi abatido automaticamente."]:[]),
       "O saldo do pior caso é simulação com referências financeiras, não saldo bancário homologado. A programação de pagamentos replica os prazos por linha da Zacarini.",
       ...(missing.length?[`${missing.length} subgrupo(s) S incompleto(s) excluído(s); valores são parciais.`]:[]),
     ],

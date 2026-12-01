@@ -7,7 +7,7 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { OtbDashboard } from "@/components/compras/otb-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { addPlanMonths, assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import { assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import { interpretOtbApAudit239 } from "@/domains/compras/domain/otb-ap-reconciliation-239"
 import { type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
@@ -49,7 +49,7 @@ export async function OtbContent() {
   }
 
 
-  const {lastClosedMonth,todayISO,firstOtbMonth,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=await loadOtbSnapshot(supabase)
+  const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=await loadOtbSnapshot(supabase)
   const commercialHorizon=buildCommercialScenarios({goals:googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],history:historical.error?null:historical.data,lastClosed:lastClosedMonth,start:firstOtbMonth,references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),plans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]})
   const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
   const completePlanMonths=planHorizon.filter(row=>row.complete).length
@@ -91,8 +91,8 @@ export async function OtbContent() {
   <OtbDashboard email={user.email ?? ""} purchaseSource={purchaseSource} historicalSource={historicalSource}
     stockPosition={stockPosition} indicativeMonths={indicativeMonths} subgroupPreview={subgroupPreview}
     seasonalHistory={seasonalHistory} abcProjection={abcProjection} consignedPosition={consignedPosition}
-    simulationBaseDate={todayISO} forecast={forecast} draftForecast={strictForecast} automaticReference={automaticReference}
-    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={addPlanMonths(firstOtbMonth,1)}
+    simulationBaseDate={todayISO} forecast={forecast} draftForecast={strictForecast} automaticReference={automaticReference} baselineReference={baselineReference}
+    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={purchaseStart}
     apReconciliation={interpretOtbApAudit239(apAudit.data,apAudit.error,todayISO)}
     readinessStatus={readiness.error?null:(readiness.data as OtbGoLiveStatus|null)}
     recentDrafts={drafts.error?[]:((drafts.data??[]) as Otb12mDraftHeader[])} draftSourceError={!!drafts.error}

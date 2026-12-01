@@ -8,7 +8,9 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { assessOtbGoLive, type OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { summarizeDashboardSales, dashboardReference, type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
+import { summarizeDashboardSales, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
+
+import { googleMetaMonth, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 
 type Module = "estoque" | "financeiro" | "comercial" | "sop" | "diretoria" | "comissoes" | "inadimplencia"
 type Params = Promise<{ mes?: string; filial?: string; metaMes?: string }>
@@ -58,7 +60,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
   const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Campo_Grande", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
   const params = await searchParams
   const month = typeof params.mes === "string" && /^20(?:2[5-9]|3[0-5])-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : parts.slice(0, 7)
-  const metaMes=typeof params.metaMes==="string" && /^202[456]-(0[1-9]|1[0-2])$/.test(params.metaMes) && params.metaMes<="2026-10"?params.metaMes:month>="2024-01"&&month<="2026-10"?month:"2026-10"
+  const metaMes=typeof params.metaMes==="string" && /^20(?:2[4-9]|3[0-5])-(0[1-9]|1[0-2])$/.test(params.metaMes)?params.metaMes:month
   const filial = typeof params.filial === "string" && branches.includes(params.filial) ? params.filial : ""
   const filter = (rows: Row[]) => filial ? rows.filter(r => r.filial === filial) : rows
   const metrics: Metric[] = [], sections: Section[] = []
@@ -88,29 +90,42 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     }
     const monthly = Array.from(grouped.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([mes,items])=>({mes, vendido:sum(items,"vendido"), margem:ratio(sum(items,"lucro_saida"),sum(items,"saida_bruta"))}))
     sections.push({title:"Evolução mensal · ano selecionado e anterior",source:"SISCOM · meses comerciais, linhas 1–4; mês em andamento pode ser parcial",rows:monthly,columns:[c("mes","Competência"),c("vendido","Vendido","money"),c("margem","Margem saída","percent")],error:series.error,chart:"vendido",chartLabel:"mes"})
-    const config = await rpc("fn_compras_dashboard_config_237")
-    const refs = config.rows as DashboardReferenceRow[]
-    const selected = filial ? [filial] : branches
+    const goals = await db.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").eq("competencia",month+"-01")
+    const goalRows = (goals.error ? [] : goals.data??[]) as GoogleMetaRow[]
+    const selected = filial ? [filial] : [...branches,"COMERCIAL"]
     const targets = selected.map(code=>{
-      const target = dashboardReference(refs,"meta_loja_"+code,month+"-01")
-      const realized = sum(seriesRows.filter(r=>r.filial===code && r.mes===month+"-01"),"vendido")
-      return {filial:code,meta:target.valor,realizado:realized,atingimento:ratio(realized,target.valor),estado:target.estado,origem:target.origem}
+      const target = googleMetaMonth(goalRows,month+"-01",code)
+      const realized = code==="COMERCIAL"?null:sum(seriesRows.filter(r=>r.filial===code && r.mes===month+"-01"),"vendido")
+      return {filial:code,meta:target.recorded,realizado:realized,atingimento:ratio(realized,target.target),estado:target.target===null?"A conferir":"Cadastrada",origem:"Google Sheets"}
     })
-    const meta = sum(targets,"meta")
-    metrics.push(m("Meta comercial · referência",meta),m("Atingimento da meta",ratio(actual,meta),"percent"))
-    sections.push({title:"Metas versus realizado por filial",source:"Zacarini · seis filiais operacionais; Cassilândia futura excluída. Referência não equivale a aprovação.",rows:targets,columns:[c("filial","Filial"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação"),c("origem","Fonte")],error:config.error||series.error})
+    const networkGoal=googleMetaMonth(goalRows,month+"-01",filial||undefined)
+    metrics.push(m("Meta comercial · cadastrada",networkGoal.recorded),m("Atingimento da meta",ratio(actual,networkGoal.target),"percent"))
+    sections.push({title:"Metas versus realizado por filial",source:"Google Sheets · metas cadastradas, Comercial separado; vendas SISCOM por filial. Não equivale a orçamento homologado.",rows:targets,columns:[c("filial","Unidade"),c("meta","Meta cadastrada","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação"),c("origem","Fonte")],error:Boolean(goals.error)||series.error,warning:"Metas incompletas não geram atingimento; associação das vendas de Comercial/Representantes às lojas precisa de conferência."})
     if (!filial) {
       const lines = [1,2,3,4].map(l=>{
-        const target=dashboardReference(refs,"meta_linha_"+l,month+"-01")
+        const target=googleMetaMonth(goalRows,month+"-01",undefined,l)
         const real=sum(rows.filter(r=>r.linha===l && r.visao==="vendido"),"vendido_mes")
-        return {linha:l,meta:target.valor,realizado:real,atingimento:ratio(real,target.valor),estado:target.estado}
+        return {linha:l,meta:target.recorded,realizado:real,atingimento:ratio(real,target.target),estado:target.target===null?"A conferir":"Cadastrada"}
       })
-      sections.push({title:"Metas por linha · rede",source:"Zacarini · metas de referência e vendido SISCOM; consultar origem da meta por competência.",rows:lines,columns:[c("linha","Linha"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação")],error:config.error||current.error})
+      sections.push({title:"Metas por linha · rede",source:"Google Sheets · metas cadastradas e vendido SISCOM.",rows:lines,columns:[c("linha","Linha"),c("meta","Meta","money"),c("realizado","Vendido","money"),c("atingimento","Atingimento","percent"),c("estado","Situação")],error:Boolean(goals.error)||current.error})
     }
     if (module==="comercial") {
-      const targets=await rpc("fn_gestao_metas_vendedores_238",{p_mes:metaMes+"-01"})
-      const individuals=filter(targets.rows)
-      sections.push({title:"Metas individuais · "+metaMes,source:"Zacarini 2.3.8, tbMetasVend, 894 registros jan/2024–out/2026; confronto por código e filial com vendido SISCOM, linhas 1–4. Filtro de competência individual independente.",rows:individuals,columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("meta_saude","Saúde","money"),c("meta_nutricao","Nutrição","money"),c("meta_pastagem","Pastagem","money"),c("meta_outros","Outros","money"),c("meta_total","Meta total","money"),c("vendido","Vendido","money"),c("atingimento","Atingimento","percent"),c("situacao","Situação")],error:targets.error,warning:"Não associa código ausente, repetido ou sem venda localizada. Metas originais não são alteradas; desempenho de períodos sem base fica vazio."})
+      const latest=await db.from("metas_vendas_google_lotes").select("id").order("importado_em",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle()
+      const targetResult=latest.data?.id?await db.from("metas_vendas_google_linhas").select("fonte,vendedor_cod,vendedor,cargo,meta_saude,meta_nutricao,meta_pastagem,meta_outros,erro").eq("lote_id",latest.data.id).eq("competencia",metaMes+"-01").order("fonte").order("vendedor_cod"):null
+      const sourceRows=(targetResult?.error?[]:targetResult?.data??[]) as Row[]
+      const sellerRows=sourceRows.filter(r=>String(r.cargo).toLowerCase()==="vendedor")
+      const realized=await rpc("fn_gestao_vendedores_mes",{p_mes:metaMes+"-01"})
+      const individuals=sellerRows.filter(r=>!filial||r.fonte===filial).map(r=>{
+        const vals=["meta_saude","meta_nutricao","meta_pastagem","meta_outros"].map(k=>numeric(r[k]))
+        const meta_total=vals.some(v=>v!==null)?vals.reduce<number>((a,b)=>a+(b??0),0):null
+        const duplicated=sellerRows.filter(x=>x.fonte===r.fonte&&x.vendedor_cod===r.vendedor_cod).length!==1
+        const valid=!r.erro&&Boolean(r.vendedor_cod)&&!duplicated&&r.fonte!=="COMERCIAL"
+        const matches=valid?realized.rows.filter(x=>x.filial===r.fonte&&String(x.vendedor_cod)===String(r.vendedor_cod)):[]
+        const vendido=matches.length===1?numeric(matches[0].vendido):null
+        const situacao=!valid?"Conferir código/escopo":meta_total===null?"Sem meta":vendido===null?"Sem venda localizada":"Cadastrada"
+        return {...r,filial:r.fonte,meta_total,vendido,atingimento:valid&&meta_total!==null?ratio(vendido,meta_total):null,situacao}
+      })
+      sections.push({title:"Metas individuais · "+metaMes,source:"Google Sheets · última fotografia importada; código e filial confrontados com vendido SISCOM.",rows:individuals,columns:[c("filial","Unidade"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("meta_saude","Saúde","money"),c("meta_nutricao","Nutrição","money"),c("meta_pastagem","Pastagem","money"),c("meta_outros","Outros","money"),c("meta_total","Meta total","money"),c("vendido","Vendido","money"),c("atingimento","Atingimento","percent"),c("situacao","Situação")],error:Boolean(latest.error||targetResult?.error||!targetResult)||realized.error,warning:"Metas individuais cadastradas podem estar em preenchimento; Comercial requer vínculo de filial antes do cálculo. Não associa códigos repetidos ou ausentes."})
       const vendors=await rpc("fn_gestao_vendedores_mes",{p_mes:month+"-01"})
       sections.push({title:"Ranking por vendedor e filial",source:"SISCOM · linhas 1–4; vendido e saída são visões diferentes, não somar. Margem = lucro líquido da saída / venda bruta da saída.",rows:filter(vendors.rows),columns:[c("filial","Filial"),c("vendedor_cod","Código"),c("vendedor","Vendedor"),c("vendido","Vendido","money"),c("saida","Saída bruta","money"),c("lucro_saida","Lucro saída","money"),c("margem","Margem saída","percent")],error:vendors.error})
     }
@@ -311,7 +326,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
     <nav aria-label="Módulos gerenciais" className="flex flex-wrap gap-2 rounded-xl border border-slate-700 p-3"><Link href="/compras" className="rounded-lg px-3 py-2 text-sm text-cyan-200 hover:bg-slate-800"><span className="inline-flex items-center gap-2"><ShoppingCart size={15}/>Compras</span></Link>{Object.entries(titles).map(([key,title])=><Link key={key} href={"/"+key+"?mes="+month+"&filial="+filial} aria-current={module===key?"page":undefined} className={module===key?"rounded-lg bg-cyan-800 px-3 py-2 text-sm font-semibold text-white":"rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"}>{title}</Link>)}</nav>
     <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-700 p-4" method="get">
       <label className="grid gap-2 text-sm">Competência de vendas/comissões e metas<input type="month" name="mes" min="2025-01" max="2035-12" defaultValue={month} className="rounded-lg border border-slate-600 bg-slate-900 p-2" /></label>
-      {module==="comercial"&&<label className="grid gap-2 text-sm">Competência das metas individuais<input type="month" name="metaMes" min="2024-01" max="2026-10" defaultValue={metaMes} className="rounded-lg border border-slate-600 bg-slate-900 p-2"/></label>}
+      {module==="comercial"&&<label className="grid gap-2 text-sm">Competência das metas individuais<input type="month" name="metaMes" min="2024-01" max="2035-12" defaultValue={metaMes} className="rounded-lg border border-slate-600 bg-slate-900 p-2"/></label>}
       <label className="grid gap-2 text-sm">Filial<select name="filial" defaultValue={filial} className="rounded-lg border border-slate-600 bg-slate-900 p-2"><option value="">Rede</option>{branches.map(b => <option key={b} value={b}>{branchNames[b]}</option>)}</select></label>
       <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">Aplicar filtros</button>
       <p className="text-xs text-slate-400">Consulta em {parts}. Posições atuais independem da competência; seções exclusivas da rede ficam ocultas ao filtrar filial.</p>

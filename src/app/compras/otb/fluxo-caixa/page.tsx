@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { assessBankPosition, summarizeContractedSchedule, type BankPositionRow, type ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import { calculateContractedCashBridge } from "@/domains/compras/domain/otb-contracted-cash-bridge"
+import { auditBankCoverage, financeReferenceHorizon } from "@/domains/compras/domain/financial-coverage-12m"
 import { Zacarini238BankPanel, type BankReference238 } from "@/components/compras/otb-zacarini238-bank-panel"
 
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
@@ -21,6 +22,8 @@ type OperationalCashAccount = {
   data_importacao_local: string | null
   situacao_carga: "SEM_ARQUIVO" | "CARGA_ANTERIOR" | "CARGA_HOJE" | "CARGA_HOJE_SEM_MOVIMENTO_NA_DATA" | "REENVIO_IDENTICO_CONFIRMADO"
   situacao_operacional: string
+  saldo_informado_siscom?:number|string|null
+  conciliado_com_banco?:boolean
 }
 type OperationalCashSummary = {
   data_base: string
@@ -59,11 +62,12 @@ async function Content(){
   if(permissionError)return <main role="alert" className="mx-auto max-w-2xl rounded-2xl border border-amber-400/30 bg-amber-400/10 p-8 text-amber-100">Somente Master ativo pode acessar o fluxo de caixa de Compras.</main>
 
   const today=todayBrazil()
-  const [bankResult,contractResult,operationalResult,reference238Result]=await Promise.all([
+  const [bankResult,contractResult,operationalResult,reference238Result,financeReference]=await Promise.all([
     supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:today}),
     supabase.rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:today.slice(0,7)+"-01"}),
     supabase.rpc("fn_otb_caixa_operacional_status"),
     supabase.rpc("fn_otb_zacarini238_conferencia_bancaria"),
+    supabase.rpc("fn_gestao_zacarini_238_financeiro_ref"),
   ])
   const banks=bankResult.error?[]:(bankResult.data??[]) as BankPositionRow[]
   const contracts=contractResult.error?[]:(contractResult.data??[]) as ContractedMonth[]
@@ -77,6 +81,9 @@ async function Content(){
   const hasBankPosition=!bankResult.error&&position.state==="conferido_sem_homologacao"
   const hasAgenda=!contractResult.error&&contractTotals.valid
   const cashBridge=calculateContractedCashBridge(operationalSummary??null,contracts)
+  const bankAudit=auditBankCoverage(operational?.contas??[],today,operationalSummary?.contas_cadastradas??0)
+  const financeHorizon=financeReferenceHorizon(financeReference.error?null:financeReference.data,today.slice(0,7)+"-01")
+  const showMoney=(value:number|null)=>value===null?"—":money.format(value)
 
   return <main className="mx-auto max-w-[1480px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3"><Link href="/compras/otb" className="inline-flex items-center gap-2 text-xs font-semibold text-cyan-300"><ArrowLeft size={15}/> Voltar à OTB</Link><ComprasSair/></header>
@@ -102,6 +109,12 @@ async function Content(){
       {(operational?.contas??[]).some(c=>c.situacao_carga==="REENVIO_IDENTICO_CONFIRMADO")&&<p className="mt-2 text-xs text-emerald-200">Extratos reenviados e conferidos sem novos lançamentos, conforme confirmação do usuário: {(operational?.contas??[]).filter(c=>c.situacao_carga==="REENVIO_IDENTICO_CONFIRMADO").map(c=>c.numero_conta+" (último lançamento em "+br(c.data_ultimo_saldo)+")").join(", ")}. Isso não significa conciliação com os bancos nem emissão de novo extrato.</p>}
       {(operational?.contas??[]).some(c=>c.situacao_carga==="CARGA_HOJE_SEM_MOVIMENTO_NA_DATA")&&<p className="mt-2 text-xs text-slate-300">Arquivo recebido hoje com último movimento anterior: {(operational?.contas??[]).filter(c=>c.situacao_carga==="CARGA_HOJE_SEM_MOVIMENTO_NA_DATA").map(c=>c.numero_conta+" (mov. "+br(c.data_ultimo_saldo)+")").join(", ")}. A importação não comprova a data de emissão do extrato.</p>}
     </section>:<section role="alert" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-5 text-xs text-amber-100">O Supabase não retornou uma posição operacional válida. Nenhum saldo foi presumido.</section>}
+    <section className="erp-surface rounded-2xl p-6" aria-label="Fila de conferência bancária">
+      <h2 className="text-xl font-bold text-white">Fila de conferência bancária</h2>
+      <p className="mt-2 text-xs leading-6 text-slate-400">A data do último lançamento não é a data da carga. Reenvios idênticos confirmados contam como evidência de atualização, não como conciliação com o banco.</p>
+      {operationalResult.error||!bankAudit.completeInventory?<p role="alert" className="mt-3 text-sm text-amber-200">Inventário de saldos incompleto ou inconsistente. Confira as contas antes de utilizar a base.</p>:<p className="mt-3 text-sm font-semibold text-cyan-200">{bankAudit.identified} contas com saldo identificado · {bankAudit.currentEvidence} com evidência de carga atual · {bankAudit.reconciled} conciliadas</p>}
+      <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-left text-xs"><thead><tr>{["Conta","Último saldo","Carga RPA","Saldo informado","Próxima ação"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{bankAudit.rows.map((r,i)=><tr key={r.referencia_tecnica+"-"+i}><td className="p-3 font-semibold">{r.numero_conta}</td><td className="p-3">{br(r.data_ultimo_saldo)}</td><td className="p-3">{r.situacao_carga==="REENVIO_IDENTICO_CONFIRMADO"?"Reenvio confirmado":br(r.data_importacao_local)}</td><td className="p-3">{showMoney(r.saldo)}</td><td className="p-3 text-amber-200">{r.status==="saldo_ausente"?"Conferir saldo e identificação":r.status==="atualizar_arquivo"?"Atualizar extrato ou confirmar ausência de movimento":r.status==="conciliar"?"Comparar saldo com extrato bancário oficial":"Verificar aprovação consolidada"}</td></tr>)}</tbody></table></div>
+    </section>
     <Zacarini238BankPanel source={reference238Result.error?null:reference238Result.data as BankReference238|null} error={!!reference238Result.error}/>
 
     <div className="grid gap-4 md:grid-cols-3">
@@ -151,6 +164,15 @@ async function Content(){
         </>}
     </section>
 
+    <section className="erp-surface rounded-2xl p-6" aria-label="Dívidas e investimentos de referência">
+      <h2 className="text-xl font-bold text-white">Dívidas e investimentos · cobertura 12M</h2>
+      <p className="mt-2 text-xs leading-6 text-slate-400">Referência Zacarini 2.3.8. Dívidas: calendário de 2026; investimentos e despesas financeiras: orçamento de 2027. Os sinais originais são preservados. Não somados ao fluxo de títulos: a correspondência com a carteira e as despesas projetadas ainda exige conciliação para evitar duplicidade.</p>
+      {financeReference.error?<p role="alert" className="mt-3 text-amber-200 text-sm">Referência financeira indisponível.</p>:<>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Competências com cronograma de dívida</p><p className="mt-2 text-xl font-bold">{financeHorizon.filter(r=>r.debtNet!==null).length}/12</p></div><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Competências com investimento orçado</p><p className="mt-2 text-xl font-bold">{financeHorizon.filter(r=>r.investments!==null).length}/12</p></div></div>
+      <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[1060px] text-left text-xs"><thead><tr>{["Competência","Juros","Amortização","Captação","Fluxo líquido dívida","Investimentos orçados","Despesa financeira orçada"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{financeHorizon.map(r=><tr key={r.month}><td className="p-3 font-semibold capitalize">{monthName(r.month)}</td>{[r.interest,r.amortization,r.funding,r.debtNet,r.investments,r.financialExpense].map((n,i)=><td key={i} className="p-3 tabular-nums">{showMoney(n)}</td>)}</tr>)}</tbody></table></div>
+      <p className="mt-3 text-xs text-amber-200">Ausências não são zero. Nenhum valor de orçamento representa obrigação confirmada nem libera compras.</p></>}
+      <Link href="/financeiro" className="mt-3 inline-flex text-sm font-semibold text-cyan-300 underline">Conferir orçamento e contratos no Financeiro</Link>
+    </section>
     <section className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-6"><h2 className="flex items-center gap-2 text-lg font-bold text-amber-100"><AlertTriangle size={19}/> Para transformar esta análise em OTB oficial</h2><p className="mt-3 text-sm leading-7 text-amber-100/80">Faltam consolidar toda a carteira CAP sem duplicatas, classificar pagamentos por categoria da Zacarini, aplicar projeção de vendas futuras e despesas, reservar matéria-prima e registrar a aprovação do pior cenário de caixa. O sistema não substituirá essas premissas por zero.</p><div className="mt-5 flex flex-wrap gap-3"><Link href="/compras/otb/premissas" className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-4 py-3 text-xs font-bold text-cyan-200"><ClipboardCheck size={15}/> Premissas de OTB</Link><Link href="/compras/otb" className="inline-flex items-center gap-2 rounded-xl bg-cyan-600 px-4 py-3 text-xs font-bold text-white">Voltar à OTB</Link></div></section>
   </main>
 }

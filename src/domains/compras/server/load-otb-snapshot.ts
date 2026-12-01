@@ -19,6 +19,7 @@ import { subtractOtbConsignedStock } from "@/domains/compras/domain/otb-consigne
 import { fetchOtbSubgroupPlans } from "@/domains/compras/domain/otb-subgroup-plan-source"
 import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import { simulateHistoricalCash } from "@/domains/compras/domain/historical-cash-simulation"
+import {buildIndicativeFinance} from "@/domains/compras/domain/indicative-finance-2314"
 import {physicalPlanningHorizon} from "@/domains/compras/domain/physical-planning-horizon"
 import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/domains/compras/domain/stock-plan-2314"
 import {addPlanMonths,type MonthlyPlan} from "@/domains/compras/domain/otb-monthly-plan"
@@ -94,7 +95,9 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     contracts:partialCash, overdue:recovered?.eligible ?? null,
     stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
   }
-  const forecast = buildZacariniCashForecast(forecastInput)
+  const strictForecast = buildZacariniCashForecast(forecastInput)
+  const indicativeFinance=buildIndicativeFinance(forecastInput,{banks:bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks:weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months:months.error?[]:(months.data??[]) as ContractedMonth[],inventoryCount:14,history:historical.error?null:historical.data,lastClosed:lastClosedMonth},strictForecast)
+  const forecast=indicativeFinance.forecast
   const historicalCash=simulateHistoricalCash(forecastInput,historical.error?null:historical.data,lastClosedMonth)
   const indicativeMonths = forecast.state === "simulado" ?
     nextOtbPurchaseNeeds(todayISO,forecast.monthLabels,forecast.monthlyNewPurchases.noventa) : null
@@ -177,5 +180,5 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   })
 
 
-  return {lastClosedMonth,todayISO,firstOtbMonth,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  return {lastClosedMonth,todayISO,firstOtbMonth,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

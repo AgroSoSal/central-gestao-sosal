@@ -42,6 +42,7 @@ type Props = {
   forecastIssues?: readonly string[]
   /** Série financeira 12M gerada pelo motor existente, somente simulação. */
   forecast?: CashForecastResult
+  draftForecast?:CashForecastResult
   /** Comprovação efetiva das fontes oficiais, exclusivamente RPC protegida Master. */
   readinessStatus?: OtbGoLiveStatus | null
   recentDrafts?: readonly Otb12mDraftHeader[]
@@ -111,7 +112,7 @@ function Metric({ label, value, sub, icon }: { label: string; value: string; sub
   </div>
 }
 
-export function OtbDashboard({ email, purchaseSource, historicalSource, stockPosition, indicativeMonths, forecastIssues, forecast, readinessStatus, recentDrafts, draftSourceError, subgroupPreview, seasonalHistory, abcProjection, consignedPosition, officialScenario, automaticReference, simulationBaseDate, tiedSales, tiedSalesStart, plannedDeliveries, apReconciliation }: Props) {
+export function OtbDashboard({ email, purchaseSource, historicalSource, stockPosition, indicativeMonths, forecastIssues, forecast, draftForecast, readinessStatus, recentDrafts, draftSourceError, subgroupPreview, seasonalHistory, abcProjection, consignedPosition, officialScenario, automaticReference, simulationBaseDate, tiedSales, tiedSalesStart, plannedDeliveries, apReconciliation }: Props) {
   const goLive = assessOtbGoLive(readinessStatus ?? null)
   const [testActive, setTestActive] = useState(false)
   const [testCashCaps, setTestCashCaps] = useState<[string, string, string]>(["120000", "150000", "180000"])
@@ -348,7 +349,7 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
 
     <CashLedgerPanel238 forecast={forecast}/>
 
-    <OtbProjectionDraft forecast={forecast} baseDate={simulationBaseDate??""} recent={recentDrafts??[]} sourceError={!!draftSourceError}/>
+    <OtbProjectionDraft forecast={draftForecast??forecast} baseDate={simulationBaseDate??""} recent={recentDrafts??[]} sourceError={!!draftSourceError}/>
 
     <section className="erp-surface overflow-hidden rounded-[24px]" aria-label="Estoque e CMV reais do Supabase">
       <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-7">

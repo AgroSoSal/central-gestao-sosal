@@ -1,3 +1,4 @@
+import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
@@ -44,7 +45,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals] = await Promise.all([
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables] = await Promise.all([
     supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
@@ -69,6 +70,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
     supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
+    supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO}),
   ])
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
@@ -92,9 +94,10 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     stocks.set(row.line,group)
   }
   const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
+  const pastDue=readOverduePayables2314(overduePayables.data,overduePayables.error,todayISO,weeks.error?null:weeks.data?.[0]?.ultima_importacao_pagar)
   const forecastInput = {
     today:todayISO, monthlyPlans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[], references:config.error ? [] : withZacarini2314((config.data ?? []) as DashboardReferenceRow[]),
-    contracts:partialCash, overdue:recovered?.eligible ?? null,
+    contracts:partialCash, overdue:recovered?.eligible ?? null,pastDuePayables:pastDue?.amount??null,
     stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
   }
   const strictForecast = buildZacariniCashForecast(forecastInput)
@@ -184,5 +187,5 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const automaticReference=buildOtbAutomaticReference238({...automaticInput,existingOrderCalendar:plannedSource})
 
 
-  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

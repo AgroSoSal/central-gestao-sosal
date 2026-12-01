@@ -258,3 +258,18 @@ describe("simulação sazonal independente de metas futuras",()=>{
   expect(simulateHistoricalCash({...input,references:[]},history,"2026-10-01").state).toBe("indisponivel")
  })
 })
+
+it("inclui títulos vencidos uma única vez em cada cenário, no primeiro dia",()=>{
+ const f=fixtures(3000),input={today:start,references:f.rows,contracts:f.partial,stock:f.stock,overdue:0}
+ const baseline=buildZacariniCashForecast(input)
+ const stressed=buildZacariniCashForecast({...input,pastDuePayables:3300848.10})
+ expect(stressed.state).toBe("simulado")
+ if(baseline.state!=="simulado"||stressed.state!=="simulado")throw Error("cenário indisponível")
+ for(const s of ["noventa","plano","historico"] as const){
+  expect(stressed.monthlyLedger[s][0].titulosPagar-baseline.monthlyLedger[s][0].titulosPagar).toBeCloseTo(3300848.10,2)
+  for(let i=1;i<12;i++)expect(stressed.monthlyLedger[s][i].titulosPagar).toBeCloseTo(baseline.monthlyLedger[s][i].titulosPagar,2)
+  for(let i=0;i<12;i++)expect(baseline.monthly[s][i]-stressed.monthly[s][i]).toBeCloseTo(3300848.10,2)
+  expect(baseline.weekly[s].withoutPurchases[0]-stressed.weekly[s].withoutPurchases[0]).toBeCloseTo(3300848.10,2)
+ }
+ expect(buildZacariniCashForecast({...input,pastDuePayables:null}).state).toBe("indisponivel")
+})

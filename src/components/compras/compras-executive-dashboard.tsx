@@ -29,6 +29,7 @@ type Props = { googleGoals?: GoogleMetaRow[]; monthlyPlans?: MonthlyPlan[] | nul
   shopPositions: Position[]; stockRows: Stock[]; bankRows: BankPositionRow[];
   contractedWeeks: ContractedWeek[]; contractedMonths: ContractedMonth[];
   recoveryRows: RecoverableReceivablesLine[];
+  pastDuePayables?:number|null;
   ddePlanRows?: DdePlanRow[];
   pendingOrdersQuality?: PendingOrdersQuality | null;
   errors: Record<string, string | null> }
@@ -79,7 +80,7 @@ function Indicator({ label, value, target, note }: { label: string; value: strin
 }
 
 export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, today, email, referenceRows, salesRows, shopPositions,
-  stockRows, bankRows, contractedWeeks, contractedMonths, recoveryRows, ddePlanRows = [], pendingOrdersQuality, errors }: Props) {
+  stockRows, bankRows, contractedWeeks, contractedMonths, recoveryRows, pastDuePayables, ddePlanRows = [], pendingOrdersQuality, errors }: Props) {
   const date = `${month}-01`
   const totals = summarizeDashboardSales(salesRows)
   const activeTargets = [...Array.from({ length: 4 }, (_, i) => dashboardReference(referenceRows, `meta_linha_${i + 1}`, date)),
@@ -133,7 +134,7 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
     stock: errors.estoque ? [] : [1,2,3,4].filter(line => stockByLine.has(line) && !incompleteStockLines.has(line)).map(line => ({
       linha: line, estoque: stockByLine.get(line)!.estoque, cmv90: stockByLine.get(line)!.cmv,
     })),
-    overdue,
+    overdue,pastDuePayables,
   })
   const weeklyContracts = partialCash.state === "parcial"
     ? Array.from({ length: 13 }, (_, i) => ({ label: `S${i+1}`, values: [partialCash.weeklyReceivables[i], partialCash.weeklyPayables[i]] })) : []

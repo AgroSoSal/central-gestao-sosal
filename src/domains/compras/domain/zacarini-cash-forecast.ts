@@ -16,6 +16,8 @@ export type CashForecastInput = {
   contracts: PartialCashSeries
   stock: readonly ForecastStockLine[]
   overdue: number | null
+  /** Títulos a pagar anteriores à data-base, fora da agenda futura. */
+  pastDuePayables?:number|null
   monthlyPlans?: readonly MonthlyPlan[] | null
   /** Uso exclusivo do adaptador de simulação sazonal, nunca do cenário oficial. */
   historicalScenario?: readonly { competencia:string; seasonal:SeasonalSales }[]
@@ -86,7 +88,7 @@ function unavailable(reason: string): CashForecastResult {
 type MonthData = { month: string; invoicing: Record<CashScenario, number>; deliveries: Record<CashScenario, number[]>; cmv: Record<CashScenario, number[]> }
 
 export function buildZacariniCashForecast(input: CashForecastInput): CashForecastResult {
-  const { today, references, contracts, stock, overdue, monthlyPlans = [], historicalScenario, scenarioExtension } = input
+  const { today, references, contracts, stock, overdue, monthlyPlans = [], historicalScenario, scenarioExtension, pastDuePayables } = input
   if(monthlyPlans===null)return unavailable("Cadastro versionado de premissas mensais indisponível; não presumir valores.")
   const todayMs = dateMs(today)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !Number.isFinite(todayMs) || isoDate(todayMs) !== today) return unavailable("Data-base inválida.")
@@ -95,6 +97,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     contracts.monthlyReceivables.length !== 12 || contracts.monthlyPayables.length !== 12 || !contracts.base) {
     return unavailable("Saldo bancário e agenda de títulos completos são necessários para a simulação.")
   }
+  if(pastDuePayables!==undefined&&(pastDuePayables===null||!Number.isFinite(pastDuePayables)||pastDuePayables<0))return unavailable("Títulos a pagar vencidos sem carga válida; não presumir zero.")
   if (overdue === null || !Number.isFinite(overdue) || overdue < 0) return unavailable("Carteira vencida indisponível.")
   if (stock.length !== 4 || new Set(stock.map(s => s.linha)).size !== 4 ||
     stock.some(s => s.linha < 1 || s.linha > 4 || !Number.isFinite(s.estoque) || s.estoque < 0 || !Number.isFinite(s.cmv90) || s.cmv90 < 0)) {
@@ -306,6 +309,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
           ar = contracts.monthlyReceivables[month]/activeDays
           ap = contracts.monthlyPayables[month]/activeDays
         }
+        if(day===0&&pastDuePayables!==undefined&&pastDuePayables!==null)ap+=pastDuePayables
         const invoicing = source === "weekly" ? weeklyInvoiceByDay[day] : invoiceByDay[day]
         const newReceipts = source === "weekly" ? weeklyReceipts[day] : monthlyReceipts[day]
         // Fluxo B38: valor FIXO por semana (não decai geometricamente).
@@ -378,6 +382,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     ...(monthlyPlans.length?["Premissas manuais mensais em uso: "+monthlyPlans.map(p=>p.mes+" (#"+p.id+")").join(", ")+". São versões de planejamento, não homologação."]:[]),
     ...(contracts.warning?[contracts.warning]:[]),
     ...(scenarioExtension?["Extensão sazonal de competências sem referência: "+Object.keys(scenarioExtension).join(", ")+". Mesmo mês fechado do SISCOM, sem crescimento ou venda extraordinária de Saúde presumida. Não é premissa homologada."]:[]),
+    ...(pastDuePayables!==undefined&&pastDuePayables!==null?["Títulos a pagar vencidos fora da agenda futura: reserva integral de R$ "+pastDuePayables.toFixed(2)+" no primeiro dia, sem registrar pagamento."]:[]),
     "Simulação de referência: compras e caixa NÃO homologados; nenhuma verba é liberada.",
     "Saldo-base bancário de " + contracts.base + " não reconciliado até a data da projeção; mudanças posteriores podem alterar todo o fluxo.",
     "Faltam entradas e saídas futuras não importadas: empréstimos, investimentos, pedidos a chegar, matéria-prima sazonal, liquidação de estoque e orçamento de despesas por categoria.",

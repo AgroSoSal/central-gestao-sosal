@@ -1,3 +1,4 @@
+import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -52,7 +53,7 @@ async function Content({ searchParams }: Props) {
     ? params.mes : now.month
   const competencia = `${month}-01`
 
-  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans, googleGoals] = await Promise.all([
+  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans, googleGoals, overduePayables] = await Promise.all([
     supabase.rpc("fn_compras_dashboard_config_237"),
     supabase.rpc("fn_compras_dashboard_vendas_237", { p_competencia: competencia }),
     supabase.rpc("fn_compras_dashboard_posicao_237"),
@@ -66,6 +67,7 @@ async function Content({ searchParams }: Props) {
       p_pagina: 1, p_tamanho: 100 }),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:now.month+"-01",p_fim:addPlanMonths(now.month+"-01",11)}),
     supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",`${month.slice(0,4)}-01-01`).lte("competencia",competencia),
+    supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:now.today}),
   ])
 
   return <ComprasExecutiveDashboard
@@ -79,6 +81,7 @@ async function Content({ searchParams }: Props) {
     stockRows={stock.error ? [] : stock.data ?? []}
     bankRows={bank.error ? [] : bank.data ?? []}
     today={now.today}
+    pastDuePayables={readOverduePayables2314(overduePayables.data,overduePayables.error,now.today,weeks.error?null:weeks.data?.[0]?.ultima_importacao_pagar)?.amount??null}
     contractedWeeks={weeks.error ? [] : (weeks.data ?? []) as ContractedWeek[]}
     contractedMonths={months.error ? [] : (months.data ?? []) as ContractedMonth[]}
     pendingOrdersQuality={ordersQuality.error ? null : (ordersQuality.data?.[0] ?? null)}

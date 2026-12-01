@@ -41,7 +41,8 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const firstOtbMonth=new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
     .toISOString().slice(0,10)
 
-  const purchaseStart=addPlanMonths(firstOtbMonth,1)
+  // firstOtbMonth já usa o índice do mês seguinte em Date.UTC (zero-based).
+  const purchaseStart=firstOtbMonth
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.

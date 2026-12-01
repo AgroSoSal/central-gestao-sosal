@@ -59,7 +59,7 @@ export function buildPartialCashSeries(
   if(options){
     // Só permite a simulação alternativa quando a posição de TODAS as contas foi retornada.
     const expected=options.reportedInventoryCount
-    const valid=Number.isSafeInteger(expected)&&expected>0&&banks.length===expected&&new Set(banks.map(b=>b.conta_ref)).size===expected&&banks.every(b=>!!b.conta_ref&&typeof b.data_ultimo_saldo==="string"&&/^20\\d{2}-\\d{2}-\\d{2}$/.test(b.data_ultimo_saldo)&&Number.isFinite(timestamp(b.data_ultimo_saldo))&&b.data_ultimo_saldo<=today&&b.ultimo_saldo!==null&&b.ultimo_saldo!==""&&Number.isFinite(Number(b.ultimo_saldo)))
+    const valid=Number.isSafeInteger(expected)&&expected>0&&banks.length===expected&&new Set(banks.map(b=>b.conta_ref)).size===expected&&banks.every(b=>!!b.conta_ref&&typeof b.data_ultimo_saldo==="string"&&/^20\d{2}-\d{2}-\d{2}$/.test(b.data_ultimo_saldo)&&Number.isFinite(timestamp(b.data_ultimo_saldo))&&b.data_ultimo_saldo<=today&&b.ultimo_saldo!==null&&b.ultimo_saldo!==""&&Number.isFinite(Number(b.ultimo_saldo)))
     if(!valid)return unavailable
     opening=banks.reduce((sum,b)=>sum+Number(b.ultimo_saldo),0)
     base=banks.map(b=>b.data_ultimo_saldo!).sort()[0]

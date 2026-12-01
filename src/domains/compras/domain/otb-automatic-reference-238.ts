@@ -29,6 +29,7 @@ export type OtbAutomaticReference238 =
       cash:OtbWorstCashResult
       freeCashReconciliation:OtbFreeCash238
       existingOrderReserve?:Extract<OrderReserve2314,{state:"calculado"}>
+      firstDueMonth?:string|null
       excludedSubgroups:string[]
       mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS"
       rawMaterialNeeds:OtbTriple<number>
@@ -260,6 +261,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   })
   const reserve=input.existingOrderCalendar?existingOrderReserve2314(input.existingOrderCalendar,baseDate,forecast.monthLabels):null
   if(reserve?.state==="indisponivel")return unavailable(reserve.reason)
+  let firstDueMonth:string|null=null
   let caps!:OtbWorstCashResult
   let result:OtbResult
   let freeCashReconciliation:OtbFreeCash238
@@ -278,6 +280,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
         forecastMonths:forecast.monthLabels,otbMonths,
         needsByMonthLine:monthLines,paymentDays:terms as number[],
       })
+      firstDueMonth=forecast.monthLabels[dues[0].findIndex(v=>v>0)]??null
       caps=calculateWorstCaseOtbCaps({
         source:"PROJECAO_12M_SOSAL_ESTIMATIVA_238",
         forecastStart:forecast.monthLabels[0],
@@ -315,7 +318,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   const mpTriple:OtbTriple<number>=[mpNeeds[0],mpNeeds[1],mpNeeds[2]]
   return {
     state:"referencia_parcial",authorizesPurchases:false,result,cash:caps,
-    freeCashReconciliation,
+    freeCashReconciliation,firstDueMonth,
     ...(reserve?.state==="calculado"?{existingOrderReserve:reserve}:{}),
     mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS",
     rawMaterialNeeds:mpTriple,mpPriorOrders,mpRecorded,

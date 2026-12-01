@@ -1,6 +1,7 @@
+import type {AttendanceCashPreview} from "./attendance-finance-2314"
 import type {OtbAutomaticReference238} from "./otb-automatic-reference-238"
 export type AttendanceLineBalance={line:number;month:string;released:number;recorded:number;excess:number;tiedSales:number;balance:number}
-export type AttendanceOtbReference={state:"indisponivel";reason:string;authorizesPurchases:false}|{state:"referencia";baseDate:string;rows:AttendanceLineBalance[];complete:boolean;warnings:string[];authorizesPurchases:false}
+export type AttendanceOtbReference={state:"indisponivel";reason:string;authorizesPurchases:false}|{state:"referencia";baseDate:string;rows:AttendanceLineBalance[];complete:boolean;warnings:string[];cashPreview?:AttendanceCashPreview|null;authorizesPurchases:false}
 /** OTB G/H/I, J/K/L, M/N/O; saldo da linha, não verba de 90%. MP apenas uma vez. */
 export function attendanceOtbReference(source:OtbAutomaticReference238,baseDate:string):AttendanceOtbReference{
  const unavailable=(reason:string):AttendanceOtbReference=>({state:"indisponivel",reason,authorizesPurchases:false})

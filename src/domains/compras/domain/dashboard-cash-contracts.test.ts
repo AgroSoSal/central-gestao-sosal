@@ -54,3 +54,11 @@ describe("caixa identificado · prévia informativa", () => {
     expect(buildPartialCashSeries([{ ...banks[0], diferenca_arquivo: 10 }], weeks, months, today).state).toBe("indisponivel")
   })
 })
+
+it("aceita todos os últimos saldos com datas ISO válidas mesmo sem conciliação formal",()=>{
+ const out=buildPartialCashSeries([{...banks[0],diferenca_arquivo:10}],weeks,months,today,{reportedInventoryCount:1})
+ expect(out.state).toBe("parcial")
+ expect(out.openingCash).toBe(1300)
+ expect(out.openingBasis).toBe("ultimos_saldos_informados")
+ expect(out.warning).toContain("Não é posição conciliada")
+})

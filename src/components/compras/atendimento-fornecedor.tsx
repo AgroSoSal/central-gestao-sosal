@@ -1,4 +1,5 @@
 "use client"
+import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
@@ -29,7 +30,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -50,7 +51,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[]}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const [notice,setNotice] = useState("")
@@ -153,19 +154,22 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     ?manualScenario.dailyCost!==null&&manualScenario.dailyCost>0&&manualScenario.releaseDate!==null
       &&manualScenario.cashLimits.length>0&&testLines.every(line=>manualScenario.lineBudgets[line]!==undefined)
     :testCost!==null&&testCost>0&&validTestDate(testReleaseDate)!==null&&testCash!==null&&testBudgetsValid
+  const cashPreview=otbReference?.state==="referencia"?otbReference.cashPreview:null
+  const realDailyCost=selectedDailyCost2314(chosen.map(x=>({code:String(x.p.produto_cod),group:x.p.grupo_subgrupo})),projectedCosts)
+  const referenceLimits=cashPreview&&forecast?.installments.every(p=>p.dueDate<=cashPreview.endDate)?cashPreview.limits:null
   const conferencia=validarAtendimento({
     tipo:"Mercadoria",valor:amount,
     diasPMP:forecast?.paymentDays.length
       ?forecast.paymentDays.reduce((s,d)=>s+d,0)/forecast.paymentDays.length:null,
     // Excel AD63 = custo diário PREVISTO. CMV histórico 90d não substitui a previsão.
-    custoDiarioPrevisto:testMode?(manualMode?manualScenario.dailyCost:testCost):null,
+    custoDiarioPrevisto:testMode?(manualMode?manualScenario.dailyCost:testCost):realDailyCost,
     primeiroVencimento:forecast?.installments.map(p=>p.dueDate).sort()[0]??null,
-    primeiraDataLiberada:testMode?(manualMode?manualScenario.releaseDate:validTestDate(testReleaseDate)):null,
+    primeiraDataLiberada:testMode?(manualMode?manualScenario.releaseDate:validTestDate(testReleaseDate)):cashPreview?.firstDueMonth??null,
     parcelas:forecast?.installments.map(p=>({vencimento:p.dueDate,valor:p.amount}))??[],
     // Teto uniforme por vencimento APENAS em teste; a OTB oficial usa 26 semanas.
     limitesAcumulados:testMode?(manualMode
       ?manualScenario.cashLimits.length?manualScenario.cashLimits:null
-      :testCash!==null?forecast?.installments.map(p=>({data:p.dueDate,limite:testCash}))??null:null):null,
+      :testCash!==null?forecast?.installments.map(p=>({data:p.dueDate,limite:testCash}))??null:null):referenceLimits,
     verbasPorLinha:testMode&&(manualMode||testBudgetsValid)?testLines.map(line=>({
       linha:String(line),valor:chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0),
       saldo:manualMode?manualScenario.lineBudgets[line]??null:validTestAmount(testLineBudget[line]),
@@ -409,7 +413,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         <div className="mt-5 rounded-xl border border-white/10 bg-[#0a1c30] p-5">
           <h3 className="text-sm font-bold text-white">Verificação de pedido · K22 a K27</h3>
           {otbReference&&<div className="my-4 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">Saldo por linha · referência OTB</h3>{otbReference.state==="indisponivel"?<p className="mt-2 text-xs text-amber-200">{otbReference.reason}</p>:<><p className="mt-2 text-xs text-amber-200">{otbReference.complete?"Prévia compartilhada, não homologada.":"Cobertura parcial; não utilizar como autorização."} Valores do primeiro mês menos o pedido atual; venda casada não é presumida.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[680px] text-xs"><thead><tr>{["Linha","Saldo bruto","Gravado","Excesso","Saldo antes","Pedido atual","Saldo depois"].map(t=><th key={t} className="p-2 text-left">{t}</th>)}</tr></thead><tbody>{referenceRows.filter(r=>r.month===referenceMonth).map(r=><tr key={r.line}><td className="p-2">{r.line}</td>{[r.released+r.tiedSales,r.recorded,r.excess,r.balance,lineSpent(r.line),r.balance-lineSpent(r.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div><details className="mt-3 text-xs text-slate-400"><summary>Saldo dos três meses e limitações</summary>{referenceRows.map(r=><p key={r.month+"-"+r.line}>{r.month.slice(0,7)} · Linha {r.line}: {money.format(r.balance)}</p>)}{otbReference.warnings.map((w,i)=><p key={i}>{w}</p>)}</details></>}</div>}
-         <p className="mt-1 text-[11px] leading-5 text-slate-400">As cinco conferências usam as mesmas condições da planilha. Pendente indica uma fonte ainda não homologada no Supabase, nunca aprovação implícita. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
+         <p className="mt-1 text-[11px] leading-5 text-slate-400">K22 usa CMV projetado por SKU (AD63). K23 usa o primeiro mês com vencimento na projeção; K24 usa limite semanal conservador de 26 semanas, não homologado. Parcelas fora desse horizonte ficam pendentes. Nenhuma conferência autoriza emissão. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
           <div className="mt-4 space-y-2">
             {conferencia.validacoes.map(c=><div key={c.celula} className="flex items-start gap-3 rounded-lg border border-white/10 px-3 py-2 text-xs">
               <span className="w-10 shrink-0 font-mono font-bold text-cyan-300">{c.celula}</span>
@@ -419,7 +423,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="mt-4 border-t border-white/10 pt-4 text-sm font-bold">
             <span className={conferencia.podeGravar?"text-emerald-300":"text-amber-200"}>
               {testMode?(conferencia.podeGravar?"TESTE: as fórmulas permitiriam gravar — aprovação real bloqueada":"TESTE: revise as premissas; aprovação real bloqueada"):
-                conferencia.decisao==="pode_gravar"?"✔ PODE GRAVAR O PEDIDO":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
+                conferencia.decisao==="pode_gravar"?"✔ REGRAS ATENDIDAS NA SIMULAÇÃO — APROVAÇÃO REAL BLOQUEADA":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
             </span>
           </div>
         </div>

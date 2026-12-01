@@ -1,3 +1,4 @@
+import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -78,9 +79,11 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
     metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14 · estimativa de CMV e carteira identificada"}})
   }
+  const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
+  const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
   if(params.conferirOtb==="1"&&products.length>0){
-    try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)}
+    try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate);if(otbReference.state==="referencia"&&snapshot.automaticReference.state==="referencia_parcial")otbReference.cashPreview=attendanceCashPreview2314(snapshot.forecast,snapshot.plannedSource,baseDate,snapshot.automaticReference.firstDueMonth??null)}
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
   return <main className="mx-auto max-w-[1600px] space-y-6 pb-12 text-slate-100">
@@ -112,7 +115,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
         <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
-        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} />
+        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
         </>}
     <AtendimentoDespesas branch={filial} catalog={expenseCatalog} unavailable={!!expenseCatalogResult.error} drafts={expenseDrafts} draftsUnavailable={!!expenseDraftsResult.error} budget={expenseBudget} budgetUnavailable={!!budgetResult.error||!expenseBudget} />
   </main>

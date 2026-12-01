@@ -30,6 +30,7 @@ import type { OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readi
 import type { Otb12mDraftHeader } from "@/domains/compras/domain/otb-projection-draft-12m"
 import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 import { buildCommercialScenarios } from "@/domains/compras/domain/commercial-scenarios-12m"
+import { simulateHistoricalCash } from "@/domains/compras/domain/historical-cash-simulation"
 
 export default function ComprasOtbPage() {
   return <Suspense fallback={<LoadingState label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
@@ -127,11 +128,13 @@ export async function OtbContent() {
     stocks.set(row.line,group)
   }
   const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
-  const forecast = buildZacariniCashForecast({
+  const forecastInput = {
     today:todayISO, monthlyPlans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[], references:config.error ? [] : (config.data ?? []) as DashboardReferenceRow[],
     contracts:partialCash, overdue:recovered?.eligible ?? null,
     stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
-  })
+  }
+  const forecast = buildZacariniCashForecast(forecastInput)
+  const historicalCash=simulateHistoricalCash(forecastInput,historical.error?null:historical.data,lastClosedMonth)
   const indicativeMonths = forecast.state === "simulado" ?
     nextOtbPurchaseNeeds(todayISO,forecast.monthLabels,forecast.monthlyNewPurchases.noventa) : null
 
@@ -222,6 +225,14 @@ export async function OtbContent() {
           <tbody>{commercialHorizon.map(row=><tr key={row.competencia}><td className="p-3">{row.competencia.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{money(row.recorded)}</td><td className="p-3">{money(row.target)}</td><td className="p-3">{money(row.planned)}</td><td className="p-3 text-cyan-200">{money(row.seasonal?.sold??null)}{row.seasonal&&<span className="mt-1 block text-[10px] text-slate-400">Base SISCOM: {row.seasonal.month.slice(0,7).split("-").reverse().join("/")}</span>}</td><td className="p-3">{money(row.seasonal?.delivered??null)}</td><td className="p-3">{money(row.seasonal?.cmv??null)}</td><td className={`p-3 ${row.target===null?"text-amber-200":"text-emerald-200"}`}>{row.target!==null?"Cobertura completa":[row.missing.length?"Fontes ausentes ou duplicadas: "+row.missing.join(", "):null,row.review?"Revisar inconsistências":null, !row.missing.length&&!row.review?"Valor não confirmado":null].filter(Boolean).join(" · ")}</td></tr>)}</tbody>
         </table></div>
       </>
+    </section>
+    <section aria-label="Simulação financeira sazonal" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold text-white">Simulação financeira · histórico SISCOM</h2><p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">Estima recebimentos, pagamentos, despesas, CMV e reposição usando o último mês fechado equivalente, a carteira contratada e as premissas gerais de referência. É um cenário independente, não altera metas, versões oficiais ou liberações de compras.</p></div><span className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">Não homologado</span></div>
+      {historicalCash.state==="indisponivel"?<div role="status" className="mt-4 rounded-xl border border-amber-400/25 p-4 text-sm text-amber-200">{historicalCash.reasons.join(" ")} <Link className="font-semibold underline" href="/compras/otb/fluxo-caixa">Conferir fontes financeiras</Link></div>:<>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Menor saldo mensal estimado</p><p className="mt-2 text-xl font-bold text-cyan-200">{money(historicalCash.minimum)}</p></div><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Piso de referência</p><p className="mt-2 text-xl font-bold">{money(historicalCash.safetyFloor)}</p></div><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Necessidade bruta de reposição · próximos 3 meses</p><p className="mt-2 text-xl font-bold">{money(historicalCash.rows.slice(1,4).reduce((s,r)=>s+r.purchaseNeed,0))}</p><p className="text-xs text-amber-200">Não é verba OTB.</p></div></div>
+        <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[1200px] text-left text-xs"><thead><tr>{["Mês","Base SISCOM","Faturamento estimado","CMV","Recebimentos","Saídas previstas","Reposição bruta","Saldo final estimado"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{historicalCash.rows.map(r=><tr key={r.month}><td className="p-3">{r.month.slice(0,7)}</td><td className="p-3">{r.sourceMonth.slice(0,7)}</td><td className="p-3">{money(r.delivered)}</td><td className="p-3">{money(r.cmv)}</td><td className="p-3">{money(r.ledger.titulosReceber+r.ledger.recebimentosVendas+r.ledger.recuperacaoVencidos)}</td><td className="p-3">{money(r.ledger.titulosPagar+r.ledger.despesas+r.ledger.impostos+r.ledger.pessoal+r.ledger.comprasNovasVencidas)}</td><td className="p-3">{money(r.purchaseNeed)}</td><td className={`p-3 font-semibold ${r.ledger.saldoFinal<historicalCash.safetyFloor?"text-amber-200":"text-cyan-200"}`}>{money(r.ledger.saldoFinal)}</td></tr>)}</tbody></table></div>
+        <details className="mt-3 text-xs text-amber-200"><summary className="cursor-pointer">Premissas e limitações da simulação</summary><ul className="mt-2 list-disc space-y-1 pl-4">{historicalCash.warnings.map(w=><li key={w}>{w}</li>)}</ul></details>
+      </>}
     </section>
     <section aria-label="Diagnóstico de premissas da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold text-white">Preparação da Projeção 12M</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conferência das 21 entradas por mês: faturamento, entregas, CMV, meta comercial e venda extra de Saúde. O diagnóstico não equivale à aprovação do caixa.</p></div><Link href="/compras/otb/fluxo-caixa" className="text-sm font-semibold text-cyan-300 underline">Conferir caixa e extratos</Link></div>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { simulateHistoricalCash } from "./historical-cash-simulation"
 import { buildZacariniCashForecast, type ForecastStockLine } from "./zacarini-cash-forecast"
 import { cashLedgerView238, cashLedgerIncome238, cashLedgerOutflow238 } from "./cash-forecast-ledger-238"
 import type { DashboardReferenceRow } from "./dashboard-zacarini-237"
@@ -231,4 +232,29 @@ describe("Projeção 12M Zacarini 2.3.8 — razão mensal sem alterar o saldo",(
     result.monthlyLedger.noventa[0]={...original,titulosPagar:Number.NaN}
     expect(cashLedgerView238(result,"noventa")).toBeNull()
   })
+})
+
+describe("simulação sazonal independente de metas futuras",()=>{
+ const history=Array.from({length:12},(_,i)=>new Date(Date.UTC(2025,10+i,1)).toISOString().slice(0,10)).flatMap(mes=>[1,2,3,4].flatMap(linha=>["vendido","saida"].map(visao=>({mes,linha,visao,venda_bruta:visao==="vendido"?1000:500,cmv:300,registros:5}))))
+ it("usa saídas e CMV históricos sem preencher as referências ou autorizar compras",()=>{
+  const f=fixtures()
+  const refs=f.rows.filter(r=>r.competencia===null)
+  const result=simulateHistoricalCash({today:start,references:refs,contracts:f.partial,stock:f.stock,overdue:100},history,"2026-10-01")
+  expect(result.state).toBe("simulado")
+  if(result.state!=="simulado")return
+  expect(result.rows).toHaveLength(12)
+  expect(result.rows[0]).toMatchObject({month:"2026-11-01",sourceMonth:"2025-11-01",sold:4000,delivered:2000,cmv:1200})
+  expect(result.rows[0].ledger.recebimentosVendas).toBeCloseTo(2000*12/30*.15,4)
+  expect(result.rows.reduce((s,r)=>s+r.ledger.recuperacaoVencidos,0)).toBeLessThanOrEqual(100.000001)
+  expect(result.authorizesPurchases).toBe(false)
+  expect(refs.every(r=>r.competencia===null)).toBe(true)
+  for(const row of result.rows)expect(row.ledger.saldoInicial+cashLedgerIncome238(row.ledger)-cashLedgerOutflow238(row.ledger)).toBeCloseTo(row.ledger.saldoFinal,2)
+ })
+ it("não inventa caixa, histórico incompleto nem curva de recebimento",()=>{
+  const f=fixtures()
+  const input={today:start,references:f.rows,contracts:f.partial,stock:f.stock,overdue:0}
+  expect(simulateHistoricalCash(input,history.slice(1),"2026-10-01").state).toBe("indisponivel")
+  expect(simulateHistoricalCash({...input,contracts:{...f.partial,state:"indisponivel"}},history,"2026-10-01").state).toBe("indisponivel")
+  expect(simulateHistoricalCash({...input,references:[]},history,"2026-10-01").state).toBe("indisponivel")
+ })
 })

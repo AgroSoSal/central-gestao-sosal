@@ -123,7 +123,7 @@ export async function PurchaseForecastContent({ searchParams }: Props) {
     }
   })
 
-  const [agenda,delivery]=await Promise.all([supabase.rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:dataBase.slice(0,7)+"-01"}),supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:dataBase})])
+  const [agenda,delivery]=await Promise.all([supabase.rpc("fn_compras_agenda_12m_2314",{p_inicio:dataBase.slice(0,7)+"-01"}),supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:dataBase})])
   const exposure=purchaseCashExposure(agenda.error?[]:(agenda.data??[]) as ContractedMonth[],interpretOtbDeliveryCalendar238(delivery.data,delivery.error,dataBase),dataBase)
   const sourceTotal = Number((purchasesResult.data as PurchaseItem[] | null)?.[0]?.total_itens ?? 0)
   const pages = Math.max(1, Math.ceil((Number.isFinite(sourceTotal) ? sourceTotal : 0) / PAGE_SIZE))

@@ -67,7 +67,7 @@ async function Content(){
   const today=todayBrazil()
   const [bankResult,contractResult,operationalResult,reference238Result,financeReference,deliveryResult]=await Promise.all([
     supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:today}),
-    supabase.rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:today.slice(0,7)+"-01"}),
+    supabase.rpc("fn_compras_agenda_12m_2314",{p_inicio:today.slice(0,7)+"-01"}),
     supabase.rpc("fn_otb_caixa_operacional_status"),
     supabase.rpc("fn_otb_zacarini238_conferencia_bancaria"),
     supabase.rpc("fn_gestao_zacarini_238_financeiro_ref"),

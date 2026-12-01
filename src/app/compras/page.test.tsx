@@ -30,6 +30,7 @@ describe("consulta principal de compras", () => {
     expect(screen.getByRole("link", { name: /Previsão de pagamentos/i })).toHaveAttribute("href", "/compras/previsao?busca=sal&loja=SO+SAL&inicio=2026-11-01&fim=2026-11-16")
     expect(screen.getByRole("link", { name: /Entradas manuais SISCOM/i })).toHaveAttribute("href", "/compras/entradas-manuais")
     expect(screen.queryByText("Gerenciar", { exact: true })).not.toBeInTheDocument()
-    expect(callLog.methods).toEqual(["fn_listar_pedidos_compra_conciliados"])
+    expect(callLog.methods).toEqual(["fn_listar_pedidos_compra_conciliados","fn_compras_dashboard_pedidos_qualidade_237"])
+    expect(screen.getByRole("heading",{name:/Pendências operacionais/i})).toBeInTheDocument()
   })
 })

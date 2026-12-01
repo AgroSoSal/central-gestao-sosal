@@ -30,6 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
         { loja: "COXIM", pedido: "104", produto_codigo: "P5", decisao: "Aprovado" },
       ], error: state.failDecisions ? { code: "500" } : null }
       if (name === "fn_listar_followup_compras") return { data: [{ loja: "SO SAL", pedido: "100", produto_codigo: "P1", previsao_entrega: "2026-11-20" }], error: state.failFollowUp ? { code: "500" } : null }
+      if (name === "fn_otb_agenda_contratada_12m_237" || name === "fn_otb_pedidos_vencimentos_238") return {data:null,error:{code:"500"}}
       throw new Error(`RPC inesperada: ${name}`)
     },
   }),

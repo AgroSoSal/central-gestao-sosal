@@ -9,6 +9,10 @@ import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PaymentForecastTable, type PaymentForecastRow } from "@/components/compras/payment-forecast-table"
 import { GlobalPaymentForecast } from "@/components/compras/global-payment-forecast"
 import { LoadingState } from "@/components/shared/mascot-loader"
+import {purchaseCashExposure} from "@/domains/compras/domain/purchase-cash-exposure"
+import {interpretOtbDeliveryCalendar238} from "@/domains/compras/domain/otb-manual-calendar-238"
+import type {ContractedMonth} from "@/domains/compras/domain/otb-bank-readiness"
+import {PurchaseCashExposurePanel} from "@/components/compras/purchase-cash-exposure-panel"
 import { decisionKey, type PurchaseDecisionRecord } from "@/domains/compras/domain/purchase-decisions"
 import { forecastPurchasePayments } from "@/domains/compras/domain/purchase-payment-forecast"
 import { purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
@@ -119,6 +123,8 @@ export async function PurchaseForecastContent({ searchParams }: Props) {
     }
   })
 
+  const [agenda,delivery]=await Promise.all([supabase.rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:dataBase.slice(0,7)+"-01"}),supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:dataBase})])
+  const exposure=purchaseCashExposure(agenda.error?[]:(agenda.data??[]) as ContractedMonth[],interpretOtbDeliveryCalendar238(delivery.data,delivery.error,dataBase),dataBase)
   const sourceTotal = Number((purchasesResult.data as PurchaseItem[] | null)?.[0]?.total_itens ?? 0)
   const pages = Math.max(1, Math.ceil((Number.isFinite(sourceTotal) ? sourceTotal : 0) / PAGE_SIZE))
 
@@ -152,6 +158,7 @@ export async function PurchaseForecastContent({ searchParams }: Props) {
     </section>
 
     <GlobalPaymentForecast key={JSON.stringify([filters, dataBase, sourceTotal])} filters={filters} dataBase={dataBase} genericCodes={genericCodes} expectedTotal={sourceTotal} viewerId={user.id} />
+    <PurchaseCashExposurePanel exposure={exposure}/>
     <PaymentForecastTable rows={rows} />
 
     <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4 text-xs text-slate-400"><span className="flex items-center gap-2"><CalendarClock size={15} /> Lote {pagina} de {pages} · {rows.length} itens. Valores não programados não são contados nos vencimentos.</span><div className="flex items-center gap-2">{pagina > 1 && <Link href={pageHref(filters, pagina - 1)} className="rounded-lg border border-white/15 px-3 py-2 text-slate-200">Anterior</Link>}<span>{pagina} / {pages}</span>{pagina < pages && <Link href={pageHref(filters, pagina + 1)} className="rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-cyan-200">Próximo lote</Link>}</div></footer>

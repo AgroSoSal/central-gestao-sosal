@@ -7,6 +7,9 @@ import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { assessBankPosition, summarizeContractedSchedule, type BankPositionRow, type ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import { calculateContractedCashBridge } from "@/domains/compras/domain/otb-contracted-cash-bridge"
+import {purchaseCashExposure} from "@/domains/compras/domain/purchase-cash-exposure"
+import {interpretOtbDeliveryCalendar238} from "@/domains/compras/domain/otb-manual-calendar-238"
+import {PurchaseCashExposurePanel} from "@/components/compras/purchase-cash-exposure-panel"
 import { auditBankCoverage, financeReferenceHorizon } from "@/domains/compras/domain/financial-coverage-12m"
 import { Zacarini238BankPanel, type BankReference238 } from "@/components/compras/otb-zacarini238-bank-panel"
 
@@ -62,12 +65,13 @@ async function Content(){
   if(permissionError)return <main role="alert" className="mx-auto max-w-2xl rounded-2xl border border-amber-400/30 bg-amber-400/10 p-8 text-amber-100">Somente Master ativo pode acessar o fluxo de caixa de Compras.</main>
 
   const today=todayBrazil()
-  const [bankResult,contractResult,operationalResult,reference238Result,financeReference]=await Promise.all([
+  const [bankResult,contractResult,operationalResult,reference238Result,financeReference,deliveryResult]=await Promise.all([
     supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:today}),
     supabase.rpc("fn_otb_agenda_contratada_12m_237",{p_inicio:today.slice(0,7)+"-01"}),
     supabase.rpc("fn_otb_caixa_operacional_status"),
     supabase.rpc("fn_otb_zacarini238_conferencia_bancaria"),
     supabase.rpc("fn_gestao_zacarini_238_financeiro_ref"),
+    supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:today}),
   ])
   const banks=bankResult.error?[]:(bankResult.data??[]) as BankPositionRow[]
   const contracts=contractResult.error?[]:(contractResult.data??[]) as ContractedMonth[]
@@ -81,6 +85,7 @@ async function Content(){
   const hasBankPosition=!bankResult.error&&position.state==="conferido_sem_homologacao"
   const hasAgenda=!contractResult.error&&contractTotals.valid
   const cashBridge=calculateContractedCashBridge(operationalSummary??null,contracts)
+  const exposure=purchaseCashExposure(contracts,interpretOtbDeliveryCalendar238(deliveryResult.data,deliveryResult.error,today),today)
   const bankAudit=auditBankCoverage(operational?.contas??[],today,operationalSummary?.contas_cadastradas??0)
   const financeHorizon=financeReferenceHorizon(financeReference.error?null:financeReference.data,today.slice(0,7)+"-01")
   const showMoney=(value:number|null)=>value===null?"—":money.format(value)
@@ -164,6 +169,7 @@ async function Content(){
         </>}
     </section>
 
+    <PurchaseCashExposurePanel exposure={exposure}/>
     <section className="erp-surface rounded-2xl p-6" aria-label="Dívidas e investimentos de referência">
       <h2 className="text-xl font-bold text-white">Dívidas e investimentos · cobertura 12M</h2>
       <p className="mt-2 text-xs leading-6 text-slate-400">Referência Zacarini 2.3.8. Dívidas: calendário de 2026; investimentos e despesas financeiras: orçamento de 2027. Os sinais originais são preservados. Não somados ao fluxo de títulos: a correspondência com a carteira e as despesas projetadas ainda exige conciliação para evitar duplicidade.</p>

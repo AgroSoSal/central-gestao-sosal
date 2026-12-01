@@ -15,6 +15,7 @@ import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PurchaseStatus } from "@/components/compras/purchase-status"
 import { purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
 import { LoadingState } from "@/components/shared/mascot-loader"
+import {PurchaseQualityPanel} from "@/components/compras/purchase-cash-exposure-panel"
 
 type SearchParams = Record<string, string | string[] | undefined>
 type Props = { searchParams: Promise<SearchParams> }
@@ -197,6 +198,7 @@ export async function ComprasContent({ searchParams }: Props) {
     )
   }
 
+  const quality=await supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237")
   const rows = (data ?? []) as PurchaseItem[]
   const summary = rows[0]
   const items = rows.filter((row) => row.pedido !== null)
@@ -255,6 +257,7 @@ export async function ComprasContent({ searchParams }: Props) {
         </div>
       </section>
 
+      <PurchaseQualityPanel raw={quality.error?null:quality.data}/>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores de compras">
         <Metric label="Itens de pedidos" value={<AnimatedMetricValue value={total} format="integer" />} footnote="Registros correspondentes aos filtros" icon={Boxes} delay={140} />
         <Metric label="Pedidos distintos" value={<AnimatedMetricValue value={num(summary?.total_pedidos)} format="integer" />} footnote="Número de pedido por filial" icon={ClipboardList} delay={210} />

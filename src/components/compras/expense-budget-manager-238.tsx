@@ -11,8 +11,8 @@ import {
 
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 
-export function ExpenseBudgetManager238({snapshot,month}:{
-  snapshot:ExpenseBudgetSnapshot238;month:string
+export function ExpenseBudgetManager238({snapshot,month,referenceItems=[]}:{
+  snapshot:ExpenseBudgetSnapshot238;month:string;referenceItems?:readonly {grupo:ExpenseBudgetGroup238;item:string;valor:number|null}[]
 }){
   const router=useRouter()
   const [group,setGroup]=useState<ExpenseBudgetGroup238>("Logística")
@@ -66,6 +66,7 @@ export function ExpenseBudgetManager238({snapshot,month}:{
     <section className="rounded-xl border border-cyan-400/20 bg-cyan-400/[.045] p-5">
       <h2 className="flex items-center gap-2 text-sm font-bold text-white"><ClipboardList size={17} className="text-cyan-200"/> Cadastrar ou atualizar item do Replanejado</h2>
       <p className="mt-2 text-xs leading-6 text-slate-300">Use os grupos de orçamento da coluna H de Cad_Despesas. Para editar um item, informe a mesma competência, grupo e nome de item. Cada alteração mantém trilha de auditoria.</p>
+      {referenceItems.length>0&&<div className="mt-4"><label className="grid gap-2 text-xs font-semibold text-slate-300">Selecionar item da referência Zacarini (preenchimento para revisão)<select className="erp-field px-3" value="" onChange={e=>{const selected=referenceItems[Number(e.target.value)];if(e.target.value!==""&&selected){setGroup(selected.grupo);setItem(selected.item);setAmount(selected.valor===null?"":String(selected.valor))}}}><option value="">Selecionar item existente</option>{referenceItems.map((r,i)=><option key={i} value={String(i)}>{r.grupo} · {r.item} · {r.valor===null?"—":money.format(r.valor)}</option>)}</select></label><p className="mt-2 text-xs text-slate-400">A seleção não salva automaticamente. Confira o valor e clique em Salvar item.</p></div>}
       <div className="mt-5 grid items-end gap-3 md:grid-cols-[190px_minmax(180px,1fr)_180px_auto]">
         <label className="text-xs font-semibold text-slate-300">Grupo do orçamento
           <select aria-label="Grupo orçamentário" className="erp-field mt-2 w-full px-3" value={group} onChange={e=>setGroup(e.target.value as ExpenseBudgetGroup238)}>

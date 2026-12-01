@@ -11,6 +11,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { summarizeDashboardSales, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 
 import { googleMetaMonth, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
+import {parseExpenseBudget238} from "@/domains/compras/domain/expense-budget-238"
+import {compareExpenseBudget} from "@/domains/compras/domain/expense-budget-comparison-238"
 
 type Module = "estoque" | "financeiro" | "comercial" | "sop" | "diretoria" | "comissoes" | "inadimplencia"
 type Params = Promise<{ mes?: string; filial?: string; metaMes?: string }>
@@ -267,7 +269,10 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
         return {...r,projetado:format(r.projetado,kind),realizado:format(r.realizado,kind),desvio:format(actual===null||planned===null?null:actual-planned,kind),replanejado_mes:format(r.replanejado_mes,kind),acum_projetado:format(r.acum_projetado,kind),acum_realizado:format(r.acum_realizado,kind),ano_projetado:format(r.ano_projetado,kind),ano_replanejado:format(r.ano_replanejado,kind)}
       })
       sections.push({title:"DRE consolidada · "+month,source:"Orc_Dados 2.3.8 · fórmulas SUMPRODUCT por grupo/item, mês, acumulado e total anual. Realizado de 2026 disponível somente jan–set. 2027 = orçamento, sem realizado.",rows,columns:[c("rubrica","Rubrica"),c("projetado","Orçado mês"),c("realizado","Realizado mês"),c("desvio","Desvio"),c("replanejado_mes","Replanejado mês"),c("acum_projetado","Orçado acumulado"),c("acum_realizado","Realizado acumulado"),c("ano_projetado","Orçado anual"),c("ano_replanejado","Replanejado anual")],error:dre.error,warning:"Recalculado a partir da base da planilha; ainda não é DRE contábil atualizada automaticamente. Meses sem realizado não são zerados."})
-      const detail=await rpc("fn_gestao_fin_detalhe_238",{p_tipo:"orcamento",p_mes:month+"-01"})
+      const [detail,operationalBudget]=await Promise.all([rpc("fn_gestao_fin_detalhe_238",{p_tipo:"orcamento",p_mes:month+"-01"}),db.rpc("fn_compras_orcamento_replanejado_238",{p_competencia:month+"-01"})])
+      const snapshot=operationalBudget.error?null:parseExpenseBudget238(operationalBudget.data,month+"-01")
+      const comparison=compareExpenseBudget(detail.error?null:detail.rows,snapshot,month+"-01")
+      sections.push({title:"Orçamento integrado · comparação e replanejamento "+month,source:"Orc_Dados original × cadastro operacional de Compras. Simulação substitui apenas itens de mesmo grupo e nome; mantém demais itens da referência "+comparison.basis+".",rows:comparison.rows,columns:[c("grupo","Grupo"),c("projetado","Projetado","money"),c("realizado","Realizado ref.","money"),c("replanejado_ref","Replanejado ref.","money"),c("simulado","Replanejamento simulado","money"),c("variacao","Variação da base","money"),c("itens_base","Itens base","number"),c("itens_alterados","Alterados","number"),c("itens_sem_correspondencia","Sem vínculo","number"),c("situacao","Situação")],error:detail.error,warning:"Não é DRE homologada, nem gasto realizado. Itens sem correspondência bloqueiam a simulação do grupo. Edite pelo orçamento operacional de Compras."})
       sections.push({title:"Orçamento e DRE · detalhe por item",source:"Orc_Dados · "+month+" · Projetado/Realizado/Replanejado são cenários separados; não somá-los.",rows:detail.rows.map(r=>r.dados as Row),columns:[c("grupo","Grupo"),c("item","Item"),c("tipo","Cenário"),c("valor","Mês","money"),c("total","Ano","money")],error:detail.error})
     }
 
@@ -332,6 +337,7 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       <p className="text-xs text-slate-400">Consulta em {parts}. Posições atuais independem da competência; seções exclusivas da rede ficam ocultas ao filtrar filial.</p>
     </form>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(metric => <article className="erp-surface erp-metric min-w-0 rounded-2xl border border-slate-700 bg-[#101d2e] p-5" key={metric.label}><p className="text-xs text-slate-400">{metric.label}</p><p className="mt-3 break-words text-[clamp(1.15rem,2vw,1.8rem)] font-bold tabular-nums tracking-tight text-white">{format(metric.value,metric.kind)}</p></article>)}</div>
+    {needsFinance&&!filial&&<div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4"><div><p className="font-bold">Replanejamento do orçamento</p><p className="text-xs text-slate-400">Editar itens da competência e comparar com a referência financeira.</p></div><Link href={"/compras/atendimento/orcamento?mes="+month} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Gerenciar orçamento</Link></div>}
     {sections.map(section => <SectionView key={section.title} section={section} />)}
     {module==="comissoes"&&<RemunerationSimulators key={month+"-"+filial} targets={managerTargets} month={month} referenceDate={parts}/> }
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 p-4 text-xs text-slate-400"><p>Ausência de dados exibida como —. Nenhuma projeção ou liberação de compras é criada nesta tela.</p><div className="flex flex-wrap gap-4"><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/dashboard">Painel de Compras <ArrowUpRight size={13}/></Link><Link className="inline-flex items-center gap-1 text-cyan-300 hover:underline" href="/compras/otb">OTB <ArrowUpRight size={13}/></Link></div></div>

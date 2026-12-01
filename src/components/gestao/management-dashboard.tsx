@@ -3,6 +3,7 @@ import { Suspense } from "react"
 import { Activity, ArrowUpRight, BarChart3, Boxes, CalendarDays, CircleAlert, Landmark, ShoppingCart, Users, Wallet } from "lucide-react"
 import { ExportDashboardCsv } from "./export-dashboard-csv"
 import { RemunerationSimulators, type ManagerTarget } from "./remuneration-simulators"
+import {managerObservedBatch} from "@/domains/gestao/manager-observed-batch-238"
 import { connection } from "next/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { assessOtbGoLive, type OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
@@ -307,6 +308,9 @@ async function Content({ module, searchParams }: { module: Module; searchParams:
       if(!actual)return undefined
       return {sales:[numeric(actual.venda_nutricao),numeric(actual.venda_saude),numeric(actual.venda_pastagem),numeric(actual.venda_outros)],margin:numeric(actual.margem_real),dde:numeric(actual.dde_indicativo),delinquency:numeric(actual.inadimplencia_ativa),days:numeric(actual.dias_observados),periodDays:numeric(actual.dias_periodo),cutoff:String(actual.data_vendas??"sem data"),position:actual.data_posicao?String(actual.data_posicao):null}
     })()}))
+    const batch=managerObservedBatch(managerTargets)
+    sections.push({title:"Prévia automática de remuneração · "+month,source:"Seis KPIs Rem Parâmetros 2.3.8 · dados observados sem projeção de ritmo · cálculo individual por filial.",rows:batch,columns:[c("filial","Filial"),c("porte","Porte"),c("fixo_ref","Fixo referência","money"),c("venda_observada","Venda observada","money"),c("margem_meta","Meta margem ponderada","percent"),c("margem_observada","Margem observada","percent"),c("dde_observado","DDE","days"),c("inadimplencia_observada","Inadimplência","percent"),c("kpis_calculaveis","KPIs calculáveis / 6","number"),c("premio_parcial","Prêmio parcial estimado","money"),c("premio_total","Prêmio fechado","money"),c("situacao","Situação"),c("pendencias","Pendências")],error:targets.error||porte.error||realized.error,warning:"Prévia para conferência, não folha ou autorização de pagamento. Despesas e clientes ativos não possuem fonte homologada; não são zerados. Porte usa somente receita anual fechada. Períodos abertos podem ter prêmio parcial indicativo."})
+    sections.push({title:"Memória de cálculo · remuneração por KPI",source:"Faixas, pesos e multiplicadores Rem Parâmetros · cada indicador avaliado separadamente.",rows:batch.flatMap(r=>r.detail.map(k=>({filial:r.filial,kpi:k.label,peso:k.weight,meta:k.meta,realizado:k.actual,atingimento:k.attainment,multiplicador:k.multiplier,premio:k.prize}))).map(r=>({...r,meta:format(r.meta,["Margem das vendas","Inadimplência","Clientes ativos 90d"].includes(r.kpi)?"percent":r.kpi==="DDE"?"days":"money"),realizado:format(r.realizado,["Margem das vendas","Inadimplência","Clientes ativos 90d"].includes(r.kpi)?"percent":r.kpi==="DDE"?"days":"money")})),columns:[c("filial","Filial"),c("kpi","KPI"),c("peso","Peso","percent"),c("meta","Meta"),c("realizado","Realizado"),c("atingimento","Atingimento","percent"),c("multiplicador","Multiplicador","number"),c("premio","Prêmio parcial","money")],error:targets.error||porte.error||realized.error})
   }
   const recency=await rpc("fn_gestao_recencia_fontes")
   const recencyByModule: Record<Module,string[]> = {

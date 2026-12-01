@@ -13,6 +13,8 @@ import type { ContractedMonth } from "@/domains/compras/domain/otb-bank-readines
 import type { RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
 import type { DdePlanRow } from "@/domains/compras/domain/dashboard-goals-and-dde-237"
 
+import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
+
 type Props = { searchParams: Promise<{ mes?: string }> }
 
 function currentMonth() {
@@ -49,7 +51,7 @@ async function Content({ searchParams }: Props) {
     ? params.mes : now.month
   const competencia = `${month}-01`
 
-  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans] = await Promise.all([
+  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans, googleGoals] = await Promise.all([
     supabase.rpc("fn_compras_dashboard_config_237"),
     supabase.rpc("fn_compras_dashboard_vendas_237", { p_competencia: competencia }),
     supabase.rpc("fn_compras_dashboard_posicao_237"),
@@ -62,10 +64,12 @@ async function Content({ searchParams }: Props) {
     supabase.rpc("fn_compras_plano_estoque_237", { p_busca: null, p_competencia: competencia,
       p_pagina: 1, p_tamanho: 100 }),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:now.month+"-01",p_fim:addPlanMonths(now.month+"-01",11)}),
+    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",`${month.slice(0,4)}-01-01`).lte("competencia",competencia),
   ])
 
   return <ComprasExecutiveDashboard
     month={month}
+    googleGoals={googleGoals.error ? [] : (googleGoals.data ?? []) as GoogleMetaRow[]}
     monthlyPlans={monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]}
     email={user.email ?? ""}
     referenceRows={config.error ? [] : (config.data ?? []) as DashboardReferenceRow[]}
@@ -80,6 +84,7 @@ async function Content({ searchParams }: Props) {
     recoveryRows={recovery.error ? [] : (recovery.data ?? []) as RecoverableReceivablesLine[]}
     ddePlanRows={ddePlan.error ? [] : (ddePlan.data ?? []) as DdePlanRow[]}
     errors={{
+      metasGoogle: googleGoals.error?.message ?? null,
       premissas: config.error?.message ?? null, vendas: sales.error?.message ?? null,
       posicao: position.error?.message ?? null, estoque: stock.error?.message ?? null,
       extratos: bank.error?.message ?? null,

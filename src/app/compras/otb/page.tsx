@@ -7,7 +7,7 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { OtbDashboard } from "@/components/compras/otb-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import { addPlanMonths, assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import { interpretOtbApAudit239 } from "@/domains/compras/domain/otb-ap-reconciliation-239"
 import { type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
@@ -92,7 +92,7 @@ export async function OtbContent() {
     stockPosition={stockPosition} indicativeMonths={indicativeMonths} subgroupPreview={subgroupPreview}
     seasonalHistory={seasonalHistory} abcProjection={abcProjection} consignedPosition={consignedPosition}
     simulationBaseDate={todayISO} forecast={forecast} draftForecast={strictForecast} automaticReference={automaticReference}
-    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={firstOtbMonth}
+    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={addPlanMonths(firstOtbMonth,1)}
     apReconciliation={interpretOtbApAudit239(apAudit.data,apAudit.error,todayISO)}
     readinessStatus={readiness.error?null:(readiness.data as OtbGoLiveStatus|null)}
     recentDrafts={drafts.error?[]:((drafts.data??[]) as Otb12mDraftHeader[])} draftSourceError={!!drafts.error}

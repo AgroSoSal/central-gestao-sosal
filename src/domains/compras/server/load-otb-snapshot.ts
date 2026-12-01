@@ -62,7 +62,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     supabase.rpc("fn_otb_situacao_homologacao"),
     supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
     supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:firstOtbMonth}),
+    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:addPlanMonths(firstOtbMonth,1)}),
     supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
     supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
@@ -170,7 +170,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   // Fluxo completo em modo REFERÊNCIA: fontes SISCOM + projeção 12M +
   // vencimentos 3M e MP + teto do pior caso + orçamento por subgrupo.
   // NÃO autoriza pedidos e expõe lacunas de conciliação/entradas pendentes.
-  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,firstOtbMonth)
+  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,addPlanMonths(firstOtbMonth,1))
   const plannedSource=interpretOtbDeliveryCalendar238(plannedDues.data,plannedDues.error,todayISO)
   const automaticReference=buildOtbAutomaticReference238({
     baseDate:todayISO,preview:subgroupPreview,forecast,

@@ -139,6 +139,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   // outro relatório NÃO substitui esta regra. Mostra claramente a origem.
   const mpConsumption=dashboardReference(references,"otb_mp_consumo",null).valor
   const factorConsumption238=mpConsumption??1
+  if(!validAmount(factorConsumption238)||factorConsumption238>1)return unavailable("Fator de consumo da matéria-prima inválido.")
   const mpCandidates=preview.rows.filter(row=>row.line===1&&
     row.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
   if(mpCandidates.length!==1) return unavailable("Subgrupo de matéria-prima não identificado unicamente.")
@@ -239,14 +240,17 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     })
   }
   if(!merchandise.length)return unavailable("Nenhum subgrupo S com DDE, CMV e curva ABC completos.")
+  const coveredTied=new Set([...rawGroups.map(r=>r.name),...merchandise.map(r=>r.name)])
+  if(tiedSales.rows.some(r=>r.amount>0&&!coveredTied.has(r.name)))return unavailable("Há vendas casadas sem correspondência segura no cálculo da OTB; revisar cadastro antes de simular.")
   const needsByMonthLine=(rawNeeds:readonly number[])=>[0,1,2].map(index=>{
-    const lineNeeds=[rawNeeds[index],0,0,0]
+    // Projeção 12M!B615:B626 soma necessidade integral + vendas casadas.
+    const lineNeeds=[rawNeeds[index]+mpTiedSales[index],0,0,0]
     for(const row of merchandise){
       const line=Number(row.line.slice(6))-1
       if(!Number.isInteger(line)||line<0||line>3)return [] // inválido: validação abaixo
       const needs=dueNeedBySubgroup.get(`${line+1}\0${row.name}`)
       if(!needs) return []
-      lineNeeds[line]+=needs[index]
+      lineNeeds[line]+=needs[index]+row.tiedSalesApproved[index]
     }
     return lineNeeds.map(v=>Math.max(0,v))
   })

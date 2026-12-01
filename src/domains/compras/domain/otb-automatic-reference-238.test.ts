@@ -1,3 +1,4 @@
+import {calculateWorstCaseOtbCaps} from "./otb-cash-projection"
 import { describe, expect, it } from "vitest"
 import { buildZacarini238CumulativeDues, buildOtbAutomaticReference238 } from "./otb-automatic-reference-238"
 import type { OtbSubgroupPreview } from "./otb-subgroup-preview"
@@ -7,6 +8,11 @@ import type { OtbOrderSource238 } from "./otb-order-source-238"
 
 const months=Array.from({length:12},(_,i)=>new Date(Date.UTC(2026,10+i,1)).toISOString().slice(0,10))
 const paymentDays=[47,73,78,146]
+const workbook2314:readonly (readonly number[])[]=[
+ [1867602.6986976811,2766752.5584749612,783388.48511469748,4131467.0226642182],
+ [1423020.4183884324,1516717.186505158,921025.51248715492,2606361.1749054482],
+ [1376061.8305262644,1908639.5401360579,938891.65575102891,1797575.6278515942],
+]
 const workbook:readonly (readonly number[])[]=[
   [1565551.0957383164,2791157.847256938,685442.6538236892,3339438.8728266233],
   [1419865.9274980277,1514470.5981388188,871203.1318207411,2582269.4838753743],
@@ -178,5 +184,26 @@ describe("OTB operacional automática, sem liberação",()=>{
   expect(buildOtbAutomaticReference238({
    baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:[],
   }).state).toBe("indisponivel")
+ })
+})
+
+describe("Zacarini 2.3.14 — valores originais C630:N632 e B652:D652",()=>{
+ it("reproduz vencimentos e teto do arquivo fornecido",()=>{
+  const dues=buildZacarini238CumulativeDues({forecastMonths:months,otbMonths:[months[1],months[2],months[3]],needsByMonthLine:workbook2314,paymentDays})
+  expect(dues[0][2]).toBeCloseTo(903678.72517629724,2)
+  expect(dues[0][3]).toBeCloseTo(3688101.2572606071,2)
+  expect(dues[1][3]).toBeCloseTo(550846.61356971576,2)
+  expect(dues[2][4]).toBeCloseTo(589740.78451125615,2)
+  expect(dues[0][11]).toBeCloseTo(9549210.7649515569,2)
+  expect(dues[1][11]).toBeCloseTo(6467124.2922861939,2)
+  expect(dues[2][11]).toBeCloseTo(6021168.6542649455,2)
+  const limits=[462032.53892181977,2851033.0397852324,6384147.8001753092,11297257.986074075,14938182.397226086,16720386.902961947,20755771.081795029,21774208.053998429,29108133.670381937,29108133.670381937,29108133.670381937,29108133.670381937]
+  const caps=calculateWorstCaseOtbCaps({source:"ZACARINI_2314",forecastStart:months[0],cashBuffer:0,worstFreeCash:limits,monthlyNeeds:workbook2314.map(r=>r.reduce((s,x)=>s+x,0)),cumulativeDues:dues})
+  expect(caps.cashCaps[0]).toBeCloseTo(9549210.7649515569,2)
+  expect(caps.cashCaps[1]).toBeCloseTo(6467124.292286193,2)
+  expect(caps.cashCaps[2]).toBeCloseTo(6021168.6542649455,2)
+ })
+ it("bloqueia venda casada positiva sem subgrupo correspondente",()=>{
+  expect(buildOtbAutomaticReference238({baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders:openOrders(),tiedSales:{...tiedSales,entries:1,total:100,rows:[{name:"NAO CADASTRADO",month:months[1],amount:100,reason:"teste",updated:"2026-11-24"}]}}).state).toBe("indisponivel")
  })
 })

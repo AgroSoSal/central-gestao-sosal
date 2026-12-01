@@ -29,14 +29,16 @@ export function buildStockPlan2314(stock:OtbStockPosition,abc:OtbAbcProjection,o
   const a=abcByName.get(r.line+"|"+r.subgroup)
   const projectedCost=a&&a.pendingProductionCosts===0?a.projectedCmv90:null
   const daily=projectedCost===null?null:projectedCost/90
-  // Carteira completa é a única origem em que ausência de chave significa zero.
-  const pending=orders.unmappedItems===0&&matched.unmatched.length===0?(matched.matched.get(r.subgroup)?.pending??0):null
-  const total=pending===null||r.stockCost<0?null:r.stockCost+pending
+  // Exibe a parcela identificada mesmo se há itens sem classificação na rede.
+  // A ausência de vínculo não equivale a saldo oficial zero; total é parcial.
+  const partialOrders=orders.unmappedItems>0||matched.unmatched.length>0
+  const pending=matched.matched.get(r.subgroup)?.pending??0
+  const total=r.stockCost<0?null:r.stockCost+pending
   const observed=total!==null&&daily!==null&&daily>0?total/daily:null
   const plan=stockPlanMonths2314.map(m=>stockPlanTarget2314(r.subgroup,r.line,observed,m)!)
   const target=plan[0].target
   const excess=total!==null&&daily!==null?Math.max(0,total-target*daily):null
-  return {name:r.subgroup,line:r.line,stock:r.stockCost,pending,total,daily,observed,target,excess,plan,stockTarget:daily===null||plan[5].days===null?null:plan[5].days*daily,source:plan[0].source}
+  return {name:r.subgroup,line:r.line,stock:r.stockCost,pending,total,daily,observed,target,excess,plan,partialOrders,stockTarget:daily===null||plan[5].days===null?null:plan[5].days*daily,source:plan[0].source}
  })
  return {state:"referencia" as const,rows,unmatchedOrders:matched.unmatched.length,unmappedItems:orders.unmappedItems,missingAbc:rows.filter(r=>r.daily===null).length,unmatchedOverrides:stockPlanOverrides2314.filter(r=>!names.includes(r.name)).map(r=>r.name)}
 }

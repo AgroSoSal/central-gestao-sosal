@@ -76,7 +76,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   if(strictPlan&&products.length){
     const [abc,orders]=await Promise.all([supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:baseDate}),supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:baseDate})])
     const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
-    metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14"}})
+    metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14 · carteira identificada"}})
   }
   let otbReference:AttendanceOtbReference|null=null
   if(params.conferirOtb==="1"&&products.length>0){

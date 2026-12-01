@@ -19,6 +19,8 @@ import { subtractOtbConsignedStock } from "@/domains/compras/domain/otb-consigne
 import { fetchOtbSubgroupPlans } from "@/domains/compras/domain/otb-subgroup-plan-source"
 import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import { simulateHistoricalCash } from "@/domains/compras/domain/historical-cash-simulation"
+import {physicalPlanningHorizon} from "@/domains/compras/domain/physical-planning-horizon"
+import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/domains/compras/domain/stock-plan-2314"
 import {addPlanMonths,type MonthlyPlan} from "@/domains/compras/domain/otb-monthly-plan"
 
 /** Leitura de fontes protegidas por RPC Master, compartilhada entre OTB e Atendimento. */
@@ -99,8 +101,8 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   // OTB!B7: competência seguinte ao mês-base. A RPC entrega apenas quatro
   // janelas consolidadas de SAÍDA; não consulta diretamente vendas no navegador.
-  const seasonalMonth=indicativeMonths?.[0]?.month??new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
-    .toISOString().slice(0,10)
+  const physical=physicalPlanningHorizon(todayISO.slice(0,7)+"-01",forecastInput.references,forecastInput.monthlyPlans)
+  const seasonalMonth=firstOtbMonth
   const [seasonalResponse,abcResponse]=await Promise.all([
     supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:seasonalMonth}),
     supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}),
@@ -110,16 +112,22 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   let subgroupPreview:OtbSubgroupPreview|null=null
   let abcCoverageMissing:string[]=[]
-  if(indicativeMonths?.length===3&&forecast.state==="simulado"){
+  const referenceOrders=interpretOtbOrderSource238(openOrders.data,openOrders.error,todayISO)
+  const stockPlan=buildStockPlan2314(stockPosition,abcProjection,referenceOrders)
+  const physicalMonths=forecast.state==="simulado"?forecast.monthLabels:physical?.months
+  const physicalCmv=forecast.state==="simulado"?forecast.monthlyCmvByLine.noventa:physical?.cmv
+  const physicalDeliveries=forecast.state==="simulado"?forecast.monthlyDeliveriesByLine?.noventa:physical?.deliveries
+  const nextMonths=[firstOtbMonth,addPlanMonths(firstOtbMonth,1),addPlanMonths(firstOtbMonth,2)] as [string,string,string]
+  const strictPlanMonths=nextMonths.filter(m=>stockPlanMonths2314.some(p=>p===m))
+  if(physicalMonths&&physicalCmv){
     if(stockPosition.status!=="conectado"||consignedPosition.state!=="conectado"||config.error){
       subgroupPreview={state:"indisponivel",reason:"Estoque líquido da marca consignada ou parâmetros de planejamento indisponíveis.",authorizesPurchases:false}
     }else{
-      const nextMonths=indicativeMonths.map(item=>item.month) as [string,string,string]
       const planSource=await fetchOtbSubgroupPlans(nextMonths,async competencia=>
         supabase.rpc("fn_compras_plano_estoque_237",{
           p_busca:null,p_competencia:competencia,p_pagina:1,p_tamanho:100,
         }))
-      if(planSource.state==="indisponivel"){
+      if(planSource.state==="indisponivel"&&strictPlanMonths.length!==3){
         subgroupPreview={state:"indisponivel",reason:planSource.reason,authorizesPurchases:false}
       }else{
         const references=withZacarini2314((config.data??[]) as DashboardReferenceRow[])
@@ -135,18 +143,21 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
           abcProjection,
         )
         const positions=merged.positions
+        const plans=(planSource.state==="conectado"?planSource.plans:[]).filter(p=>!strictPlanMonths.includes(p.competencia))
+        for(const position of positions)for(const month of strictPlanMonths){
+          const target=resolveStockPlan2314(stockPlan,position.subgroup,position.line,month)
+          if(target?.days!==null&&target?.days!==undefined)plans.push({grupo_subgrupo:position.subgroup,competencia:month,dde_meta:target.days})
+        }
         abcCoverageMissing=merged.missingAbc
         // Se ABC não abrange todos os subgrupos do estoque, o helper NÃO
         // inventa venda/CMV zero: a prévia assume o modo proxy, identificado
         // ao usuário no relatório de cobertura da fonte.
         subgroupPreview=buildOtbSubgroupPreview({
-          months:nextMonths,referenceMonths:forecast.monthLabels,
-          projectedCmv:forecast.monthlyCmvByLine.noventa,
-          ...(abcProjection.state==="conectado"?{
-            projectedDeliveries:forecast.monthlyDeliveriesByLine.noventa,
-          }:{}),
+          months:nextMonths,referenceMonths:physicalMonths,
+          projectedCmv:physicalCmv,
+          ...(abcProjection.state==="conectado"&&physicalDeliveries?{projectedDeliveries:physicalDeliveries}:{}),
           positions,
-          plans:planSource.plans,fallbackDde,fallbackMpDde:dashboardReference(references,"otb_mp_dde_final",null).valor??undefined,
+          plans,strictPlanMonths,fallbackDde,fallbackMpDde:dashboardReference(references,"otb_mp_dde_final",null).valor??undefined,
           historicalSales:seasonalHistory.state==="conectado"?seasonalHistory.groups:undefined,
         })
       }
@@ -161,7 +172,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const automaticReference=buildOtbAutomaticReference238({
     baseDate:todayISO,preview:subgroupPreview,forecast,
     references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),
-    orders:interpretOtbOrderSource238(openOrders.data,openOrders.error,todayISO),
+    orders:referenceOrders,
     tiedSales:tiedSource,
   })
 

@@ -7,6 +7,9 @@ import { LoadingState } from "@/components/shared/mascot-loader"
 import { AtendimentoFornecedor, type AttendanceProduct, type PurchaseDraft, type AttendanceDdeMeta } from "@/components/compras/atendimento-fornecedor"
 import { AtendimentoDespesas, type ExpenseCatalogEntry, type ExpenseDraft238 } from "@/components/compras/atendimento-despesas"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/domains/compras/domain/stock-plan-2314"
+import {interpretOtbAbcProjection} from "@/domains/compras/domain/otb-abc-projection-237"
+import {interpretOtbOrderSource238} from "@/domains/compras/domain/otb-order-source-238"
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
 import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
@@ -61,7 +64,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const metasResult=products.length>0?await supabase.rpc("fn_compras_dde_plano_237",{
     p_codigos:products.map(p=>p.produto_cod),p_mes:competencia,
   }):{data:[],error:null}
-  const metas=(metasResult.data??[]) as AttendanceDdeMeta[]
+  let metas=(metasResult.data??[]) as AttendanceDdeMeta[]
   // Estoque/CMV oficiais já agregados por subgrupo no domínio OTB.
   // Não revarrer vendas nem recalcular a API completa a cada consulta.
   const posicaoResult=await supabase.rpc("fn_otb_posicao_subgrupos",{p_data_base:baseDate})
@@ -69,6 +72,12 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const ddeObservado=posicao.status==="conectado"
     ?posicao.subgroups.map(s=>({grupo_subgrupo:s.subgroup,dde_observado:s.observedDde})):[]
 
+  const strictPlan=stockPlanMonths2314.some(m=>m===competencia)
+  if(strictPlan&&products.length){
+    const [abc,orders]=await Promise.all([supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:baseDate}),supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:baseDate})])
+    const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
+    metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14"}})
+  }
   let otbReference:AttendanceOtbReference|null=null
   if(params.conferirOtb==="1"&&products.length>0){
     try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)}
@@ -98,12 +107,12 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     {error ? <div role="alert" className="rounded-xl border border-amber-400/25 bg-amber-400/10 p-5 text-amber-100">Consulta indisponível. Confira a RPC de Atendimento Fornecedor e a permissão Master; não foram presumidos dados ausentes.</div>
       : busca.length < 2 ? <div className="erp-surface rounded-xl p-7 text-sm text-slate-300">Digite pelo menos dois caracteres para consultar o catálogo. Nenhuma busca integral é executada automaticamente.</div>
       : <><div className="erp-surface rounded-xl p-4 text-xs text-slate-300">
-          Plano de Estoque Zacarini 2.3.7 · competência {competencia.slice(0,7)}.
-          Metas combinadas por subgrupo são consultadas no Supabase; sem meta manual, o DDE da posição de estoque é aproximado da meta básica pelos fatores mensais 30%, 55%, 75%, 87%, 95% e 100% da planilha.
+          Plano de Estoque · competência {competencia.slice(0,7)}.
+          {strictPlan?"Usa os acordos da Zacarini 2.3.14 e a mesma meta sugerida do Plano de Estoque; entradas indisponíveis não viram zero.":"Competência fora do plano de seis meses da 2.3.14; cadastro anterior, se disponível, identificado separadamente."}
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
         <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
-        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} />
+        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} />
         </>}
     <AtendimentoDespesas branch={filial} catalog={expenseCatalog} unavailable={!!expenseCatalogResult.error} drafts={expenseDrafts} draftsUnavailable={!!expenseDraftsResult.error} budget={expenseBudget} budgetUnavailable={!!budgetResult.error||!expenseBudget} />
   </main>

@@ -15,7 +15,7 @@ export function stockPlanTarget2314(name:string,line:number,openingDays:number|n
  const explicit=overrides.get(name.trim())
  const mp=line===1&&name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().includes("MATERIA PRIMA")
  const target=explicit?.target??(mp?zacarini2314Parameters.mpFinalDde:zacarini2314Parameters.ddeByLine[line-1])
- return {target,days:explicit?.agreed[index]??ddePlanejado(openingDays,target,PROGRESSO_DDE_ZACARINI_237[index]),source:explicit?"combinado":"sugerido",cell:explicit?"Plano de Estoque!"+String.fromCharCode(75+index)+explicit.cellRow:null}
+ return {target,days:explicit?.agreed[index]??(openingDays!==null&&Number.isFinite(openingDays)&&openingDays>=0?ddePlanejado(openingDays,target,PROGRESSO_DDE_ZACARINI_237[index]):null),source:explicit?"combinado":"sugerido",cell:explicit?"Plano de Estoque!"+String.fromCharCode(75+index)+explicit.cellRow:null}
 }
 /** Simulação atual, não a foto de início de novembro do Excel. A base de
  * posição e ABC é factual; falta de correspondência permanece indisponível. */
@@ -36,7 +36,14 @@ export function buildStockPlan2314(stock:OtbStockPosition,abc:OtbAbcProjection,o
   const plan=stockPlanMonths2314.map(m=>stockPlanTarget2314(r.subgroup,r.line,observed,m)!)
   const target=plan[0].target
   const excess=total!==null&&daily!==null?Math.max(0,total-target*daily):null
-  return {name:r.subgroup,line:r.line,stock:r.stockCost,pending,total,daily,observed,target,excess,plan,stockTarget:daily===null?null:plan[5].days*daily,source:plan[0].source}
+  return {name:r.subgroup,line:r.line,stock:r.stockCost,pending,total,daily,observed,target,excess,plan,stockTarget:daily===null||plan[5].days===null?null:plan[5].days*daily,source:plan[0].source}
  })
  return {state:"referencia" as const,rows,unmatchedOrders:matched.unmatched.length,unmappedItems:orders.unmappedItems,missingAbc:rows.filter(r=>r.daily===null).length,unmatchedOverrides:stockPlanOverrides2314.filter(r=>!names.includes(r.name)).map(r=>r.name)}
+}
+
+/** Mesmo resolvedor usado na OTB e Atendimento. Nomes exatos prevalecem:
+ * a versão da planilha contém pares distintos com/sem acentos. */
+export function resolveStockPlan2314(result:ReturnType<typeof buildStockPlan2314>,name:string,line:number,month:string){
+ const opening=result.rows.find(r=>r.name===name&&r.line===line)?.observed??null
+ return stockPlanTarget2314(name,line,opening,month)
 }

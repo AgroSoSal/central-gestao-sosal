@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const state=vi.hoisted(()=>({planCalls:[] as string[],seasonalCalls:[] as string[],failPlan:false,failSeasonal:false,failConsigned:false,consignedCalls:0}))
 
@@ -51,7 +51,8 @@ vi.mock("@/domains/compras/domain/zacarini-cash-forecast",()=>({
 }))
 vi.mock("@/components/compras/otb-dashboard",()=>({OtbDashboard:({subgroupPreview,seasonalHistory,indicativeMonths,forecastIssues,consignedPosition}:{subgroupPreview:unknown;seasonalHistory:unknown;indicativeMonths:unknown;forecastIssues:unknown;consignedPosition:unknown})=><pre data-testid="otb-props">{JSON.stringify({subgroupPreview,seasonalHistory,indicativeMonths,forecastIssues,consignedPosition})}</pre>}))
 
-afterEach(()=>{cleanup();state.planCalls=[];state.seasonalCalls=[];state.failPlan=false;state.failSeasonal=false;state.failConsigned=false;state.consignedCalls=0})
+beforeEach(()=>{vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-12-01T16:00:00Z"))})
+afterEach(()=>{vi.useRealTimers();cleanup();state.planCalls=[];state.seasonalCalls=[];state.failPlan=false;state.failSeasonal=false;state.failConsigned=false;state.consignedCalls=0})
 
 describe("OTB no servidor — ligação operacional Supabase",()=>{
   it("lê as três metas mensais e entrega prévia sem autorização ao componente",async()=>{
@@ -67,12 +68,12 @@ describe("OTB no servidor — ligação operacional Supabase",()=>{
     expect(new Set(state.planCalls).size).toBe(3)
     expect(props.subgroupPreview.state).toBe("calculado")
     expect(props.subgroupPreview.authorizesPurchases).toBe(false)
-    expect(props.subgroupPreview.reconciledPlanGroups).toEqual(["3.OUTROS / CHAP U"])
+    expect(props.subgroupPreview.reconciledPlanGroups).toEqual([])
     expect(state.consignedCalls).toBe(1)
     expect(props.consignedPosition.consignedCost).toBe(25)
     expect(props.subgroupPreview.rows.find((row:{name:string})=>row.name==="3.OUTROS / CHAPÉU").stockCost).toBe(75)
     expect(props.subgroupPreview.rows.find((row:{name:string})=>row.name==="3.OUTROS / CHAPÉU").targets[0])
-      .toEqual({days:20,source:"plano"})
+      .toEqual({days:80,source:"plano"})
   })
 
   it("mostra falta da fonte sazonal quando a RPC falha sem autorizar compra",async()=>{
@@ -85,14 +86,14 @@ describe("OTB no servidor — ligação operacional Supabase",()=>{
     expect(props.subgroupPreview.authorizesPurchases).toBe(false)
   })
 
-  it("apresenta ausência de meta quando a RPC falha, sem criar saldo alternativo",async()=>{
+  it("preserva acordos 2.3.14 quando cadastro legado falha, sem inventar demais metas",async()=>{
     state.failPlan=true
     const {OtbContent}=await import("./page")
     render(await OtbContent())
     const props=JSON.parse(screen.getByTestId("otb-props").textContent??"{}")
-    expect(props.subgroupPreview.state).toBe("indisponivel")
+    expect(props.subgroupPreview.state).toBe("calculado")
     expect(props.subgroupPreview.authorizesPurchases).toBe(false)
-    expect(props.subgroupPreview).not.toHaveProperty("totals")
+    expect(props.subgroupPreview.totals[1]).toEqual([null,null,null])
   })
 
   it("não calcula compra sobre estoque bruto quando falha a exclusão da marca consignada",async()=>{

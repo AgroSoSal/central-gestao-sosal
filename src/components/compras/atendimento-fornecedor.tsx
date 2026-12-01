@@ -29,7 +29,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -50,7 +50,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const [notice,setNotice] = useState("")
@@ -91,10 +91,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const meses=(Number(competencia.slice(0,4))-2026)*12+Number(competencia.slice(5,7))-11
     const dentroDoPlano=meses>=0&&meses<6
     const observado=ddeObservado.find(o=>o.grupo_subgrupo===p.grupo_subgrupo)?.dde_observado??null
-    const target=metaAlvo!==null?metaAlvo:
+    const target=metaAlvo!==null?metaAlvo:strictPlan?null:
       posicaoConectada&&dentroDoPlano&&objetivo!==null
         ?ddePlanejado(observado,objetivo,PROGRESSO_DDE_ZACARINI_237[meses]):null
-    const metaSource=metaAlvo!==null?"Meta combinada · Plano de Estoque":
+    const metaSource=metaAlvo!==null?meta?.origem||"Meta combinada · Plano de Estoque":
       target!==null?"DDE observado → meta da linha · Plano de Estoque":"Fonte do DDE pendente"
     const observedSales=num(p.venda_qtde_90d)
     const sales=observedSales===null?null:observedSales/90
@@ -111,7 +111,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const quote=canCalculate?negotiatedPurchase(qty,cost,pct,num(p.preco_venda_medio)):null
     const isMerchandise=!!p.grupo_subgrupo && /^[1-4]\./.test(p.grupo_subgrupo)
     return { p,target,metaSource,sales,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty }
-  }),[products,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount])
+  }),[products,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
   const supplierPriority=useMemo(()=>rankSuppliersByNeed(entries.map(({p,suggest})=>({
     code:p.produto_cod,supplier:p.fornecedor,line:p.linha,
     stock:num(p.estoque_qtde),sales90d:num(p.venda_qtde_90d),
@@ -306,7 +306,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <input type="date" value={deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
         </label>
       </div>
-      <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas combinadas por subgrupo vêm do Plano de Estoque 2.3.7. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>
+      <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>
     </div>
     <div className="erp-surface overflow-x-auto rounded-2xl">
       <table className="min-w-[1260px] w-full text-left text-xs">

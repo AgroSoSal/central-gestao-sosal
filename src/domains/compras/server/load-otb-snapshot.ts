@@ -1,3 +1,4 @@
+import {boundedOtbQueries} from "@/domains/compras/server/bounded-otb-queries"
 import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
@@ -47,8 +48,8 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions] = await Promise.all([
-    supabase.rpc("fn_listar_pedidos_compra", {
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions] = await boundedOtbQueries([
+    () => supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
     p_inicio: null,
@@ -56,25 +57,25 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     p_pagina: 1,
     p_tamanho: 1,
     }),
-    supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
-    supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
-    supabase.rpc("fn_compras_dashboard_config_237"),
-    supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO}),
-    supabase.rpc("fn_compras_agenda_26s_2314", { p_inicio: todayISO }),
-    supabase.rpc("fn_compras_agenda_12m_2314", { p_inicio: `${todayISO.slice(0,7)}-01` }),
-    supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
-    supabase.rpc("fn_otb_estoque_consignado_237"),
-    supabase.rpc("fn_otb_situacao_homologacao"),
-    supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
-    supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:purchaseStart}),
-    supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
-    supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
-    supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
-    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
-    supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_premissas_listar",{p_inicio:todayISO.slice(0,7)+"-01"}),
-  ])
+    () => supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
+    () => supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
+    () => supabase.rpc("fn_compras_dashboard_config_237"),
+    () => supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO}),
+    () => supabase.rpc("fn_compras_agenda_26s_2314", { p_inicio: todayISO }),
+    () => supabase.rpc("fn_compras_agenda_12m_2314", { p_inicio: `${todayISO.slice(0,7)}-01` }),
+    () => supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
+    () => supabase.rpc("fn_otb_estoque_consignado_237"),
+    () => supabase.rpc("fn_otb_situacao_homologacao"),
+    () => supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
+    () => supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
+    () => supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:purchaseStart}),
+    () => supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
+    () => supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
+    () => supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
+    () => supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
+    () => supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO}),
+    () => supabase.rpc("fn_otb_premissas_listar",{p_inicio:todayISO.slice(0,7)+"-01"}),
+  ] as const)
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
   const stockPosition = interpretOtbStockPosition(stock.data, stock.error)

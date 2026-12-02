@@ -1,7 +1,7 @@
 "use client"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -54,6 +54,8 @@ const validTestDate=(value:string):string|null=>{
 export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[]}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
+  const inFlight=useRef(false)
+  const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
@@ -239,11 +241,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     try { await navigator.clipboard.writeText(texto);setNotice("Texto copiado. Rascunho: confira a autorização antes de enviar.") }
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
-  async function saveDraft() {
-    if (saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
+  async function saveDraft(operational=false) {
+    if (inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
+    if(operational&&(!singleSupplier||!["CIF","FOB"].includes(frete)||!chegadaEstimada||forecast?.status!=="projetado"||amount<=0||(branch==="REDE"&&allocation.some(a=>!a.parts||a.parts.reduce((s,v)=>s+v,0)!==a.qty)))){setNotice("Confira fornecedor, frete, chegada, condição de pagamento e rateio da rede.");return}
     const client=createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
-    setSaving(true);setNotice("")
+    inFlight.current=true;setSaving(true);setNotice("")
     try {
       const itens=chosen.map(({p,qty,cost})=>{
         const rateio=allocation.find(a=>a.code===p.produto_cod)
@@ -260,6 +263,18 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           rateio_filiais:rateio?.parts??null,
         }
       })
+      if(operational){
+        const payload=JSON.stringify({branch,itens,observacao:notes.trim()||null})
+        if(operationRequest.current&&operationRequest.current.payload!==payload){setNotice("Existe uma tentativa anterior com outros dados. Confira a lista de pedidos antes de iniciar outra operação.");return}
+        operationRequest.current??={key:crypto.randomUUID(),payload}
+        const result=await client.rpc("fn_gestao_pedido_operacional_criar",{p_requisicao:operationRequest.current.key,p_filial:branch,p_itens:itens,p_observacao:notes.trim()||null})
+        if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
+        const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
+        if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
+        setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
+        router.push("/compras/atendimento/rascunho/"+saved.cotacao_id)
+        return
+      }
       const {data,error}=await client.rpc("fn_compras_salvar_cotacao_rascunho",{
         p_filial:branch,p_itens:itens,p_observacao:notes.trim()||null,
       })
@@ -267,7 +282,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setNotice("Rascunho #"+String(data)+" salvo no Supabase. Nenhum pedido foi enviado ao SISCOM.")
       router.refresh()
     } catch { setNotice("Falha na conexão. Confirme a lista de rascunhos antes de repetir.") }
-    finally {setSaving(false)}
+    finally {inFlight.current=false;setSaving(false)}
   }
   return <section className="space-y-5">
     <div className="grid gap-3 sm:grid-cols-3">
@@ -442,7 +457,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
           </label>
-          <button type="button" onClick={saveDraft} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho no Supabase"}</button>
+          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho no Supabase"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button>
+          <p className="basis-full text-xs leading-5 text-slate-400">A gravação registra o pedido e compromete a verba indicativa sem etapas manuais intermediárias. Avisos K22–K27 não são convertidos em autorização financeira; o lançamento oficial continua separado.</p>
           {notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           <p className="text-[11px] text-slate-400">Rascunho auditável de negociação. Não aprova verba, não grava pedido nem atualiza o SISCOM.</p>
         </div>

@@ -12,6 +12,8 @@ import {interpretOtbDeliveryCalendar238} from "@/domains/compras/domain/otb-manu
 import {PurchaseCashExposurePanel} from "@/components/compras/purchase-cash-exposure-panel"
 import { auditBankCoverage, financeReferenceHorizon } from "@/domains/compras/domain/financial-coverage-12m"
 import { Zacarini238BankPanel, type BankReference238 } from "@/components/compras/otb-zacarini238-bank-panel"
+import {BankEvidencePanel} from "@/components/compras/bank-evidence-panel"
+import type {BankEvidence,BankEvidenceAccount} from "@/domains/compras/domain/bank-evidence"
 
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const integer = new Intl.NumberFormat("pt-BR")
@@ -65,19 +67,21 @@ async function Content(){
   if(permissionError)return <main role="alert" className="mx-auto max-w-2xl rounded-2xl border border-amber-400/30 bg-amber-400/10 p-8 text-amber-100">Somente Master ativo pode acessar o fluxo de caixa de Compras.</main>
 
   const today=todayBrazil()
-  const [bankResult,contractResult,operationalResult,reference238Result,financeReference,deliveryResult]=await Promise.all([
+  const [bankResult,contractResult,operationalResult,reference238Result,financeReference,deliveryResult,evidenceResult]=await Promise.all([
     supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:today}),
     supabase.rpc("fn_compras_agenda_12m_2314",{p_inicio:today.slice(0,7)+"-01"}),
     supabase.rpc("fn_otb_caixa_operacional_status"),
     supabase.rpc("fn_otb_zacarini238_conferencia_bancaria"),
     supabase.rpc("fn_gestao_zacarini_238_financeiro_ref"),
     supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:today}),
+    supabase.rpc("fn_gestao_conferencia_bancaria_listar"),
   ])
   const banks=bankResult.error?[]:(bankResult.data??[]) as BankPositionRow[]
   const contracts=contractResult.error?[]:(contractResult.data??[]) as ContractedMonth[]
   const operational=operationalResult.error?null:(operationalResult.data as OperationalCashSnapshot|null)
   const operationalSummary=operational?.resumo
   const operationalAccounts=new Map((operational?.contas??[]).map(a=>[a.referencia_tecnica,a]))
+  const evidenceAccounts:BankEvidenceAccount[]=banks.flatMap(b=>b.data_ultimo_saldo&&b.ultimo_saldo!==null&&Number.isFinite(Number(b.ultimo_saldo))?[{conta_ref:b.conta_ref,label:operationalAccounts.get(b.conta_ref)?.numero_conta??b.conta_ref,data_saldo:b.data_ultimo_saldo,saldo:b.ultimo_saldo}]:[])
   const partialAmount=Number(operationalSummary?.saldo_parcial_conhecido_siscom)
   const hasPartialAmount=operationalSummary?.saldo_parcial_conhecido_siscom!=null && Number.isFinite(partialAmount)
   const position=assessBankPosition(banks,today)
@@ -120,6 +124,7 @@ async function Content(){
       {operationalResult.error||!bankAudit.completeInventory?<p role="alert" className="mt-3 text-sm text-amber-200">Inventário de saldos incompleto ou inconsistente. Confira as contas antes de utilizar a base.</p>:<p className="mt-3 text-sm font-semibold text-cyan-200">{bankAudit.identified} contas com saldo identificado · {bankAudit.currentEvidence} com evidência de carga atual · {bankAudit.reconciled} conciliadas</p>}
       <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-left text-xs"><thead><tr>{["Conta","Último saldo","Carga RPA","Saldo informado","Próxima ação"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{bankAudit.rows.map((r,i)=><tr key={r.referencia_tecnica+"-"+i}><td className="p-3 font-semibold">{r.numero_conta}</td><td className="p-3">{br(r.data_ultimo_saldo)}</td><td className="p-3">{r.situacao_carga==="REENVIO_IDENTICO_CONFIRMADO"?"Reenvio confirmado":br(r.data_importacao_local)}</td><td className="p-3">{showMoney(r.saldo)}</td><td className="p-3 text-amber-200">{r.status==="saldo_ausente"?"Conferir saldo e identificação":r.status==="atualizar_arquivo"?"Atualizar extrato ou confirmar ausência de movimento":r.status==="conciliar"?"Comparar saldo com extrato bancário oficial":"Verificar aprovação consolidada"}</td></tr>)}</tbody></table></div>
     </section>
+    <BankEvidencePanel accounts={evidenceAccounts} records={evidenceResult.error?[]:(evidenceResult.data??[]) as BankEvidence[]} enabled={!evidenceResult.error&&!bankResult.error&&evidenceAccounts.length>0}/>
     <Zacarini238BankPanel source={reference238Result.error?null:reference238Result.data as BankReference238|null} error={!!reference238Result.error}/>
 
     <div className="grid gap-4 md:grid-cols-3">

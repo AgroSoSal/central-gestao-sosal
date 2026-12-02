@@ -32,7 +32,7 @@ export function seasonalExtension(input:{start:string;references:readonly Dashbo
 }
 export type IndicativeFinance={forecast:CashForecastResult;opening:number|null;openingBasis:string|null;extensions:Extension["months"];authorizesPurchases:false}
 export function buildIndicativeFinance(input:CashForecastInput,source:{banks:readonly BankPositionRow[];weeks:readonly ContractedWeek[];months:readonly ContractedMonth[];inventoryCount:number;history:unknown;lastClosed:string},strict:CashForecastResult):IndicativeFinance{
- if(strict.state==="simulado")return {forecast:strict,opening:input.contracts.openingCash,openingBasis:"corte_comum",extensions:[],authorizesPurchases:false}
+ if(strict.state==="simulado")return {forecast:strict,opening:input.contracts.openingCash,openingBasis:input.contracts.openingBasis??"corte_comum",extensions:[],authorizesPurchases:false}
  const extension=seasonalExtension({start:input.today.slice(0,7)+"-01",references:input.references,plans:input.monthlyPlans??null,history:source.history,lastClosed:source.lastClosed})
  const contracts=input.contracts.state==="parcial"?input.contracts:buildPartialCashSeries(source.banks,source.weeks,source.months,input.today,{reportedInventoryCount:source.inventoryCount})
  const forecast=extension?buildZacariniCashForecast({...input,contracts,scenarioExtension:extension.values}):strict

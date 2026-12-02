@@ -237,7 +237,7 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
       </>}
     </section>
 
-    <section className="erp-surface rounded-[24px] p-5 sm:p-7" aria-label="Origem e homologação da OTB">
+    <section className="erp-surface rounded-[24px] p-5 sm:p-7" aria-label="Origem dos dados da OTB">
       <div className="flex flex-wrap items-center justify-between gap-5">
         <div className="max-w-3xl">
           <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-cyan-400"><Database size={14} /> Estado da integração</p>
@@ -273,39 +273,16 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
         {historicalSource.unmappedRecords > 0 && <strong className="mr-2">Atenção: {integer.format(historicalSource.unmappedRecords)} itens sem linha 1–4.</strong>}
         {historicalSource.excludedRecords > 0 && <strong className="mr-2">{integer.format(historicalSource.excludedRecords)} itens de serviços classificados fora da OTB.</strong>}
         {historicalSource.completeLast12Months
-          ? "As últimas 12 competências possuem vendas e saídas classificadas. Ainda faltam premissas financeiras e fluxo de caixa futuro para liberar a OTB."
-          : "Histórico ainda não homologado para previsão automática: confira competências ausentes e classificações de produtos. As travas financeiras continuam bloqueadas."}
+          ? "As últimas 12 competências possuem vendas e saídas classificadas. A projeção utiliza as premissas e o fluxo de caixa disponíveis."
+          : "Histórico incompleto: confira competências ausentes e classificações de produtos."}
       </div>}
     </section>
 
 
-    <section className="erp-surface rounded-[24px] p-5 sm:p-7" aria-label="Checklist real de homologação">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.17em] text-cyan-300"><ShieldCheck size={14} className="mr-2 inline"/>Governança financeira · dados reais</p>
-          <h2 className="mt-2 text-xl font-bold text-white">Checklist de homologação do OTB</h2>
-          <p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">Status consultado diretamente no Supabase. Auditoria interna dos extratos e confirmação de ausência de movimento não são conciliação com banco. As referências da Zacarini não se tornam premissas homologadas automaticamente.</p>
-        </div>
-        <Status value={goLive.safeToRelease ? "LIBERADO" : "TRAVADO"}/>
-      </div>
-      {goLive.available&&readinessStatus?
-        <>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-4"><p className="text-xs text-slate-400">Contas com saldo</p><p className="mt-2 text-xl font-bold tabular-nums">{readinessStatus.caixa.saldos}/{readinessStatus.caixa.contas}</p><p className="mt-1 text-[11px] text-amber-200">{readinessStatus.caixa.conciliadas} conciliadas oficialmente</p></div>
-            <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-4"><p className="text-xs text-slate-400">Arquivos conferidos</p><p className="mt-2 text-xl font-bold tabular-nums">{readinessStatus.arquivos.auditados}/{readinessStatus.arquivos.importados}</p><p className="mt-1 text-[11px] text-slate-400">{readinessStatus.arquivos.reenvios_sem_movimento_informado} reenvios atestados · {readinessStatus.arquivos.cargas_anteriores_sem_ateste} sem confirmação</p></div>
-            <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-4"><p className="text-xs text-slate-400">Premissas homologadas</p><p className="mt-2 text-xl font-bold tabular-nums">{readinessStatus.premissas.homologadas}</p><p className="mt-1 text-[11px] text-slate-400">{readinessStatus.premissas.referencias} referências ainda não aprovadas</p></div>
-            <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-4"><p className="text-xs text-slate-400">Meses de Projeção 12M homologados</p><p className="mt-2 text-xl font-bold tabular-nums">{readinessStatus.projecao.linhas_homologadas}</p><p className="mt-1 text-[11px] text-slate-400">Exigência de 12 competências e alçada Master</p></div>
-          </div>
-          {readinessStatus.pendencias.length>0&&<p className="mt-4 text-xs text-slate-400">Pendências de extrato/caixa registradas: {readinessStatus.pendencias.map(item=>item.conta ? `${item.conta} · ${item.tipo.replaceAll("_"," ")}` : item.tipo.replaceAll("_"," ")).join("; ")}.</p>}
-        </>:<p role="alert" className="mt-4 rounded-xl border border-amber-300/25 bg-amber-400/10 p-4 text-xs text-amber-100">Não foi possível conferir a fonte protegida da homologação. Nenhum teto foi liberado.</p>}
-      <div className="mt-5 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-xs leading-6 text-amber-100">
-        <p className="font-bold">Condições para liberar orçamento</p>
-        <ul className="mt-2 list-inside list-disc space-y-1">{goLive.blockers.map(item=><li key={item}>{item}</li>)}</ul>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Link href="/compras/otb/fluxo-caixa" className="inline-flex h-10 items-center rounded-xl border border-cyan-300/30 px-4 text-xs font-bold text-cyan-200 hover:bg-cyan-400/10">Extratos, saldos e títulos</Link>
-        <Link href="/compras/otb/premissas" className="inline-flex h-10 items-center rounded-xl border border-cyan-300/30 px-4 text-xs font-bold text-cyan-200 hover:bg-cyan-400/10">Premissas financeiras</Link>
-      </div>
+    <section className="erp-surface rounded-[24px] p-5 sm:p-7" aria-label="Qualidade dos dados da OTB">
+      <h2 className="text-xl font-bold text-white">Qualidade dos dados · avisos</h2>
+      <p className="mt-2 text-sm text-slate-400">As verificações de origem não exigem confirmação manual nem alteram o resultado calculado. A situação LIBERADO / SÓ CURVA A + PARTE / TRAVADO vem das fórmulas de caixa da Zacarini.</p>
+      {goLive.available&&readinessStatus?<><div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-700 p-4">Contas com saldo: {readinessStatus.caixa.saldos}/{readinessStatus.caixa.contas}</div><div className="rounded-xl border border-slate-700 p-4">Arquivos auditados: {readinessStatus.arquivos.auditados}/{readinessStatus.arquivos.importados}</div></div>{readinessStatus.pendencias.length>0&&<details className="mt-4 text-sm text-amber-200"><summary>Alertas de caixa e extratos ({readinessStatus.pendencias.length})</summary><ul className="mt-2 list-disc pl-5">{readinessStatus.pendencias.map((item,i)=><li key={i}>{item.descricao}</li>)}</ul></details>}</>:<p className="mt-3 text-sm text-amber-200">Diagnóstico das fontes indisponível.</p>}
     </section>
 
     <section className="erp-surface overflow-hidden rounded-[24px]" aria-label="Simulação da Projeção 12M baseada na Zacarini">
@@ -504,14 +481,14 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
         <div className="flex items-start gap-4">
           <AlertCircle size={24} className="mt-0.5 shrink-0 text-amber-300" />
           <div>
-            <h2 className="text-lg font-bold text-amber-100">Posição operacional disponível · autorização de compras ainda pendente</h2>
-            <p className="mt-2 max-w-4xl text-sm leading-7 text-amber-100/75">Continue consultando pedidos, fazendo Follow-up e negociando rascunhos. Os extratos bancários já estão no Supabase e podem ser conferidos na nova tela de fluxo de caixa. A verba oficial exige ainda projeção financeira homologada, matéria-prima e saldo por subgrupo. Não criaremos verba fictícia neste intervalo.</p>
+            <h2 className="text-lg font-bold text-amber-100">Posição operacional disponível · cálculo incompleto</h2>
+            <p className="mt-2 max-w-4xl text-sm leading-7 text-amber-100/75">Continue consultando pedidos, fazendo Follow-up e negociando rascunhos. Os extratos bancários já estão no Supabase e podem ser conferidos na nova tela de fluxo de caixa. O cálculo da verba exige fontes de caixa, matéria-prima e saldo por subgrupo. Não criaremos verba fictícia neste intervalo.</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                { number: "01", title: "Projeção 12M", ready: false, note: "Pior caso de caixa, despesas e recebimentos a homologar" },
+                { number: "01", title: "Projeção 12M", ready: false, note: "Pior caso de caixa, despesas e recebimentos a calcular" },
                 { number: "02", title: "Estoque e CMV", ready: stockPosition.status === "conectado", note: stockPosition.status === "conectado" ? "Posição observada conectada; DDE-alvo e previsão ainda pendentes" : "Posição da fonte indisponível" },
                 { number: "03", title: "Carteira de pedidos", ready: purchaseSource.status === "conectado", note: purchaseSource.status === "conectado" ? "Resumo conectado; faltam saldos gravados por subgrupo" : "Resumo da carteira indisponível" },
-                { number: "04", title: "Produção e MP", ready: false, note: "Necessidade futura da matéria-prima não homologada" },
+                { number: "04", title: "Produção e MP", ready: false, note: "Necessidade futura da matéria-prima indisponível" },
               ].map(({ number, title, ready, note }) => <div key={number} className="rounded-xl border border-amber-300/10 bg-black/10 px-4 py-4"><div className="flex items-center justify-between gap-2"><p className="font-mono text-xs text-amber-300/80">{number}</p><span className={`text-[10px] font-bold ${ready ? "text-emerald-300" : "text-amber-200"}`}>{ready ? "Fonte conectada" : "Pendente"}</span></div><p className="mt-2 text-sm font-bold text-slate-100">{title}</p><p className="mt-1 text-xs leading-5 text-slate-400">{note}</p></div>)}
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-4"><Link href="/compras/otb/fluxo-caixa" className="inline-flex items-center gap-2 text-xs font-bold text-cyan-200 hover:text-cyan-100">Abrir conciliação bancária e agenda 12M <ArrowUpRight size={14}/></Link><Link href="/compras/cobertura" className="inline-flex items-center gap-2 text-xs font-bold text-cyan-200 hover:text-cyan-100">Ver comparação com a Zacarini <ArrowUpRight size={14}/></Link></div>
@@ -576,7 +553,7 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores de OTB do mês">
         <Metric label={testActive ? "Teto digitado (teste)" : indicativeActive ? "Teto referencial do pior caso" : "Teto de caixa"} value={money.format(month.cashCap)} sub={testActive ? "Premissa editável, não saldo bancário" : indicativeActive ? "Trava 12M calculada, não conciliada" : "Pior caso mensal da fonte informada"} icon={<Wallet size={20} />} />
         <Metric label="Necessidade total" value={money.format(month.totalNeed)} sub="Matéria-prima + mercadorias" icon={<Warehouse size={20} />} />
-        <Metric label={testActive ? "Verba calculada (teste)" : indicativeActive ? "Verba calculada (não aprovada)" : "Verba liberada"} value={money.format(month.releasedTotal)} sub={(testActive || indicativeActive) ? "Referência sem efeito em pedidos" : "Distribuição limitada pelo caixa"} icon={<CheckCircle2 size={20} />} />
+        <Metric label={testActive ? "Verba calculada (teste)" : indicativeActive ? "Verba calculada" : "Verba liberada"} value={money.format(month.releasedTotal)} sub={testActive ? "Referência sem efeito em pedidos" : "Distribuição limitada pelo caixa"} icon={<CheckCircle2 size={20} />} />
         <Metric label="Saldo de mercadorias" value={money.format(month.freeBalance)} sub="Após pedidos, vendas casadas e excessos" icon={<ClipboardList size={20} />} />
       </section>
 

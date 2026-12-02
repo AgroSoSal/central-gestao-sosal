@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
 import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
 import { interpretOtbPurchaseSource } from "@/domains/compras/domain/otb-source-status"
-import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
+import { applyAuditedCash, buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
 import { buildOtbAutomaticReference238 } from "@/domains/compras/domain/otb-automatic-reference-238"
@@ -92,6 +92,12 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   if(ateste?.certificado===true&&ateste.data_base===todayISO&&ateste.saldo_confirmado!==null){
     const current=buildPartialCashSeries(bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months.error?[]:(months.data??[]) as ContractedMonth[],todayISO,{reportedInventoryCount:ateste.contas})
     if(current.state==="parcial"&&current.openingCash!==null&&Math.round(current.openingCash*100)===Math.round(Number(ateste.saldo_confirmado)*100))partialCash={...current,base:todayISO,openingCash:Number(ateste.saldo_confirmado),warning:"Saldo atual atestado com evidência bancária independente; projeção requer aprovação das demais premissas."}
+  }
+  if(ateste?.certificado!==true&&!readiness.error){
+    const inventoryCount=Number((readiness.data as {caixa?:{contas?:number}}|null)?.caixa?.contas??0)
+    const latest=buildPartialCashSeries(bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months.error?[]:(months.data??[]) as ContractedMonth[],todayISO,{reportedInventoryCount:inventoryCount})
+    const audited=applyAuditedCash(latest,ateste,todayISO,inventoryCount)
+    if(audited.openingBasis==="extratos_auditados_conservador")partialCash=audited
   }
   const stocks = new Map<number,{linha:number;estoque:number;cmv90:number;incompleto:boolean}>()
   if (consignedPosition.state === "conectado") for (const row of consignedPosition.subgroups) {

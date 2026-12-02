@@ -12,7 +12,7 @@ Selecione competência e filial e clique em Aplicar filtros. Rede significa cons
 2. Gerenciar: revise os itens pendentes, registre decisões e justificativas. Classifique itens sem grupo e confirme condições no SISCOM. A decisão interna não cancela/emite automaticamente no SISCOM.
 3. Follow-up: acompanhe aprovados pendentes, registre previsão de entrega, contato e retorno do fornecedor. Confirme com fornecedor, não invente datas.
 4. Recebimentos: compare pedidos e notas de entrada. Revise divergências antes de concluir.
-5. Atendimento: prepare cotação, compare propostas e salve rascunho; despesas ficam em fluxo separado. Não trate rascunho como pedido aprovado.
+5. Novo pedido (rascunho): na tela Compras, clique no botão destacado. A filial selecionada é preservada. Busque produtos, informe fornecedor, quantidades, custos e parcelas, confira a simulação e salve no Supabase. Consulte os últimos rascunhos mesmo sem buscar produtos. Atendimento permite comparar propostas; despesas ficam em fluxo separado. Não trate rascunho como pedido aprovado; a emissão oficial no SISCOM depende de homologação financeira.
 6. OTB/Fluxo de Caixa: consulte fontes, pendências e simulações. Cadastre premissas reais autorizadas na tela de premissas e elabore a Projeção 12M. A verba oficial fica bloqueada enquanto caixa, premissas, pior cenário, MP, DDE, pedidos e alçada não forem homologados.
 7. Produção própria: valide pesos e custos por SKU. Liquidação e cobertura: revise excesso, DDE e planos de ação. Transferências e emissão SISCOM continuam externas.
 

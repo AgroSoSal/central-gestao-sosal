@@ -124,7 +124,15 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     return unavailable("Vendas casadas U/AD/AM não confirmadas no Supabase para a competência; não presumir zero.")
   }
   const groupMatch=matchOtbOrders238(orders,preview.rows.map(row=>row.name))
-  const unmatchedPending=groupMatch.unmatched.reduce((s,g)=>s+g.prior,0)
+  // Linhas 5 e 6 são despesas/investimentos, não mercadorias de estoque.
+  // Só as retiramos da pendência física quando a agenda cobre a mesma
+  // carteira inteira. A reserva financeira continua incluindo essas parcelas.
+  const calendar=input.existingOrderCalendar
+  const calendarCoversOrders=calendar?.state==="conectado"&&calendar.base===baseDate&&
+    calendar.itemCount===orders.items&&Math.abs(calendar.pendingValue-orders.pending)<=0.01
+  const nonStock=calendarCoversOrders?groupMatch.unmatched.filter(g=>/^[56]\./.test(g.name)):[]
+  const unmatched=groupMatch.unmatched.filter(g=>!nonStock.includes(g))
+  const unmatchedPending=unmatched.reduce((s,g)=>s+g.prior,0)
   const matched=(name:string)=>groupMatch.matched.get(name)
   const otbMonths=[nextMonth(baseDate,1),nextMonth(baseDate,2),nextMonth(baseDate,3)] as const
   if(preview.months.some((month,i)=>month!==otbMonths[i])||
@@ -326,7 +334,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       items:orders.items,pending:orders.pending,
       unmappedItems:orders.unmappedItems,unmappedValue:orders.unmappedValue,
       matchedSubgroups:groupMatch.matched.size,
-      unmatchedSubgroups:groupMatch.unmatched.length,unmatchedPending,
+      unmatchedSubgroups:unmatched.length,unmatchedPending,
       unmappedTop:orders.unmappedTop,
     },
     excludedSubgroups:missing,
@@ -335,7 +343,8 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       "Pedidos de MP e de núcleos/premix classificados foram incluídos na abertura da matéria-prima, sem presunção de chegada futura.",
       `OTB!U/AD/AM: vendas casadas carregadas do cadastro Master (${tiedSales.entries} lançamento(s), R$ ${tiedSales.total.toFixed(2)}); ausência de lançamento confirmado vale zero, como na planilha 2.3.8.`,
       `${orders.unmappedItems} itens, R$ ${orders.unmappedValue.toFixed(2)}, sem subgrupo identificado; não foram imputados em nenhuma linha.`,
-      ...(groupMatch.unmatched.length?[`${groupMatch.unmatched.length} grupo(s) da carteira não tiveram correspondência segura com a posição de estoque. Pendência R$ ${unmatchedPending.toFixed(2)}.`]:[]),
+      ...(unmatched.length?[`${unmatched.length} grupo(s) da carteira não tiveram correspondência segura com a posição de estoque. Pendência R$ ${unmatchedPending.toFixed(2)}.`]:[]),
+      ...(nonStock.length?[`${nonStock.length} grupos de despesas/investimentos (R$ ${nonStock.reduce((s,g)=>s+g.pending,0).toFixed(2)}) não compõem o estoque das linhas 1 a 4; permanecem na agenda de pagamentos e reserva financeira.`]:[]),
       `A trava de caixa desconta o mínimo de R$ ${freeCashReconciliation.safetyFloor.toLocaleString("pt-BR",{minimumFractionDigits:2})} e devolve R$ ${freeCashReconciliation.returnedPaymentsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})} de compras previstas que a OTB recalcula, evitando dupla contagem (Projeção 12M!607:613).`,
       ...(reserve?.state==="calculado"?["Cenário conservador: reserva R$ "+reserve.total.toFixed(2)+" de parcelas de pedidos existentes no horizonte. Pode haver sobreposição com títulos a pagar; nenhum candidato foi abatido automaticamente."]:[]),
       "O saldo do pior caso é simulação com referências financeiras, não saldo bancário homologado. A programação de pagamentos replica os prazos por linha da Zacarini.",

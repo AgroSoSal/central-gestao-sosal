@@ -8,6 +8,7 @@ import { ArrowLeft, ClipboardList, ShieldAlert, BadgeCheck } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-review-panel"
 
 type StoredItem = {
   produto_codigo:string
@@ -73,6 +74,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   if(!/^[1-9]\d{0,14}$/.test(id))return <p role="alert" className="p-8 text-amber-200">Número da cotação inválido.</p>
   const {data,error}=await supabase.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:Number(id)})
   const quote=!error&&isQuote(data,Number(id))?data:null
+  const reviews=quote?await supabase.rpc("fn_gestao_pedido_revisoes_listar",{p_id:Number(id)}):null
 
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
@@ -123,6 +125,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
           </tr>)}</tbody>
         </table></div>
       </section>
+      <QuoteReviewPanel id={quote.id} records={reviews&&!reviews.error&&Array.isArray(reviews.data)?reviews.data as QuoteReview[]:[]} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>
       <p className="rounded-xl border border-amber-300/20 bg-amber-400/5 p-4 text-xs leading-6 text-amber-100">Rascunho histórico: não verifica caixa, teto OTB, chegada fiscal nem decisão no SISCOM. Cotação salva não é autorização, emissão ou compra confirmada.</p>
     </>}
   </main>

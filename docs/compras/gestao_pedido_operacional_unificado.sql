@@ -39,7 +39,7 @@ create function public.fn_gestao_pedidos_operacionais_listar(p_limite integer de
 returns table(id bigint,cotacao_id bigint,filial text,competencia date,total numeric,fornecedor text,itens integer,estado text,pedido_siscom text,registrado_em timestamptz)
 language plpgsql stable security definer set search_path='' set statement_timeout='5s' as $$
 begin
- if (select auth.uid()) is null or not exists(select 1 from public.profiles where id=(select auth.uid()) and role='master' and ativo) then raise exception 'Master ativo obrigatório' using errcode='42501'; end if;
+ if (select auth.uid()) is null or not exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='master' and p.ativo) then raise exception 'Master ativo obrigatório' using errcode='42501'; end if;
  return query select i.id,i.cotacao_id,i.filial,i.competencia,i.total,q.itens->0->>'fornecedor',jsonb_array_length(q.itens),
  case when l.pedido is not null then 'VINCULADO_SISCOM' when rv.estado='CANCELADO' then 'CANCELADO' when rv.id is distinct from i.revisao_id then 'DEVOLVIDO' when f.id is not null and e.reserva_id is null then 'RESERVA_FINANCEIRA' else 'REGISTRADO' end,
  l.pedido,i.registrado_em

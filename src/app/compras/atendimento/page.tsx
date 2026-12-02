@@ -108,9 +108,9 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     </div>
     <section className="erp-surface erp-reveal rounded-3xl p-6 sm:p-9">
       <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Referência Zacarini 2.3.14</span>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{novo ? <>Novo pedido <span className="text-cyan-300">· Rascunho</span></> : <>Atendimento <span className="text-cyan-300">Fornecedor</span></>}</h1>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{novo ? <>Novo <span className="text-cyan-300">pedido</span></> : <>Atendimento <span className="text-cyan-300">Fornecedor</span></>}</h1>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas. A negociação é registrada no planejamento interno; o lançamento no SISCOM permanece um procedimento separado.</p>
-      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira K22 a K27 com a OTB consultada automaticamente e salve no Supabase. A gravação inicial é um rascunho; a revisão comercial e o vínculo com pedido já emitido são etapas separadas.</p>}
+      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira K22 a K27 com a OTB consultada automaticamente e salve no Supabase. Grave o pedido interno diretamente ou salve um rascunho para revisar. Vincule o pedido após a emissão no SISCOM.</p>}
       <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
         {novo && <input type="hidden" name="novo" value="1" />}
         <label className="min-w-[240px] flex-1 text-xs font-semibold text-slate-300">Buscar código, produto, marca ou fornecedor

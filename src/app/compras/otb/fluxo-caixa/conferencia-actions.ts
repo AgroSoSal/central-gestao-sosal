@@ -15,8 +15,10 @@ export async function registerBankEvidence(_previous:BankEvidenceState,data:Form
  if(!supabase)return {status:"error",message:"Conexão indisponível."}
  const {data:{user},error:authError}=await supabase.auth.getUser()
  if(!user||authError)return {status:"error",message:"Sessão expirada. Entre novamente."}
- const {data:id,error}=await supabase.rpc("fn_gestao_conferencia_bancaria_registrar",{p_conta:input.conta,p_data:input.date,p_saldo:input.amount,p_evidencia:input.evidence})
+ const current=data.get("ateste_atual")==="on"
+ const {data:id,error}=current?await supabase.rpc("fn_gestao_caixa_atestar_atual",{p_conta:input.conta,p_data_saldo:input.date,p_saldo:input.amount,p_evidencia:input.evidence}):await supabase.rpc("fn_gestao_conferencia_bancaria_registrar",{p_conta:input.conta,p_data:input.date,p_saldo:input.amount,p_evidencia:input.evidence})
  if(error)return {status:"error",message:error.code==="42501"?"Acesso restrito ao Master ativo.":error.code==="22023"?"Não há saldo SISCOM único para a conta e data ou os valores são inválidos.":"Não foi possível salvar a evidência."}
  revalidatePath("/compras/otb/fluxo-caixa")
- return {status:"success",message:"Evidência #"+String(id)+" registrada. Nenhuma autorização financeira foi criada."}
+ revalidatePath("/compras/otb")
+ return {status:"success",message:(current?"Ateste atual #":"Evidência #")+String(id)+" registrado. Nenhuma autorização financeira foi criada."}
 }

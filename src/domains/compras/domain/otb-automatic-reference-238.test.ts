@@ -225,3 +225,21 @@ it("reserva parcelas existentes antes da trava e não aumenta a verba por causa 
  expect(stressed.authorizesPurchases).toBe(false)
  expect(buildOtbAutomaticReference238({...input,existingOrderCalendar:{state:"indisponivel",reason:"teste"}}).state).toBe("indisponivel")
 })
+
+it("despesas e investimentos ficam na reserva de caixa, não viram falta de subgrupo físico",()=>{
+ const orders=openOrders()
+ if(orders.state!=="conectado")throw Error("carteira ausente")
+ orders.groups.push({name:"5.DESPESAS / FRETE",items:1,pending:1000,prior:1000,recorded:[0,0,0]},{name:"6.INVESTIMENTO / ATIVOS",items:1,pending:2000,prior:2000,recorded:[0,0,0]})
+ orders.items+=2;orders.pending+=3000
+ const input={baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders,tiedSales}
+ const calendar={state:"conectado" as const,base:input.baseDate,itemCount:orders.items,pendingValue:orders.pending,assumedArrivalItems:0,explicitArrivalItems:orders.items,termsToReview:0,weeks:[],months:months.map((month,i)=>({month,amount:i===0?orders.pending:0,installments:i===0?orders.items:0}))}
+ const result=buildOtbAutomaticReference238({...input,existingOrderCalendar:calendar})
+ if(result.state!=="referencia_parcial")throw Error(result.reason)
+ expect(result.orderSummary.unmatchedSubgroups).toBe(0)
+ expect(result.existingOrderReserve?.total).toBe(orders.pending)
+ expect(result.orderSummary.unmappedItems).toBe(1)
+ expect(result.limitations.join(" ")).toContain("despesas/investimentos")
+ const incomplete=buildOtbAutomaticReference238({...input,existingOrderCalendar:{...calendar,itemCount:orders.items-1}})
+ if(incomplete.state!=="referencia_parcial")throw Error(incomplete.reason)
+ expect(incomplete.orderSummary.unmatchedSubgroups).toBe(2)
+})

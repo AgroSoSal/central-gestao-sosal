@@ -16,7 +16,7 @@ import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 
-type Params = { busca?: string; filial?: string; conferirOtb?:string }
+type Params = { busca?: string; filial?: string; conferirOtb?:string; novo?:string }
 const filiais = ["REDE","BDS","CG","RIO","CX","PG","AN"] as const
 const nomes = ["Rede consolidada","Bandeirantes","Campo Grande","Rio Verde","Coxim","Pedro Gomes","Anastácio"]
 
@@ -35,6 +35,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   if (authz) return <main className="mx-auto max-w-3xl p-8 text-slate-100"><div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-7"><AlertTriangle /> <h1 className="mt-4 text-xl font-bold">Acesso restrito ao Master ativo</h1><p className="mt-2 text-sm">Não foi possível validar suas permissões no banco.</p></div><Link href="/compras" className="mt-5 inline-block text-cyan-300 underline">Voltar a Compras</Link></main>
 
   const params = await searchParams
+  const novo = params.novo === "1"
   const busca = (params.busca ?? "").trim().slice(0,60)
   const filial = filiais.find((f) => f === params.filial) ?? "REDE"
   const { data, error } = busca.length >= 2
@@ -93,9 +94,11 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     </div>
     <section className="erp-surface erp-reveal rounded-3xl p-6 sm:p-9">
       <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Referência Zacarini 2.3.14</span>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Atendimento <span className="text-cyan-300">Fornecedor</span></h1>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{novo ? <>Novo pedido <span className="text-cyan-300">· Rascunho</span></> : <>Atendimento <span className="text-cyan-300">Fornecedor</span></>}</h1>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas; a gravação no SISCOM permanece bloqueada até aprovação financeira oficial.</p>
+      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira a simulação e salve no Supabase. Rascunho não é pedido aprovado nem enviado ao SISCOM.</p>}
       <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
+        {novo && <input type="hidden" name="novo" value="1" />}
         <label className="min-w-[240px] flex-1 text-xs font-semibold text-slate-300">Buscar código, produto, marca ou fornecedor
           <div className="relative mt-2"><Search size={17} className="absolute left-3 top-3 text-cyan-400"/><input name="busca" required minLength={2} maxLength={60} defaultValue={busca} placeholder="Ex.: MSD, 100101, semente..." className="erp-field w-full pl-10 pr-3"/></div>
         </label>
@@ -114,9 +117,13 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           {strictPlan?"Usa os acordos da Zacarini 2.3.14 e a mesma meta sugerida do Plano de Estoque; entradas indisponíveis não viram zero.":"Competência fora do plano de seis meses da 2.3.14; cadastro anterior, se disponível, identificado separadamente."}
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
-        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
+        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1",...(novo?{novo:"1"}:{})})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
         <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
         </>}
+    {(busca.length < 2 || error) && <section className="erp-surface rounded-2xl p-5">
+      <h2 className="text-lg font-bold text-white">Últimos rascunhos de mercadorias</h2>
+      {draftsResult.error ? <p role="alert" className="mt-3 text-sm text-amber-200">Não foi possível consultar os rascunhos.</p> : drafts.length===0 ? <p className="mt-3 text-sm text-slate-400">Nenhum rascunho encontrado.</p> : <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{drafts.map(d=><Link key={d.id} href={`/compras/atendimento/rascunho/${d.id}`} className="rounded-xl border border-cyan-300/20 p-4 text-sm text-cyan-100 hover:bg-cyan-400/10"><strong>#{d.id} · {d.filial}</strong><p className="mt-2">{new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-2 text-xs text-cyan-300">Conferir itens e valores</p></Link>)}</div>}
+    </section>}
     <AtendimentoDespesas branch={filial} catalog={expenseCatalog} unavailable={!!expenseCatalogResult.error} drafts={expenseDrafts} draftsUnavailable={!!expenseDraftsResult.error} budget={expenseBudget} budgetUnavailable={!!budgetResult.error||!expenseBudget} />
   </main>
 }

@@ -202,7 +202,7 @@ export async function ComprasContent({ searchParams }: Props) {
 
   const [quality,operacionais]=await Promise.all([supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),supabase.rpc("fn_gestao_pedidos_operacionais_listar",{p_limite:100})])
   const internos=operacionais.error?null:Array.isArray(operacionais.data)?operacionais.data as {id:number;cotacao_id:number;filial:string;competencia:string;total:number|string;fornecedor:string;itens:number;estado:string;pedido_siscom:string|null;registrado_em:string}[]:null
-  const situacoes:Record<string,string>={REGISTRADO:"Gravado · financeiro pendente",RESERVA_FINANCEIRA:"Verba reservada",VINCULADO_SISCOM:"Vinculado ao SISCOM",CANCELADO:"Cancelado",DEVOLVIDO:"Devolvido"}
+  const situacoes:Record<string,string>={REGISTRADO:"Gravado · comprometido na OTB",RESERVA_FINANCEIRA:"Verba reservada",VINCULADO_SISCOM:"Vinculado ao SISCOM",CANCELADO:"Cancelado",DEVOLVIDO:"Devolvido"}
   const rows = (data ?? []) as PurchaseItem[]
   const summary = rows[0]
   const items = rows.filter((row) => row.pedido !== null)

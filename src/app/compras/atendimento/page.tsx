@@ -84,7 +84,21 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
   if((novo||params.conferirOtb==="1")&&products.length>0){
-    try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate);if(otbReference.state==="referencia"&&snapshot.automaticReference.state==="referencia_parcial")otbReference.cashPreview=attendanceCashPreview2314(snapshot.forecast,snapshot.plannedSource,baseDate,snapshot.automaticReference.firstDueMonth??null)}
+    try{
+      const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
+      otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)
+      if(otbReference.state==="referencia"&&snapshot.automaticReference.state==="referencia_parcial"){
+        otbReference.cashPreview=attendanceCashPreview2314(snapshot.forecast,snapshot.plannedSource,baseDate,snapshot.automaticReference.firstDueMonth??null)
+        const rows=Array.isArray(internal.data)?internal.data as {competencia:string;linha:number;valor:number|string}[]:null
+        if(internal.error||!rows||rows.some(r=>!Number.isInteger(r.linha)||r.linha<1||r.linha>4||!Number.isFinite(Number(r.valor))||Number(r.valor)<0)){
+          otbReference.complete=false
+          otbReference.warnings.push("Compromissos internos indisponíveis: saldo indicativo incompleto.")
+        }else{
+          otbReference.rows=otbReference.rows.map(r=>{const committed=rows.filter(x=>x.competencia===r.month&&x.linha===r.line).reduce((s,x)=>s+Number(x.valor),0);return {...r,recorded:r.recorded+committed,balance:r.balance-committed}})
+          otbReference.warnings.push("Saldo indicativo deduz pedidos internos ainda não vinculados ao SISCOM. Não representa reserva financeira oficial.")
+        }
+      }
+    }
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
   return <main className="mx-auto max-w-[1600px] space-y-6 pb-12 text-slate-100">

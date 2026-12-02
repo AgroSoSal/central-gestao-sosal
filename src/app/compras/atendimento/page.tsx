@@ -83,7 +83,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
-  if(params.conferirOtb==="1"&&products.length>0){
+  if((novo||params.conferirOtb==="1")&&products.length>0){
     try{const snapshot=await loadOtbSnapshot(supabase);otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate);if(otbReference.state==="referencia"&&snapshot.automaticReference.state==="referencia_parcial")otbReference.cashPreview=attendanceCashPreview2314(snapshot.forecast,snapshot.plannedSource,baseDate,snapshot.automaticReference.firstDueMonth??null)}
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
@@ -95,8 +95,8 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     <section className="erp-surface erp-reveal rounded-3xl p-6 sm:p-9">
       <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Referência Zacarini 2.3.14</span>
       <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{novo ? <>Novo pedido <span className="text-cyan-300">· Rascunho</span></> : <>Atendimento <span className="text-cyan-300">Fornecedor</span></>}</h1>
-      <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas; a gravação no SISCOM permanece bloqueada até aprovação financeira oficial.</p>
-      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira a simulação e salve no Supabase. Rascunho não é pedido aprovado nem enviado ao SISCOM.</p>}
+      <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas. A negociação é registrada no planejamento interno; o lançamento no SISCOM permanece um procedimento separado.</p>
+      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira K22 a K27 com a OTB consultada automaticamente e salve no Supabase. A gravação inicial é um rascunho; a revisão comercial e o vínculo com pedido já emitido são etapas separadas.</p>}
       <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
         {novo && <input type="hidden" name="novo" value="1" />}
         <label className="min-w-[240px] flex-1 text-xs font-semibold text-slate-300">Buscar código, produto, marca ou fornecedor
@@ -117,7 +117,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           {strictPlan?"Usa os acordos da Zacarini 2.3.14 e a mesma meta sugerida do Plano de Estoque; entradas indisponíveis não viram zero.":"Competência fora do plano de seis meses da 2.3.14; cadastro anterior, se disponível, identificado separadamente."}
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
-        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Consulta as mesmas fontes da OTB; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1",...(novo?{novo:"1"}:{})})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
+        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Usa as mesmas fontes da OTB. Em Novo pedido a consulta é automática; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1",...(novo?{novo:"1"}:{})})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
         <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
         </>}
     {(busca.length < 2 || error) && <section className="erp-surface rounded-2xl p-5">

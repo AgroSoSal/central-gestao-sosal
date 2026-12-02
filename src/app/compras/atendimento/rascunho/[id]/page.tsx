@@ -12,6 +12,7 @@ import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-revi
 import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/siscom-order-link"
 import {InternalOrderPanel,type InternalOrder} from "@/components/compras/internal-order-panel"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
+import {OrderSettlementPanel,type Settlement} from "@/components/compras/order-settlement-panel"
 
 type StoredItem = {
   produto_codigo:string
@@ -83,6 +84,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   const reviewRows=reviews&&!reviews.error&&Array.isArray(reviews.data)?reviews.data as QuoteReview[]:[]
   const linked=linkResult&&!linkResult.error&&Array.isArray(linkResult.data)?(linkResult.data[0]??null) as SiscomOrderLink|null:null
 
+  const settlement=linked&&finance?.reserva&&!finance.reserva.estornada?await supabase.rpc("fn_gestao_reserva_baixa_candidatos",{p_id:Number(id)}):null
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
       <Link href="/compras/atendimento" className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 hover:text-cyan-200"><ArrowLeft size={16}/> Atendimento ao Fornecedor</Link>
@@ -136,7 +138,9 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
       <FinanceOrderPanel id={quote.id} finance={finance} active={!!internal?.ativo} linked={!!linked}/>
       <SiscomOrderLinkPanel id={quote.id} linked={linked} enabled={!!linkResult&&!linkResult.error&&Array.isArray(linkResult.data)} ready={reviewRows[0]?.estado==="AGUARDANDO_VERBA"} branch={quote.filial}/>
-      <p className="rounded-xl border border-amber-300/20 bg-amber-400/5 p-4 text-xs leading-6 text-amber-100">Rascunho histórico: não verifica caixa, teto OTB, chegada fiscal nem decisão no SISCOM. Cotação salva não é autorização, emissão ou compra confirmada.</p>
+      {settlement&&!settlement.error&&settlement.data&&typeof settlement.data==="object"&&!Array.isArray(settlement.data)&&Array.isArray((settlement.data as Settlement).candidatos)&&<OrderSettlementPanel id={quote.id} status={settlement.data as Settlement}/>}
+      {settlement?.error&&<p role="alert" className="text-amber-200">Consulta dos títulos pagos indisponível; baixa financeira bloqueada.</p>}
+      <p className="rounded-xl border border-amber-300/20 bg-amber-400/5 p-4 text-xs leading-6 text-amber-100">A cotação preserva a negociação original. A situação do pedido, a autorização, o vínculo SISCOM e a baixa financeira são registrados separadamente.</p>
     </>}
   </main>
 }

@@ -84,9 +84,14 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   // Mesmo cenário operacional simulado da dashboard, sem teto oficial nem
   // autorizar compra. OTB!B7 inicia no mês SEGUINTE ao fluxo.
-  const partialCash = buildPartialCashSeries(bank.error ? [] : (bank.data ?? []) as BankPositionRow[],
+  let partialCash = buildPartialCashSeries(bank.error ? [] : (bank.data ?? []) as BankPositionRow[],
     weeks.error ? [] : (weeks.data ?? []) as ContractedWeek[],
     months.error ? [] : (months.data ?? []) as ContractedMonth[], todayISO)
+  const ateste=readiness.error?null:(readiness.data as {ateste_atual?:{data_base:string;certificado:boolean;saldo_confirmado:number|string|null;contas:number}}|null)?.ateste_atual
+  if(ateste?.certificado===true&&ateste.data_base===todayISO&&ateste.saldo_confirmado!==null){
+    const current=buildPartialCashSeries(bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months.error?[]:(months.data??[]) as ContractedMonth[],todayISO,{reportedInventoryCount:ateste.contas})
+    if(current.state==="parcial"&&current.openingCash!==null&&Math.round(current.openingCash*100)===Math.round(Number(ateste.saldo_confirmado)*100))partialCash={...current,base:todayISO,openingCash:Number(ateste.saldo_confirmado),warning:"Saldo atual atestado com evidência bancária independente; projeção requer aprovação das demais premissas."}
+  }
   const stocks = new Map<number,{linha:number;estoque:number;cmv90:number;incompleto:boolean}>()
   if (consignedPosition.state === "conectado") for (const row of consignedPosition.subgroups) {
     if (row.line < 1 || row.line > 4) continue
@@ -191,5 +196,5 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const automaticReference=buildOtbAutomaticReference238({...automaticInput,existingOrderCalendar:plannedSource})
 
 
-  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  return {ateste,lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

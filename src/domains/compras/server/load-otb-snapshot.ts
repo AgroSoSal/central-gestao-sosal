@@ -23,6 +23,7 @@ import { simulateHistoricalCash } from "@/domains/compras/domain/historical-cash
 import {buildIndicativeFinance} from "@/domains/compras/domain/indicative-finance-2314"
 import {physicalPlanningHorizon} from "@/domains/compras/domain/physical-planning-horizon"
 import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/domains/compras/domain/stock-plan-2314"
+import {versionedCashScenario} from "@/domains/compras/domain/versioned-cash-scenario"
 import {addPlanMonths,type MonthlyPlan} from "@/domains/compras/domain/otb-monthly-plan"
 
 /** Leitura de fontes protegidas por RPC Master, compartilhada entre OTB e Atendimento. */
@@ -46,7 +47,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
 
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables] = await Promise.all([
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions] = await Promise.all([
     supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
@@ -72,6 +73,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
     supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
     supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO}),
+    supabase.rpc("fn_otb_premissas_listar",{p_inicio:todayISO.slice(0,7)+"-01"}),
   ])
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
@@ -102,8 +104,9 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
   }
   const strictForecast = buildZacariniCashForecast(forecastInput)
-  const indicativeFinance=buildIndicativeFinance(forecastInput,{banks:bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks:weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months:months.error?[]:(months.data??[]) as ContractedMonth[],inventoryCount:14,history:historical.error?null:historical.data,lastClosed:lastClosedMonth},strictForecast)
+  const indicativeFinance=buildIndicativeFinance(forecastInput,{banks:bank.error?[]:(bank.data??[]) as BankPositionRow[],weeks:weeks.error?[]:(weeks.data??[]) as ContractedWeek[],months:months.error?[]:(months.data??[]) as ContractedMonth[],inventoryCount:readiness.error?0:Number((readiness.data as {caixa?:{contas?:number}}|null)?.caixa?.contas??0),history:historical.error?null:historical.data,lastClosed:lastClosedMonth},strictForecast)
   const forecast=indicativeFinance.forecast
+  const manualCash=versionedCashScenario(financialVersions.error?null:financialVersions.data,forecast,todayISO.slice(0,7)+"-01")
   const historicalCash=simulateHistoricalCash(forecastInput,historical.error?null:historical.data,lastClosedMonth)
   const indicativeMonths = forecast.state === "simulado" ?
     nextOtbPurchaseNeeds(todayISO,forecast.monthLabels,forecast.monthlyNewPurchases.noventa) : null
@@ -188,5 +191,5 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const automaticReference=buildOtbAutomaticReference238({...automaticInput,existingOrderCalendar:plannedSource})
 
 
-  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  return {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

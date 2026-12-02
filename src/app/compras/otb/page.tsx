@@ -59,7 +59,7 @@ export async function OtbContent() {
   const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
   const completePlanMonths=planHorizon.filter(row=>row.complete).length
   const fullCommercialMonths=commercialHorizon.filter(row=>row.target!==null).length
-  const internal=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:new Date(Date.UTC(Number(todayISO.slice(0,4)),Number(todayISO.slice(5,7))+2,1)).toISOString().slice(0,10)})
+  const internal=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:purchaseStart,p_fim:new Date(Date.UTC(Number(todayISO.slice(0,4)),Number(todayISO.slice(5,7))+2,1)).toISOString().slice(0,10)})
   const commitments=internal.error?null:Array.isArray(internal.data)?(internal.data as {competencia:string;linha:number;subgrupo:string;valor:number|string}[]):null
   const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>

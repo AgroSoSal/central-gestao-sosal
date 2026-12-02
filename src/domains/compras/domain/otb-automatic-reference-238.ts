@@ -1,3 +1,5 @@
+import {existingOrderReserve2314,type OrderReserve2314} from "./otb-existing-order-reserve-2314"
+import type {OtbDeliveryCalendar238} from "./otb-manual-calendar-238"
 import { calculateOtb, type OtbResult, type OtbSubgroupInput, type OtbTriple } from "./otb-calculation"
 import { calculateWorstCaseOtbCaps, type OtbWorstCashResult } from "./otb-cash-projection"
 import { dashboardReference, type DashboardReferenceRow } from "./dashboard-zacarini-237"
@@ -26,6 +28,8 @@ export type OtbAutomaticReference238 =
       result:OtbResult
       cash:OtbWorstCashResult
       freeCashReconciliation:OtbFreeCash238
+      existingOrderReserve?:Extract<OrderReserve2314,{state:"calculado"}>
+      firstDueMonth?:string|null
       excludedSubgroups:string[]
       mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS"
       rawMaterialNeeds:OtbTriple<number>
@@ -44,6 +48,7 @@ export type AutomaticInput238 = {
   references:readonly DashboardReferenceRow[]
   orders?:OtbOrderSource238|null
   tiedSales?:OtbTiedSales238|null
+  existingOrderCalendar?:OtbDeliveryCalendar238
 }
 
 const DAY=86400000
@@ -119,7 +124,15 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     return unavailable("Vendas casadas U/AD/AM não confirmadas no Supabase para a competência; não presumir zero.")
   }
   const groupMatch=matchOtbOrders238(orders,preview.rows.map(row=>row.name))
-  const unmatchedPending=groupMatch.unmatched.reduce((s,g)=>s+g.prior,0)
+  // Linhas 5 e 6 são despesas/investimentos, não mercadorias de estoque.
+  // Só as retiramos da pendência física quando a agenda cobre a mesma
+  // carteira inteira. A reserva financeira continua incluindo essas parcelas.
+  const calendar=input.existingOrderCalendar
+  const calendarCoversOrders=calendar?.state==="conectado"&&calendar.base===baseDate&&
+    calendar.itemCount===orders.items&&Math.abs(calendar.pendingValue-orders.pending)<=0.01
+  const nonStock=calendarCoversOrders?groupMatch.unmatched.filter(g=>/^[56]\./.test(g.name)):[]
+  const unmatched=groupMatch.unmatched.filter(g=>!nonStock.includes(g))
+  const unmatchedPending=unmatched.reduce((s,g)=>s+g.prior,0)
   const matched=(name:string)=>groupMatch.matched.get(name)
   const otbMonths=[nextMonth(baseDate,1),nextMonth(baseDate,2),nextMonth(baseDate,3)] as const
   if(preview.months.some((month,i)=>month!==otbMonths[i])||
@@ -137,9 +150,11 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   // A fórmula da referência 2.3.8 usa H12=1 para converter CMV de
   // produção própria em necessidade de MP. Fator financeiro de 1,3 em
   // outro relatório NÃO substitui esta regra. Mostra claramente a origem.
-  const factorConsumption238=1
+  const mpConsumption=dashboardReference(references,"otb_mp_consumo",null).valor
+  const factorConsumption238=mpConsumption??1
+  if(!validAmount(factorConsumption238)||factorConsumption238>1)return unavailable("Fator de consumo da matéria-prima inválido.")
   const mpCandidates=preview.rows.filter(row=>row.line===1&&
-    row.name.toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
+    row.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleUpperCase("pt-BR").includes("MATERIA PRIMA"))
   if(mpCandidates.length!==1) return unavailable("Subgrupo de matéria-prima não identificado unicamente.")
   const mp=mpCandidates[0]
   if(mp.kind!=="S"||mp.targets.length!==3||mp.targets.some(t=>!validAmount(t.days))) {
@@ -238,17 +253,23 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     })
   }
   if(!merchandise.length)return unavailable("Nenhum subgrupo S com DDE, CMV e curva ABC completos.")
+  const coveredTied=new Set([...rawGroups.map(r=>r.name),...merchandise.map(r=>r.name)])
+  if(tiedSales.rows.some(r=>r.amount>0&&!coveredTied.has(r.name)))return unavailable("Há vendas casadas sem correspondência segura no cálculo da OTB; revisar cadastro antes de simular.")
   const needsByMonthLine=(rawNeeds:readonly number[])=>[0,1,2].map(index=>{
-    const lineNeeds=[rawNeeds[index],0,0,0]
+    // Projeção 12M!B615:B626 soma necessidade integral + vendas casadas.
+    const lineNeeds=[rawNeeds[index]+mpTiedSales[index],0,0,0]
     for(const row of merchandise){
       const line=Number(row.line.slice(6))-1
       if(!Number.isInteger(line)||line<0||line>3)return [] // inválido: validação abaixo
       const needs=dueNeedBySubgroup.get(`${line+1}\0${row.name}`)
       if(!needs) return []
-      lineNeeds[line]+=needs[index]
+      lineNeeds[line]+=needs[index]+row.tiedSalesApproved[index]
     }
     return lineNeeds.map(v=>Math.max(0,v))
   })
+  const reserve=input.existingOrderCalendar?existingOrderReserve2314(input.existingOrderCalendar,baseDate,forecast.monthLabels):null
+  if(reserve?.state==="indisponivel")return unavailable(reserve.reason)
+  let firstDueMonth:string|null=null
   let caps!:OtbWorstCashResult
   let result:OtbResult
   let freeCashReconciliation:OtbFreeCash238
@@ -267,11 +288,12 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
         forecastMonths:forecast.monthLabels,otbMonths,
         needsByMonthLine:monthLines,paymentDays:terms as number[],
       })
+      firstDueMonth=forecast.monthLabels[dues[0].findIndex(v=>v>0)]??null
       caps=calculateWorstCaseOtbCaps({
         source:"PROJECAO_12M_SOSAL_ESTIMATIVA_238",
         forecastStart:forecast.monthLabels[0],
         cashBuffer:0,
-        worstFreeCash:freeCashReconciliation.freeCashForOtb,
+        worstFreeCash:freeCashReconciliation.freeCashForOtb.map((v,i)=>v-(reserve?.state==="calculado"?reserve.cumulative[i]:0)),
         monthlyNeeds:monthLines.map(row=>row.reduce((total,value)=>total+value,0)),
         cumulativeDues:dues,
       })
@@ -304,14 +326,15 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   const mpTriple:OtbTriple<number>=[mpNeeds[0],mpNeeds[1],mpNeeds[2]]
   return {
     state:"referencia_parcial",authorizesPurchases:false,result,cash:caps,
-    freeCashReconciliation,
+    freeCashReconciliation,firstDueMonth,
+    ...(reserve?.state==="calculado"?{existingOrderReserve:reserve}:{}),
     mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS",
     rawMaterialNeeds:mpTriple,mpPriorOrders,mpRecorded,
     orderSummary:{
       items:orders.items,pending:orders.pending,
       unmappedItems:orders.unmappedItems,unmappedValue:orders.unmappedValue,
       matchedSubgroups:groupMatch.matched.size,
-      unmatchedSubgroups:groupMatch.unmatched.length,unmatchedPending,
+      unmatchedSubgroups:unmatched.length,unmatchedPending,
       unmappedTop:orders.unmappedTop,
     },
     excludedSubgroups:missing,
@@ -320,8 +343,10 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       "Pedidos de MP e de núcleos/premix classificados foram incluídos na abertura da matéria-prima, sem presunção de chegada futura.",
       `OTB!U/AD/AM: vendas casadas carregadas do cadastro Master (${tiedSales.entries} lançamento(s), R$ ${tiedSales.total.toFixed(2)}); ausência de lançamento confirmado vale zero, como na planilha 2.3.8.`,
       `${orders.unmappedItems} itens, R$ ${orders.unmappedValue.toFixed(2)}, sem subgrupo identificado; não foram imputados em nenhuma linha.`,
-      ...(groupMatch.unmatched.length?[`${groupMatch.unmatched.length} grupo(s) da carteira não tiveram correspondência segura com a posição de estoque. Pendência R$ ${unmatchedPending.toFixed(2)}.`]:[]),
+      ...(unmatched.length?[`${unmatched.length} grupo(s) da carteira não tiveram correspondência segura com a posição de estoque. Pendência R$ ${unmatchedPending.toFixed(2)}.`]:[]),
+      ...(nonStock.length?[`${nonStock.length} grupos de despesas/investimentos (R$ ${nonStock.reduce((s,g)=>s+g.pending,0).toFixed(2)}) não compõem o estoque das linhas 1 a 4; permanecem na agenda de pagamentos e reserva financeira.`]:[]),
       `A trava de caixa desconta o mínimo de R$ ${freeCashReconciliation.safetyFloor.toLocaleString("pt-BR",{minimumFractionDigits:2})} e devolve R$ ${freeCashReconciliation.returnedPaymentsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})} de compras previstas que a OTB recalcula, evitando dupla contagem (Projeção 12M!607:613).`,
+      ...(reserve?.state==="calculado"?["Cenário conservador: reserva R$ "+reserve.total.toFixed(2)+" de parcelas de pedidos existentes no horizonte. Pode haver sobreposição com títulos a pagar; nenhum candidato foi abatido automaticamente."]:[]),
       "O saldo do pior caso é simulação com referências financeiras, não saldo bancário homologado. A programação de pagamentos replica os prazos por linha da Zacarini.",
       ...(missing.length?[`${missing.length} subgrupo(s) S incompleto(s) excluído(s); valores são parciais.`]:[]),
     ],

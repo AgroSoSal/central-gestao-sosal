@@ -6,6 +6,7 @@ import { ComprasLogin } from "@/components/compras/compras-auth"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { ExpenseBudgetManager238 } from "@/components/compras/expense-budget-manager-238"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
+import { compareExpenseBudget } from "@/domains/compras/domain/expense-budget-comparison-238"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 function currentMonth(){
@@ -37,6 +38,8 @@ export async function BudgetContent({searchParams}:{searchParams:Promise<{mes?:s
   const competencia=mes+"-01"
   const {data,error}=await supabase.rpc("fn_compras_orcamento_replanejado_238",{p_competencia:competencia})
   const snapshot=error?null:parseExpenseBudget238(data,competencia)
+  const reference=snapshot?await supabase.rpc("fn_gestao_fin_detalhe_238",{p_tipo:"orcamento",p_mes:competencia}):null
+  const comparison=compareExpenseBudget(reference?.error?null:reference?.data,snapshot,competencia)
 
   return <main className="mx-auto max-w-[1450px] space-y-6 pb-14 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
@@ -60,6 +63,6 @@ export async function BudgetContent({searchParams}:{searchParams:Promise<{mes?:s
     </section>
     {!snapshot?<section role="alert" className="erp-surface rounded-2xl border border-amber-300/30 p-6 text-xs leading-6 text-amber-200">
       {error?.code==="42501"?"Acesso restrito ao Master ativo.":"Fonte Replanejado indisponível ou incompatível. Nenhum valor será presumido."}
-    </section>:<ExpenseBudgetManager238 key={competencia} month={competencia} snapshot={snapshot}/>}
+    </section>:<ExpenseBudgetManager238 key={competencia} month={competencia} snapshot={snapshot} referenceItems={comparison.editable}/>}
   </main>
 }

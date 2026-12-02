@@ -1,3 +1,4 @@
+import {calculateWorstCaseOtbCaps} from "./otb-cash-projection"
 import { describe, expect, it } from "vitest"
 import { buildZacarini238CumulativeDues, buildOtbAutomaticReference238 } from "./otb-automatic-reference-238"
 import type { OtbSubgroupPreview } from "./otb-subgroup-preview"
@@ -7,6 +8,11 @@ import type { OtbOrderSource238 } from "./otb-order-source-238"
 
 const months=Array.from({length:12},(_,i)=>new Date(Date.UTC(2026,10+i,1)).toISOString().slice(0,10))
 const paymentDays=[47,73,78,146]
+const workbook2314:readonly (readonly number[])[]=[
+ [1867602.6986976811,2766752.5584749612,783388.48511469748,4131467.0226642182],
+ [1423020.4183884324,1516717.186505158,921025.51248715492,2606361.1749054482],
+ [1376061.8305262644,1908639.5401360579,938891.65575102891,1797575.6278515942],
+]
 const workbook:readonly (readonly number[])[]=[
   [1565551.0957383164,2791157.847256938,685442.6538236892,3339438.8728266233],
   [1419865.9274980277,1514470.5981388188,871203.1318207411,2582269.4838753743],
@@ -179,4 +185,61 @@ describe("OTB operacional automática, sem liberação",()=>{
    baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:[],
   }).state).toBe("indisponivel")
  })
+})
+
+describe("Zacarini 2.3.14 — valores originais C630:N632 e B652:D652",()=>{
+ it("reproduz vencimentos e teto do arquivo fornecido",()=>{
+  const dues=buildZacarini238CumulativeDues({forecastMonths:months,otbMonths:[months[1],months[2],months[3]],needsByMonthLine:workbook2314,paymentDays})
+  expect(dues[0][2]).toBeCloseTo(903678.72517629724,2)
+  expect(dues[0][3]).toBeCloseTo(3688101.2572606071,2)
+  expect(dues[1][3]).toBeCloseTo(550846.61356971576,2)
+  expect(dues[2][4]).toBeCloseTo(589740.78451125615,2)
+  expect(dues[0][11]).toBeCloseTo(9549210.7649515569,2)
+  expect(dues[1][11]).toBeCloseTo(6467124.2922861939,2)
+  expect(dues[2][11]).toBeCloseTo(6021168.6542649455,2)
+  const limits=[462032.53892181977,2851033.0397852324,6384147.800175309,11297257.986074075,14938182.397226086,16720386.902961947,20755771.08179503,21774208.05399843,24798958.97472105,23844841.471656375,24945811.635551855,29108133.670381937] // C613:N613, cache original
+  const expectedDues=[[0,0,903678.7251762972,3688101.257260607,5417743.74228734,6084109.391104149,9549210.764951557,9549210.764951557,9549210.764951557,9549210.764951557,9549210.764951557,9549210.764951557],[0,0,0,550846.6135697158,2611294.5577572566,3860763.1173807457,4281143.952042915,6467124.292286194,6467124.292286194,6467124.292286194,6467124.292286194,6467124.292286194],[0,0,0,0,589740.7845112561,2835563.2896490586,4223593.026413351,4480389.544677865,6021168.654264946,6021168.654264946,6021168.654264946,6021168.654264946]]
+  expectedDues.forEach((row,i)=>row.forEach((amount,j)=>expect(dues[i][j]).toBeCloseTo(amount,2)))
+  const caps=calculateWorstCaseOtbCaps({source:"ZACARINI_2314",forecastStart:months[0],cashBuffer:0,worstFreeCash:limits,monthlyNeeds:workbook2314.map(r=>r.reduce((s,x)=>s+x,0)),cumulativeDues:dues})
+  const expectedLimits=[462032.53892181977,2851033.0397852324,6384147.800175309,11297257.986074075,14938182.397226086,16720386.902961947,20755771.08179503,21774208.05399843,23844841.471656375,23844841.471656375,24945811.635551855,29108133.670381937]
+  expectedLimits.forEach((amount,i)=>expect(caps.cumulativeLimits[i]).toBeCloseTo(amount,2))
+  expect(caps.factors).toEqual([1,1,1])
+  expect(caps.cashCaps[0]).toBeCloseTo(9549210.7649515569,2)
+  expect(caps.cashCaps[1]).toBeCloseTo(6467124.292286193,2)
+  expect(caps.cashCaps[2]).toBeCloseTo(6021168.6542649455,2)
+ })
+ it("bloqueia venda casada positiva sem subgrupo correspondente",()=>{
+  expect(buildOtbAutomaticReference238({baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders:openOrders(),tiedSales:{...tiedSales,entries:1,total:100,rows:[{name:"NAO CADASTRADO",month:months[1],amount:100,reason:"teste",updated:"2026-11-24"}]}}).state).toBe("indisponivel")
+ })
+})
+
+it("reserva parcelas existentes antes da trava e não aumenta a verba por causa da reserva",()=>{
+ const input={baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders:openOrders(),tiedSales}
+ const base=buildOtbAutomaticReference238(input)
+ const stressed=buildOtbAutomaticReference238({...input,existingOrderCalendar:{state:"conectado",base:input.baseDate,itemCount:1,pendingValue:50000000,assumedArrivalItems:1,explicitArrivalItems:0,termsToReview:0,weeks:[],months:months.map((month,i)=>({month,amount:i===0?50000000:0,installments:i===0?1:0}))}})
+ expect(base.state).toBe("referencia_parcial")
+ expect(stressed.state).toBe("referencia_parcial")
+ if(stressed.state!=="referencia_parcial")throw Error(stressed.reason)
+ expect(stressed.cash.cashCaps).toEqual([0,0,0])
+ expect(stressed.existingOrderReserve?.total).toBe(50000000)
+ expect(stressed.authorizesPurchases).toBe(false)
+ expect(buildOtbAutomaticReference238({...input,existingOrderCalendar:{state:"indisponivel",reason:"teste"}}).state).toBe("indisponivel")
+})
+
+it("despesas e investimentos ficam na reserva de caixa, não viram falta de subgrupo físico",()=>{
+ const orders=openOrders()
+ if(orders.state!=="conectado")throw Error("carteira ausente")
+ orders.groups.push({name:"5.DESPESAS / FRETE",items:1,pending:1000,prior:1000,recorded:[0,0,0]},{name:"6.INVESTIMENTO / ATIVOS",items:1,pending:2000,prior:2000,recorded:[0,0,0]})
+ orders.items+=2;orders.pending+=3000
+ const input={baseDate:"2026-11-24",preview:preview(),forecast:forecast(),references:refs,orders,tiedSales}
+ const calendar={state:"conectado" as const,base:input.baseDate,itemCount:orders.items,pendingValue:orders.pending,assumedArrivalItems:0,explicitArrivalItems:orders.items,termsToReview:0,weeks:[],months:months.map((month,i)=>({month,amount:i===0?orders.pending:0,installments:i===0?orders.items:0}))}
+ const result=buildOtbAutomaticReference238({...input,existingOrderCalendar:calendar})
+ if(result.state!=="referencia_parcial")throw Error(result.reason)
+ expect(result.orderSummary.unmatchedSubgroups).toBe(0)
+ expect(result.existingOrderReserve?.total).toBe(orders.pending)
+ expect(result.orderSummary.unmappedItems).toBe(1)
+ expect(result.limitations.join(" ")).toContain("despesas/investimentos")
+ const incomplete=buildOtbAutomaticReference238({...input,existingOrderCalendar:{...calendar,itemCount:orders.items-1}})
+ if(incomplete.state!=="referencia_parcial")throw Error(incomplete.reason)
+ expect(incomplete.orderSummary.unmatchedSubgroups).toBe(2)
 })

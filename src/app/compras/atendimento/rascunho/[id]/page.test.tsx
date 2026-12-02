@@ -6,7 +6,7 @@ vi.mock("next/server",()=>({connection:async()=>undefined}))
 vi.mock("@/lib/supabase/server",()=>({
   createSupabaseServerClient:async()=>({
     auth:{getUser:async()=>({data:{user:{email:"master@sosal.com.br"}},error:null})},
-    rpc:async()=>({
+    rpc:async(name:string)=>name!=="fn_compras_cotacao_rascunho_detalhar_238"?{error:null,data:name==="fn_gestao_pedido_financeiro_status"?{reserva:null,caixa:false,projecao:false,limite:false}:[]}:({
       error:state.denied?{code:"42501"}:null,
       data:{
         source:"COTACAO_RASCUNHO_238",id:42,filial:"BDS",total:195.75,
@@ -31,7 +31,9 @@ describe("detalhamento da cotação salva 2.3.8",()=>{
     expect(screen.getByRole("table")).toHaveTextContent("Fornecedor teste")
     expect(screen.getByRole("table")).toHaveTextContent("30/60")
     expect(screen.getByText("R$ 195,75")).toBeInTheDocument()
-    expect(screen.getByText(/Cotação salva não é autorização/)).toBeInTheDocument()
+    expect(screen.getByText(/não representa pedido enviado ou aprovado/)).toBeInTheDocument()
+    expect(screen.getByRole("heading",{name:/Compromissos financeiros/})).toBeInTheDocument()
+    expect(screen.queryByRole("button",{name:/Aprovar e reservar verba/})).not.toBeInTheDocument()
   })
   it("nega acesso e não vaza itens se a RPC retornar erro",async()=>{
     state.denied=true

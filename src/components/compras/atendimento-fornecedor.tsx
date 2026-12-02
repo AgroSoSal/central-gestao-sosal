@@ -1,6 +1,7 @@
 "use client"
+import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -13,6 +14,7 @@ import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-com
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
+import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
 
 export type AttendanceProduct = {
@@ -28,7 +30,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -49,9 +51,11 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[]}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
+  const inFlight=useRef(false)
+  const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
@@ -90,10 +94,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const meses=(Number(competencia.slice(0,4))-2026)*12+Number(competencia.slice(5,7))-11
     const dentroDoPlano=meses>=0&&meses<6
     const observado=ddeObservado.find(o=>o.grupo_subgrupo===p.grupo_subgrupo)?.dde_observado??null
-    const target=metaAlvo!==null?metaAlvo:
+    const target=metaAlvo!==null?metaAlvo:strictPlan?null:
       posicaoConectada&&dentroDoPlano&&objetivo!==null
         ?ddePlanejado(observado,objetivo,PROGRESSO_DDE_ZACARINI_237[meses]):null
-    const metaSource=metaAlvo!==null?"Meta combinada · Plano de Estoque":
+    const metaSource=metaAlvo!==null?meta?.origem||"Meta combinada · Plano de Estoque":
       target!==null?"DDE observado → meta da linha · Plano de Estoque":"Fonte do DDE pendente"
     const observedSales=num(p.venda_qtde_90d)
     const sales=observedSales===null?null:observedSales/90
@@ -110,15 +114,19 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const quote=canCalculate?negotiatedPurchase(qty,cost,pct,num(p.preco_venda_medio)):null
     const isMerchandise=!!p.grupo_subgrupo && /^[1-4]\./.test(p.grupo_subgrupo)
     return { p,target,metaSource,sales,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty }
-  }),[products,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount])
+  }),[products,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
   const supplierPriority=useMemo(()=>rankSuppliersByNeed(entries.map(({p,suggest})=>({
     code:p.produto_cod,supplier:p.fornecedor,line:p.linha,
     stock:num(p.estoque_qtde),sales90d:num(p.venda_qtde_90d),
     suggestedQuantity:suggest,lastCost:num(p.ultimo_custo),
   }))),[entries])
   const chosen=entries.filter(x=>x.qty>0)
-  const invalid=chosen.some(x=>!x.quote||!x.isMerchandise)
+  const quantidadeOrfa=Object.entries(quantities).some(([code,qty])=>qty.trim()!==""&&Number(qty)!==0&&!entries.some(x=>x.p.produto_cod===code))
+  const invalid=entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||!x.isMerchandise)||quantidadeOrfa
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
+  const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
+  const referenceMonth=referenceRows[0]?.month
+  const lineSpent=(line:number)=>chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const units=chosen.reduce((sum,x)=>sum+x.qty,0)
   const qtdParcelas=Number(numeroParcelas)
   const primeiro=Number(primeiraParcela)
@@ -149,24 +157,27 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     ?manualScenario.dailyCost!==null&&manualScenario.dailyCost>0&&manualScenario.releaseDate!==null
       &&manualScenario.cashLimits.length>0&&testLines.every(line=>manualScenario.lineBudgets[line]!==undefined)
     :testCost!==null&&testCost>0&&validTestDate(testReleaseDate)!==null&&testCash!==null&&testBudgetsValid
+  const cashPreview=otbReference?.state==="referencia"?otbReference.cashPreview:null
+  const realDailyCost=selectedDailyCost2314(chosen.map(x=>({code:String(x.p.produto_cod),group:x.p.grupo_subgrupo})),projectedCosts)
+  const referenceLimits=cashPreview&&forecast?.installments.every(p=>p.dueDate<=cashPreview.endDate)?cashPreview.limits:null
   const conferencia=validarAtendimento({
     tipo:"Mercadoria",valor:amount,
     diasPMP:forecast?.paymentDays.length
       ?forecast.paymentDays.reduce((s,d)=>s+d,0)/forecast.paymentDays.length:null,
     // Excel AD63 = custo diário PREVISTO. CMV histórico 90d não substitui a previsão.
-    custoDiarioPrevisto:testMode?(manualMode?manualScenario.dailyCost:testCost):null,
+    custoDiarioPrevisto:testMode?(manualMode?manualScenario.dailyCost:testCost):realDailyCost,
     primeiroVencimento:forecast?.installments.map(p=>p.dueDate).sort()[0]??null,
-    primeiraDataLiberada:testMode?(manualMode?manualScenario.releaseDate:validTestDate(testReleaseDate)):null,
+    primeiraDataLiberada:testMode?(manualMode?manualScenario.releaseDate:validTestDate(testReleaseDate)):cashPreview?.firstDueMonth??null,
     parcelas:forecast?.installments.map(p=>({vencimento:p.dueDate,valor:p.amount}))??[],
     // Teto uniforme por vencimento APENAS em teste; a OTB oficial usa 26 semanas.
     limitesAcumulados:testMode?(manualMode
       ?manualScenario.cashLimits.length?manualScenario.cashLimits:null
-      :testCash!==null?forecast?.installments.map(p=>({data:p.dueDate,limite:testCash}))??null:null):null,
+      :testCash!==null?forecast?.installments.map(p=>({data:p.dueDate,limite:testCash}))??null:null):referenceLimits,
     verbasPorLinha:testMode&&(manualMode||testBudgetsValid)?testLines.map(line=>({
       linha:String(line),valor:chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0),
       saldo:manualMode?manualScenario.lineBudgets[line]??null:validTestAmount(testLineBudget[line]),
-    })):null,
-    quantidadeOrfa:false,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
+    })):!testMode&&otbReference?.state==="referencia"&&otbReference.complete?testLines.map(line=>({linha:String(line),valor:lineSpent(line),saldo:referenceRows.find(r=>r.month===referenceMonth&&r.line===line)?.balance??null})):null,
+    quantidadeOrfa,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
   })
   async function loadManualInputsFromServer() {
     if(manualLoading)return
@@ -218,7 +229,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     deliveryDate:chegadaEstimada||baseDate,terms:termos,
     installmentCount:forecast?.paymentDays.length??qtdParcelas,freight:frete,
     buyer:comprador.trim()||compradorProposto,baseDate,
-    authorized:!testMode&&conferencia.podeGravar,
+    authorized:false,
     items:chosen.map(x=>{
       const rateio=allocation.find(a=>a.code===x.p.produto_cod)
       return {code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
@@ -230,11 +241,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     try { await navigator.clipboard.writeText(texto);setNotice("Texto copiado. Rascunho: confira a autorização antes de enviar.") }
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
-  async function saveDraft() {
-    if (saving || invalid || chosen.length === 0) return
+  async function saveDraft(operational=false) {
+    if (inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
+    if(operational&&(!singleSupplier||!["CIF","FOB"].includes(frete)||!chegadaEstimada||forecast?.status!=="projetado"||amount<=0||(branch==="REDE"&&allocation.some(a=>!a.parts||a.parts.reduce((s,v)=>s+v,0)!==a.qty)))){setNotice("Confira fornecedor, frete, chegada, condição de pagamento e rateio da rede.");return}
     const client=createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
-    setSaving(true);setNotice("")
+    inFlight.current=true;setSaving(true);setNotice("")
     try {
       const itens=chosen.map(({p,qty,cost})=>{
         const rateio=allocation.find(a=>a.code===p.produto_cod)
@@ -251,6 +263,18 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           rateio_filiais:rateio?.parts??null,
         }
       })
+      if(operational){
+        const payload=JSON.stringify({branch,itens,observacao:notes.trim()||null})
+        if(operationRequest.current&&operationRequest.current.payload!==payload){setNotice("Existe uma tentativa anterior com outros dados. Confira a lista de pedidos antes de iniciar outra operação.");return}
+        operationRequest.current??={key:crypto.randomUUID(),payload}
+        const result=await client.rpc("fn_gestao_pedido_operacional_criar",{p_requisicao:operationRequest.current.key,p_filial:branch,p_itens:itens,p_observacao:notes.trim()||null})
+        if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
+        const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
+        if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
+        setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
+        router.push("/compras/atendimento/rascunho/"+saved.cotacao_id)
+        return
+      }
       const {data,error}=await client.rpc("fn_compras_salvar_cotacao_rascunho",{
         p_filial:branch,p_itens:itens,p_observacao:notes.trim()||null,
       })
@@ -258,7 +282,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setNotice("Rascunho #"+String(data)+" salvo no Supabase. Nenhum pedido foi enviado ao SISCOM.")
       router.refresh()
     } catch { setNotice("Falha na conexão. Confirme a lista de rascunhos antes de repetir.") }
-    finally {setSaving(false)}
+    finally {inFlight.current=false;setSaving(false)}
   }
   return <section className="space-y-5">
     <div className="grid gap-3 sm:grid-cols-3">
@@ -302,7 +326,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <input type="date" value={deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
         </label>
       </div>
-      <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas combinadas por subgrupo vêm do Plano de Estoque 2.3.7. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>
+      <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>
     </div>
     <div className="erp-surface overflow-x-auto rounded-2xl">
       <table className="min-w-[1260px] w-full text-left text-xs">
@@ -368,11 +392,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="rounded-xl border border-white/10 p-4"><p className="text-[11px] text-slate-400">Condição financeira</p><p className="mt-2 text-sm font-bold">{forecast?.status==="projetado"?"Parcelas simuladas":forecast?.status==="isento"?"Sem cobrança":"Conferir condições"}</p></div>
         </div>
         {forecast?.installments.length?<div className="mt-4 flex flex-wrap gap-2">{forecast.installments.map(p=><div key={p.number} className="rounded-lg border border-cyan-300/20 bg-cyan-400/5 p-3 text-xs"><p className="text-slate-400">Parcela {p.number} · {p.dueDate}</p><p className="mt-1 font-bold text-cyan-200">{money.format(p.amount)}</p></div>)}</div>:null}
-        {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Custo inválido ou item sem grupo de mercadorias 1–4. Revise antes de continuar.</div>}
+        {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Quantidade ou custo inválido, produto sem cadastro ou item fora dos grupos de mercadorias 1–4. Revise antes de continuar.</div>}
         {forecast?.status==="conferir"&&<div role="alert" className="mt-4 text-xs text-amber-200">{forecast.issue}</div>}
         <section className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/[.06] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h3 className="text-sm font-bold text-amber-100">Conferência financeira com premissas manuais</h3><p className="mt-1 text-[11px] text-slate-300">Use para testar a lógica enquanto a Projeção 12M e o saldo oficial da OTB não estão homologados.</p></div>
+            <div><h3 className="text-sm font-bold text-amber-100">Conferência financeira com premissas manuais</h3><p className="mt-1 text-[11px] text-slate-300">Use apenas para simular condições diferentes dos dados reais do Supabase.</p></div>
             <button type="button" aria-pressed={testMode} onClick={()=>setTestMode(old=>!old)} className="rounded-lg border border-amber-400/40 bg-amber-300/10 px-4 py-2 text-xs font-bold text-amber-100">{testMode?"Encerrar conferência de teste":"Ativar conferência financeira de teste"}</button>
           </div>
           {testMode&&<div role="status" aria-label="Conferência financeira de teste" className="mt-4 rounded-lg border border-amber-400/30 bg-[#1c1d20] p-4">
@@ -404,7 +428,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </section>
         <div className="mt-5 rounded-xl border border-white/10 bg-[#0a1c30] p-5">
           <h3 className="text-sm font-bold text-white">Verificação de pedido · K22 a K27</h3>
-          <p className="mt-1 text-[11px] leading-5 text-slate-400">As cinco conferências usam as mesmas condições da planilha. Pendente indica uma fonte ainda não homologada no Supabase, nunca aprovação implícita. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
+          {otbReference&&<div className="my-4 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">Saldo por linha · referência OTB</h3>{otbReference.state==="indisponivel"?<p className="mt-2 text-xs text-amber-200">{otbReference.reason}</p>:<><p className="mt-2 text-xs text-amber-200">{otbReference.complete?"Cálculo automático compartilhado da OTB.":"Cobertura parcial; consulte os avisos antes de usar o saldo."} Valores do primeiro mês menos o pedido atual; venda casada não é presumida.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[680px] text-xs"><thead><tr>{["Linha","Saldo bruto","Gravado","Excesso","Saldo antes","Pedido atual","Saldo depois"].map(t=><th key={t} className="p-2 text-left">{t}</th>)}</tr></thead><tbody>{referenceRows.filter(r=>r.month===referenceMonth).map(r=><tr key={r.line}><td className="p-2">{r.line}</td>{[r.released+r.tiedSales,r.recorded,r.excess,r.balance,lineSpent(r.line),r.balance-lineSpent(r.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div><details className="mt-3 text-xs text-slate-400"><summary>Saldo dos três meses e limitações</summary>{referenceRows.map(r=><p key={r.month+"-"+r.line}>{r.month.slice(0,7)} · Linha {r.line}: {money.format(r.balance)}</p>)}{otbReference.warnings.map((w,i)=><p key={i}>{w}</p>)}</details></>}</div>}
+         <p className="mt-1 text-[11px] leading-5 text-slate-400">K22 usa CMV projetado por SKU (AD63). K23 usa o primeiro mês com vencimento na projeção; K24 usa limite semanal calculado de 26 semanas. Parcelas fora desse horizonte ficam pendentes. Nenhuma conferência autoriza emissão. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
           <div className="mt-4 space-y-2">
             {conferencia.validacoes.map(c=><div key={c.celula} className="flex items-start gap-3 rounded-lg border border-white/10 px-3 py-2 text-xs">
               <span className="w-10 shrink-0 font-mono font-bold text-cyan-300">{c.celula}</span>
@@ -414,13 +439,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="mt-4 border-t border-white/10 pt-4 text-sm font-bold">
             <span className={conferencia.podeGravar?"text-emerald-300":"text-amber-200"}>
               {testMode?(conferencia.podeGravar?"TESTE: as fórmulas permitiriam gravar — aprovação real bloqueada":"TESTE: revise as premissas; aprovação real bloqueada"):
-                conferencia.decisao==="pode_gravar"?"✔ PODE GRAVAR O PEDIDO":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
+                conferencia.decisao==="pode_gravar"?"✔ REGRAS K22–K26 ATENDIDAS — PODE GRAVAR":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
             </span>
           </div>
         </div>
         {mensagens&&<div className="mt-5 space-y-3 rounded-xl border border-cyan-300/20 bg-[#081e2f] p-4">
           <h3 className="text-sm font-bold text-cyan-200">Mensagens do pedido · AO6 / AW6 / AW8</h3>
-          <p className="text-[11px] text-amber-200">Até a liberação de caixa e OTB, os textos são rascunhos de negociação, não pedidos autorizados.</p>
+          <p className="text-[11px] text-amber-200">Textos da negociação conforme os itens e as condições informados; o envio permanece sob controle do comprador.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={()=>copiar(mensagens.whatsapp)} className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-200">Copiar mensagem WhatsApp</button>
             <button type="button" onClick={()=>copiar(mensagens.email)} className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-200">Copiar corpo do e-mail</button>
@@ -432,11 +457,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
           </label>
-          <button type="button" onClick={saveDraft} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho no Supabase"}</button>
+          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho no Supabase"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button>
+          <p className="basis-full text-xs leading-5 text-slate-400">A gravação registra o pedido interno e compromete o saldo de planejamento da OTB, sem homologação extra. Os avisos K22–K27 permanecem visíveis. O lançamento no SISCOM continua separado.</p>
           {notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           <p className="text-[11px] text-slate-400">Rascunho auditável de negociação. Não aprova verba, não grava pedido nem atualiza o SISCOM.</p>
         </div>
-        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> A Zacarini exige caixa disponível em cada vencimento, verba livre da linha e validação da Projeção 12M. Como essa homologação ainda está pendente no Supabase, esta simulação NÃO autoriza gravar pedidos no SISCOM.</div>
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Salve o rascunho para revisar condições; a gravação do pedido interno compromete o saldo. O SISCOM não recebe lançamento automático.</div>
       </>}
       {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p><Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link></div>)}</div></div>}
       <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>

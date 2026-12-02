@@ -59,7 +59,7 @@ export function dashboardReference(rows: readonly DashboardReferenceRow[], codig
   // A versão efetiva da carga é única para toda a consulta. Nunca misturar
   // premissas 2.3.8 com meses/linhas antigos da 2.3.7 para fechar 12M.
   // Sem uma carga 2.3.8, a base legada continua identificada como 2.3.7.
-  const version = rows.some(row => row.versao === "2.3.8") ? "2.3.8" : "2.3.7"
+  const version = rows.some(row => row.versao === "2.3.14" && row.codigo === codigo) ? "2.3.14" : rows.some(row => row.versao === "2.3.8") ? "2.3.8" : "2.3.7"
   const candidates = rows.filter(row => row.codigo === codigo &&
     row.competencia === competencia && row.versao === version)
   if (candidates.length !== 1) return absent

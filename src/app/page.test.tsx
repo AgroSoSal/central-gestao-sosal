@@ -27,6 +27,6 @@ describe("Workspace Só Sal", () => {
       expect(card.querySelector('img[src*="sosal-logo.png"]')).not.toBeNull()
       expect(card.querySelector('img[src*="sosal-mascot.png"]')).toBeNull()
     }
-    expect(screen.getByRole("link", { name: /abrir/i })).toHaveAttribute("href", "/compras")
+    expect(screen.getAllByRole("link", { name: /abrir/i }).map(link => link.getAttribute("href"))).toContain("/compras")
   })
 })

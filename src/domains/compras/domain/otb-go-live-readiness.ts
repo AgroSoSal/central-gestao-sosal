@@ -29,6 +29,8 @@ export type OtbGoLiveStatus = {
   }
   pendencias: { tipo: string; conta: string | null; descricao: string }[]
   teto_otb_autorizado: boolean
+  certificado_calculo?: {id:number;vigente:boolean;aprovado_em:string}|null
+  ateste_atual?: {certificado:boolean;contas:number;confirmadas:number;auditadas:number}
   ressalva: string
 }
 export type OtbGoLiveAssessment = {
@@ -58,6 +60,16 @@ export function assessOtbGoLive(data: OtbGoLiveStatus | null): OtbGoLiveAssessme
       typeof item.descricao !== "string")) {
     return { available: false, safeToRelease: false, blockers: ["A verificação protegida do Supabase está indisponível ou inconsistente."] }
   }
+  // A certificação atual é uma aprovação documentada do cálculo integral.
+  // Auditorias históricas permanecem visíveis, mas não são um segundo
+  // bloqueio quando todas as contas ATUAIS foram atestadas e auditadas.
+  if(data.certificado_calculo?.vigente===true&&data.ateste_atual?.certificado===true&&
+     data.ateste_atual.contas>0&&data.ateste_atual.contas===data.caixa.contas&&
+     data.ateste_atual.confirmadas===data.ateste_atual.contas&&data.ateste_atual.auditadas===data.ateste_atual.contas&&
+     data.caixa.caixa_oficial_conciliado&&data.caixa.conciliadas===data.caixa.contas&&
+     data.caixa.saldos===data.caixa.contas&&data.caixa.faltando_extrato===0&&
+     data.pendencias.length===0&&data.projecao.horizonte_completo&&data.projecao.linhas_homologadas===12&&data.teto_otb_autorizado)
+    return {available:true,safeToRelease:true,blockers:[]}
   const blockers: string[] = []
   if (!data.caixa.caixa_oficial_conciliado || data.caixa.contas === 0 ||
     data.caixa.saldos !== data.caixa.contas || data.caixa.conciliadas !== data.caixa.contas ||

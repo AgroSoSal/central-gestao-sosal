@@ -15,6 +15,7 @@ import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PurchaseStatus } from "@/components/compras/purchase-status"
 import { purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
 import { LoadingState } from "@/components/shared/mascot-loader"
+import {PurchaseQualityPanel} from "@/components/compras/purchase-cash-exposure-panel"
 
 type SearchParams = Record<string, string | string[] | undefined>
 type Props = { searchParams: Promise<SearchParams> }
@@ -141,6 +142,8 @@ export async function ComprasContent({ searchParams }: Props) {
   const manageHref = purchaseFilteredHref("/compras/gerenciar", filters)
   const followUpHref = purchaseFilteredHref("/compras/follow-up", filters)
   const forecastHref = purchaseFilteredHref("/compras/previsao", filters)
+  const branchCodes: Record<string,string> = {"SO SAL":"BDS","CAMPO GRANDE":"CG","RIO VERDE":"RIO","COXIM":"CX","PEDRO GOMES":"PG","ANASTACIO":"AN"}
+  const newOrderHref = "/compras/atendimento?" + new URLSearchParams({novo:"1",filial:branchCodes[loja]??"REDE"})
 
   // A função PostgreSQL exige JWT válido e profile Master ativo, devolvendo apenas leitura.
   // A nova RPC devolve a conciliação calculada em contexto completo, nunca
@@ -197,6 +200,9 @@ export async function ComprasContent({ searchParams }: Props) {
     )
   }
 
+  const [quality,operacionais]=await Promise.all([supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),supabase.rpc("fn_gestao_pedidos_operacionais_listar",{p_limite:100})])
+  const internos=operacionais.error?null:Array.isArray(operacionais.data)?operacionais.data as {id:number;cotacao_id:number;filial:string;competencia:string;total:number|string;fornecedor:string;itens:number;estado:string;pedido_siscom:string|null;registrado_em:string}[]:null
+  const situacoes:Record<string,string>={REGISTRADO:"Gravado · comprometido na OTB",RESERVA_FINANCEIRA:"Verba reservada",VINCULADO_SISCOM:"Vinculado ao SISCOM",CANCELADO:"Cancelado",DEVOLVIDO:"Devolvido"}
   const rows = (data ?? []) as PurchaseItem[]
   const summary = rows[0]
   const items = rows.filter((row) => row.pedido !== null)
@@ -248,13 +254,15 @@ export async function ComprasContent({ searchParams }: Props) {
               <span className="inline-flex items-center gap-2"><CalendarDays size={14} className="text-cyan-300" /> NFs atualizadas até {dateBR(summary?.ultima_entrada ?? null)}</span>
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#0b1e30]/80 px-5 py-4 shadow-[inset_0_1px_rgba(255,255,255,.07)] backdrop-blur-md">
+          <div className="flex flex-col gap-3"><Link href={newOrderHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 text-sm font-bold text-white hover:brightness-110"><ShoppingCart size={18} /> + Novo pedido</Link><p className="max-w-64 text-xs text-slate-300">Monte, confira e grave o pedido interno. A autorização financeira permanece separada.</p><div className="rounded-2xl border border-white/10 bg-[#0b1e30]/80 px-5 py-4 shadow-[inset_0_1px_rgba(255,255,255,.07)] backdrop-blur-md">
             <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400"><Database size={13} /> Origem de dados</p>
             <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-100"><span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" /> Supabase · SISCOM RPA</p>
-          </div>
+          </div></div>
         </div>
       </section>
 
+      <section className="erp-surface rounded-2xl p-5 sm:p-7" aria-label="Pedidos internos"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Pedidos internos</h2><p className="mt-2 text-xs text-slate-400">Últimos 100 registros operacionais. Não são somados aos pedidos importados; acompanhe situação, reserva e vínculo no detalhe.</p></div><Link href={newOrderHref} className="rounded-xl bg-cyan-700 px-4 py-3 text-sm font-bold">Novo pedido</Link></div>{internos===null?<p className="mt-4 text-sm text-amber-200">Consulta indisponível.</p>:internos.length===0?<p className="mt-4 text-sm text-slate-400">Nenhum pedido interno gravado.</p>:<div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-xs"><thead><tr>{["Pedido interno","Filial","Fornecedor","Itens","Valor","Situação","SISCOM","Registrado em"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{internos.map(i=><tr key={i.id}><td className="p-3"><Link className="font-bold text-cyan-300 underline" href={`/compras/atendimento/rascunho/${i.cotacao_id}`}>#{i.id}</Link></td><td className="p-3">{i.filial}</td><td className="p-3">{i.fornecedor}</td><td className="p-3">{i.itens}</td><td className="p-3 tabular-nums">{brl.format(Number(i.total))}</td><td className="p-3">{situacoes[i.estado]??i.estado}</td><td className="p-3">{i.pedido_siscom??"—"}</td><td className="p-3">{dateTimeBR(i.registrado_em)}</td></tr>)}</tbody></table></div>}</section>
+      <PurchaseQualityPanel raw={quality.error?null:quality.data}/>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores de compras">
         <Metric label="Itens de pedidos" value={<AnimatedMetricValue value={total} format="integer" />} footnote="Registros correspondentes aos filtros" icon={Boxes} delay={140} />
         <Metric label="Pedidos distintos" value={<AnimatedMetricValue value={num(summary?.total_pedidos)} format="integer" />} footnote="Número de pedido por filial" icon={ClipboardList} delay={210} />

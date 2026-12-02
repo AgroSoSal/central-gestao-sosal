@@ -1,3 +1,4 @@
+import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -6,11 +7,15 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { ComprasExecutiveDashboard } from "@/components/compras/compras-executive-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import type { DashboardReferenceRow, DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import type { ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
 import type { ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import type { RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
 import type { DdePlanRow } from "@/domains/compras/domain/dashboard-goals-and-dde-237"
+
+import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 
 type Props = { searchParams: Promise<{ mes?: string }> }
 
@@ -48,35 +53,42 @@ async function Content({ searchParams }: Props) {
     ? params.mes : now.month
   const competencia = `${month}-01`
 
-  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan] = await Promise.all([
+  const [config, sales, position, stock, bank, weeks, months, ordersQuality, recovery, ddePlan, monthlyPlans, googleGoals, overduePayables] = await Promise.all([
     supabase.rpc("fn_compras_dashboard_config_237"),
     supabase.rpc("fn_compras_dashboard_vendas_237", { p_competencia: competencia }),
     supabase.rpc("fn_compras_dashboard_posicao_237"),
     supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: now.today }),
-    supabase.rpc("fn_otb_extratos_posicao_237"),
-    supabase.rpc("fn_compras_dashboard_agenda_26s_237", { p_inicio: now.today }),
-    supabase.rpc("fn_otb_agenda_contratada_12m_237", { p_inicio: `${now.month}-01` }),
+    supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:now.today}),
+    supabase.rpc("fn_compras_agenda_26s_2314", { p_inicio: now.today }),
+    supabase.rpc("fn_compras_agenda_12m_2314", { p_inicio: `${now.month}-01` }),
     supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),
     supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: now.today }),
     supabase.rpc("fn_compras_plano_estoque_237", { p_busca: null, p_competencia: competencia,
       p_pagina: 1, p_tamanho: 100 }),
+    supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:now.month+"-01",p_fim:addPlanMonths(now.month+"-01",11)}),
+    supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",`${month.slice(0,4)}-01-01`).lte("competencia",competencia),
+    supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:now.today}),
   ])
 
   return <ComprasExecutiveDashboard
     month={month}
+    googleGoals={googleGoals.error ? [] : (googleGoals.data ?? []) as GoogleMetaRow[]}
+    monthlyPlans={monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]}
     email={user.email ?? ""}
-    referenceRows={config.error ? [] : (config.data ?? []) as DashboardReferenceRow[]}
+    referenceRows={config.error ? [] : withZacarini2314((config.data ?? []) as DashboardReferenceRow[])}
     salesRows={sales.error ? [] : (sales.data ?? []) as DashboardSalesRow[]}
     shopPositions={position.error ? [] : position.data ?? []}
     stockRows={stock.error ? [] : stock.data ?? []}
     bankRows={bank.error ? [] : bank.data ?? []}
     today={now.today}
+    pastDuePayables={readOverduePayables2314(overduePayables.data,overduePayables.error,now.today,weeks.error?null:weeks.data?.[0]?.ultima_importacao_pagar)?.amount??null}
     contractedWeeks={weeks.error ? [] : (weeks.data ?? []) as ContractedWeek[]}
     contractedMonths={months.error ? [] : (months.data ?? []) as ContractedMonth[]}
     pendingOrdersQuality={ordersQuality.error ? null : (ordersQuality.data?.[0] ?? null)}
     recoveryRows={recovery.error ? [] : (recovery.data ?? []) as RecoverableReceivablesLine[]}
     ddePlanRows={ddePlan.error ? [] : (ddePlan.data ?? []) as DdePlanRow[]}
     errors={{
+      metasGoogle: googleGoals.error?.message ?? null,
       premissas: config.error?.message ?? null, vendas: sales.error?.message ?? null,
       posicao: position.error?.message ?? null, estoque: stock.error?.message ?? null,
       extratos: bank.error?.message ?? null,

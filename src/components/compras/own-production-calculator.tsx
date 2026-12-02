@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react"
 import { Calculator, ClipboardCopy, Save } from "lucide-react"
 import { calculateOwnProductionCost } from "@/domains/compras/domain/stock-liquidation"
+import {productionWeightWarning} from "@/domains/compras/domain/own-production-reference-2314"
 import type { OwnProductionReference237 } from "@/domains/compras/domain/own-production-reference-237"
 import { saveOwnProductionDraft, type OwnProductionSaveState } from "@/app/compras/producao-propria/actions"
 
@@ -62,7 +63,7 @@ export function OwnProductionCalculator({products,drafts=[],references=[],saving
         <textarea name="observacao" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Fonte do peso, negociação, fornecedor e responsável pela conferência" className="erp-field mt-2 w-full p-3"/>
       </label>
       <p className="mt-3 text-xs text-slate-400">{savedDraft?`Rascunho cadastrado em ${new Date(savedDraft.atualizado_em).toLocaleString("pt-BR")}. Se alterar e salvar, será criada outra versão auditada.`:"Produto sem parâmetros técnicos cadastrados."}</p>
-      {reference&&<div role="note" className="mt-4 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-4 text-xs leading-6 text-cyan-100"><strong>Referência do Alex · Gestão Zacarini 2.3.7:</strong> {qty.format(reference.peso_kg)} kg/unidade · custo adicional conjunto de industrialização e frete: <strong>{currency.format(reference.custo_extra_unidade)}/unidade</strong>. Origem: Produção Própria!{reference.origem_peso}/{reference.origem_custo}. <span className="text-amber-200">Valor histórico de referência, não homologado e não preenchido automaticamente como custo técnico.</span></div>}
+      {reference&&<div role="note" className="mt-4 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-4 text-xs leading-6 text-cyan-100"><strong>Referência do Alex · Gestão Zacarini 2.3.14:</strong> {qty.format(reference.peso_kg)} kg/unidade · custo adicional de referência (R$ 200/t): <strong>{currency.format(reference.custo_extra_unidade)}/unidade</strong>. Origem: Produção Própria!{reference.origem_peso}/{reference.origem_custo}. <span className="text-amber-200">Valor de referência, não homologado. </span>{productionWeightWarning(reference.descricao,reference.peso_kg)&&<p className="mt-1 text-amber-200">{productionWeightWarning(reference.descricao,reference.peso_kg)}</p>}<button type="button" className="mt-2 rounded-lg border border-slate-600 px-3 py-2 font-bold" onClick={()=>{setWeight(String(reference.peso_kg));setIndustrial("0");setFreight("200");setCopied(false)}}>Simular valores da planilha (sem salvar)</button></div>}
       <div className="mt-6 grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-5"><p className="text-[11px] uppercase tracking-wider text-slate-400">Industrialização/un</p><p className="mt-3 text-2xl font-bold text-cyan-200">{unitIndustrial===null?"—":currency.format(unitIndustrial)}</p></div>
         <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-5"><p className="text-[11px] uppercase tracking-wider text-slate-400">Custo extra total/un</p><p className="mt-3 text-2xl font-bold text-white">{extra===null?"—":currency.format(extra)}</p></div>

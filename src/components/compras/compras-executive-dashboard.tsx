@@ -7,10 +7,13 @@ import { GroupedBarsChart, PerformanceGauge, ProjectionChart } from "@/component
 import { DASHBOARD_BLOCKS, dashboardReference, metricWithTarget, summarizeDashboardSales,
   type DashboardReferenceRow, type DashboardSalesRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
+import type { MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
 import { resolveReceivablesRecovery, type RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
 import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
 import { accumulatedSalesTarget, accumulatedBudgetValue, summarizeDdePlanCoverage, type DdePlanRow } from "@/domains/compras/domain/dashboard-goals-and-dde-237"
+
+import { googleMetaMonth, googleMetaAccumulated, type GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 
 type Position = { filial: string; estoque_custo: number | string | null; cmv_90d: number | string | null;
   dde_observado: number | string | null; carteira_aberta: number | string | null;
@@ -22,10 +25,11 @@ type PendingOrdersQuality = { itens_pendentes: number | string; pedidos_pendente
   itens_sem_previsao: number | string; itens_sem_condicao: number | string;
   itens_com_previsao_futura: number | string; data_pedido_mais_antigo: string | null;
   ultima_conciliacao: string | null }
-type Props = { month: string; today: string; email: string; referenceRows: DashboardReferenceRow[]; salesRows: DashboardSalesRow[];
+type Props = { googleGoals?: GoogleMetaRow[]; monthlyPlans?: MonthlyPlan[] | null; month: string; today: string; email: string; referenceRows: DashboardReferenceRow[]; salesRows: DashboardSalesRow[];
   shopPositions: Position[]; stockRows: Stock[]; bankRows: BankPositionRow[];
   contractedWeeks: ContractedWeek[]; contractedMonths: ContractedMonth[];
   recoveryRows: RecoverableReceivablesLine[];
+  pastDuePayables?:number|null;
   ddePlanRows?: DdePlanRow[];
   pendingOrdersQuality?: PendingOrdersQuality | null;
   errors: Record<string, string | null> }
@@ -75,17 +79,24 @@ function Indicator({ label, value, target, note }: { label: string; value: strin
   </div>
 }
 
-export function ComprasExecutiveDashboard({ month, today, email, referenceRows, salesRows, shopPositions,
-  stockRows, bankRows, contractedWeeks, contractedMonths, recoveryRows, ddePlanRows = [], pendingOrdersQuality, errors }: Props) {
+export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, today, email, referenceRows, salesRows, shopPositions,
+  stockRows, bankRows, contractedWeeks, contractedMonths, recoveryRows, pastDuePayables, ddePlanRows = [], pendingOrdersQuality, errors }: Props) {
   const date = `${month}-01`
   const totals = summarizeDashboardSales(salesRows)
   const activeTargets = [...Array.from({ length: 4 }, (_, i) => dashboardReference(referenceRows, `meta_linha_${i + 1}`, date)),
     ...shops.map(s => dashboardReference(referenceRows, `meta_loja_${s.id}`, date))]
   const haveAllTargets = activeTargets.every(t => t.valor !== null)
-  const targetMonth = haveAllTargets ? activeTargets.slice(0, 4).reduce((sum, t) => sum + (t.valor ?? 0), 0) : null
+  const googleMonth = googleGoals === undefined ? null : googleMetaMonth(googleGoals,date)
+  const targetMonth = googleMonth ? googleMonth.target : haveAllTargets ? activeTargets.slice(0, 4).reduce((sum, t) => sum + (t.valor ?? 0), 0) : null
+  const salesGoal = (source?: string, line?: number) => googleGoals === undefined
+    ? dashboardReference(referenceRows,source ? `meta_loja_${source}` : `meta_linha_${line}`,date)
+    : {valor:googleMetaMonth(googleGoals,date,source,line).target,estado:"referencia" as const,origem:"Google Sheets · metas registradas"}
+  const annualGoal = (source?: string, line?: number) => googleGoals === undefined
+    ? accumulatedSalesTarget(referenceRows,[source ? `meta_loja_${source}` : `meta_linha_${line}`],month)
+    : googleMetaAccumulated(googleGoals,month,source,line)
   const salesRatio = metricWithTarget(errors.vendas ? null : totals.vendidoMes,
-    { valor: targetMonth, estado: haveAllTargets ? "referencia" : "indisponivel", origem: "Dashboard · metas de linha" })
-  const annualLineGoal = accumulatedSalesTarget(referenceRows,[1,2,3,4].map(i=>`meta_linha_${i}`),month)
+    { valor: targetMonth, estado: targetMonth !== null ? "referencia" : "indisponivel", origem: googleMonth ? "Google Sheets" : "Dashboard · metas de linha" })
+  const annualLineGoal = googleGoals === undefined ? accumulatedSalesTarget(referenceRows,[1,2,3,4].map(i=>`meta_linha_${i}`),month) : googleMetaAccumulated(googleGoals,month)
   const annualProgress = metricWithTarget(errors.vendas ? null : totals.vendidoAno,
     { valor: annualLineGoal, estado: annualLineGoal === null ? "indisponivel" : "referencia", origem: "Metas de Vendas · acumulado" })
   const cumulativeMonth = new Date(`${date}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone:"UTC",month:"long" })
@@ -119,11 +130,11 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
   const partialCash = buildPartialCashSeries(errors.extratos ? [] : bankRows,
     errors.agenda26s ? [] : contractedWeeks, errors.agenda12m ? [] : contractedMonths, today)
   const forecast = buildZacariniCashForecast({
-    today, references: errors.premissas ? [] : referenceRows, contracts: partialCash,
+    today, monthlyPlans, references: errors.premissas ? [] : referenceRows, contracts: partialCash,
     stock: errors.estoque ? [] : [1,2,3,4].filter(line => stockByLine.has(line) && !incompleteStockLines.has(line)).map(line => ({
       linha: line, estoque: stockByLine.get(line)!.estoque, cmv90: stockByLine.get(line)!.cmv,
     })),
-    overdue,
+    overdue,pastDuePayables,
   })
   const weeklyContracts = partialCash.state === "parcial"
     ? Array.from({ length: 13 }, (_, i) => ({ label: `S${i+1}`, values: [partialCash.weeklyReceivables[i], partialCash.weeklyPayables[i]] })) : []
@@ -171,14 +182,19 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
 
     {(Object.values(errors).some(Boolean) || referenceRows.length === 0) && <div role="alert" className="rounded-2xl border border-amber-300/25 bg-amber-950/20 p-5 text-sm leading-6 text-amber-100"><AlertTriangle size={18} className="mb-2" /> Algumas fontes ainda não retornaram dados para a dashboard. A tela mantém os blocos correspondentes, mas não presume metas, saldos ou margens. {referenceRows.length === 0 && "As premissas versionadas ainda não estão disponíveis na configuração do Supabase."}</div>}
 
-    <Section id="velocimetros" detail={`Desempenho referente a ${dateLabel}; metas importadas como referência não equivalem a orçamento homologado.`}>
+    <Section id="velocimetros" detail={`Desempenho referente a ${dateLabel}; metas comerciais cadastradas não equivalem a orçamento homologado.`}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <PerformanceGauge label="Vendas do mês" value={salesRatio.percentual} headline={pct(salesRatio.percentual)} detail={`${brl(errors.vendas ? null : totals.vendidoMes)} de ${brl(targetMonth)} · meta de referência`} />
-        <PerformanceGauge label="Vendas no ano" value={annualProgress.percentual} headline={pct(annualProgress.percentual)} detail={`${brl(errors.vendas ? null : totals.vendidoAno)} de ${brl(annualLineGoal)} · Meta acumulada até ${cumulativeMonth} (referência 2026)`} />
+        <PerformanceGauge label="Vendas do mês" value={salesRatio.percentual} headline={pct(salesRatio.percentual)} detail={googleMonth ? `${brl(errors.vendas ? null : totals.vendidoMes)} realizado · ${brl(googleMonth.recorded)} cadastrado no Google Sheets${targetMonth===null?" · cobertura incompleta: atingimento indisponível":""}` : `${brl(errors.vendas ? null : totals.vendidoMes)} de ${brl(targetMonth)} · meta de referência`} />
+        <PerformanceGauge label="Vendas no ano" value={annualProgress.percentual} headline={pct(annualProgress.percentual)} detail={`${brl(errors.vendas ? null : totals.vendidoAno)} de ${brl(annualLineGoal)} · Meta acumulada até ${cumulativeMonth}${googleMonth ? annualLineGoal===null?" · cobertura histórica incompleta":" · Google Sheets" : " (referência 2026)"}`} />
         <PerformanceGauge label="Margem bruta" value={null} headline={errors.vendas ? "—" : pct(totals.margemBruta)} detail="Margem observada nas saídas. Comparação com meta pendente." />
         <PerformanceGauge label="Margem EBITDA" value={null} headline="—" detail={`Orçado na referência: ${pct(budgetMarginEbitda)}; realizado depende de DRE classificada.`} />
         <PerformanceGauge label="Lucro líquido" value={null} headline="—" detail={`Orçado na referência: ${brl(budgetProfit)}; realizado depende de fechamento contábil.`} />
       </div>
+      {googleMonth && <div className="mt-4 rounded-xl border border-cyan-300/20 p-4 text-xs text-slate-300">
+        <strong className="text-cyan-200">Metas comerciais · Google Sheets</strong>
+        <p className="mt-2">Total cadastrado: {brl(googleMonth.recorded)}. Seis filiais e Comercial/Representantes. {googleMonth.missing.length>0 && `Fontes sem competência: ${googleMonth.missing.join(", ")}. `}{googleMonth.review && "Há metas ou categorias a revisar. "}Não se presume zero nem se libera verba de compras com esta fonte.</p>
+        <p className="mt-2">Comercial/Representantes: {brl(googleMetaMonth(googleGoals??[],date,"COMERCIAL").recorded)} · separado das metas individuais das seis lojas.</p>
+      </div>}
     </Section>
 
     <Section id="caixa" title="Caixa: 13 semanas e Projeção 12M" detail="Simulação operacional pelas premissas da Zacarini 2.3.7 e dados atuais do Supabase, sem conexão com a planilha. Ainda não é orçamento aprovado nem caixa conciliado.">
@@ -210,7 +226,7 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
         <p className="mt-3 text-[11px] leading-5 text-amber-200">{decimal.format(number(pendingOrdersQuality.itens_com_previsao_futura) ?? 0)} itens com entrega futura informada · última conciliação {pendingOrdersQuality.ultima_conciliacao?.slice(0,10) ?? "não informada"}. Essas entradas não foram consideradas como estoque disponível nem como verba aprovada.</p>
       </div>}
       <div className="mt-5 rounded-2xl border border-cyan-300/20 bg-cyan-400/[.045] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-cyan-100">Carteira financeira identificada</h3><p className="mt-1 text-[11px] leading-5 text-slate-400">Compromissos financeiros agregados para planejamento. Não representam verba aprovada.</p></div><span className="rounded-full border border-amber-400/20 px-3 py-1 text-[10px] font-bold text-amber-200">Parcial · não libera compras</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-cyan-100">Carteira financeira identificada</h3><p className="mt-1 text-[11px] leading-5 text-slate-400">Compromissos financeiros agregados para planejamento.</p></div><span className="rounded-full border border-amber-400/20 px-3 py-1 text-[10px] font-bold text-amber-200">Parcial · não libera compras</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {[
             ["Títulos a receber · 13 semanas", partialCash.receivables13],
@@ -221,7 +237,7 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
         </div>
         <p className="mt-4 text-[11px] leading-5 text-amber-100">{partialCash.warning}{partialCash.state === "parcial" && ` Base bancária comum: ${partialCash.base}. Agenda de fornecedores: última importação ${partialCash.lastPayablesImport?.slice(0,10) ?? "não identificada"}. O saldo final não pode ser obtido subtraindo todos os fornecedores sem projetar recebimentos das vendas novas.`}</p>
       </div>
-      <p className="mt-4 text-xs leading-6 text-slate-400">{banksReconciled ? "Conferência financeira concluída; projeção sujeita à homologação." : "Validação financeira pendente. Consulte apenas os limites de planejamento; não há autorização de compra."}</p>
+      <p className="mt-4 text-xs leading-6 text-slate-400">{banksReconciled ? "Conferência financeira concluída; projeção sujeita à validação." : "Validação financeira pendente. Consulte os limites de planejamento."}</p>
     </Section>
 
     <Section id="indicadores" title="Indicadores operacionais e financeiros" detail="DDE observado = estoque a custo ÷ CMV médio diário de 90 dias; não é a meta nem a previsão de compras.">
@@ -236,14 +252,14 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
       </div>
     </Section>
 
-    <Section id="linhas" title="Por linha — vendas × meta e DDE × plano" detail="Metas da competência selecionada e plano de DDE versionados no Supabase; DDE do plano cobre apenas subgrupos com meta individualizada e CMV válido.">
+    <Section id="linhas" title="Por linha — vendas × meta e DDE × plano" detail="Metas comerciais da competência selecionada e plano de DDE versionados no Supabase; DDE do plano cobre apenas subgrupos com meta individualizada e CMV válido.">
       <div className="overflow-x-auto"><table className="erp-table w-full min-w-[1150px] text-left text-xs"><thead className="text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Linha · comprador","Meta mês","Vendido mês","% meta mês","% meta ano","Estoque a custo","DDE hoje","DDE plano (subgrupos cobertos)","Meta DDE final","Diferença","Situação"].map(h => <th key={h} className="px-3 py-4">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-700/40">{[1,2,3,4].map(id => {
-          const ref = dashboardReference(referenceRows, `meta_linha_${id}`, date)
+          const ref = salesGoal(undefined,id)
           const assigned = referenceRows.find(r => r.codigo === `meta_linha_${id}` && r.competencia === date)
           const actual = errors.vendas ? null : totals.linhas[id]?.vendidoMes ?? 0
           const ratio = metricWithTarget(actual, ref).percentual
-          const yearGoal = accumulatedSalesTarget(referenceRows,[`meta_linha_${id}`],month)
+          const yearGoal = annualGoal(undefined,id)
           const yearRatio = metricWithTarget(errors.vendas ? null : totals.linhas[id]?.vendidoAno ?? 0,
             {valor:yearGoal,estado:yearGoal===null?"indisponivel":"referencia",origem:"Metas de Vendas"}).percentual
           const stock = stockByLine.get(id)
@@ -258,14 +274,14 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
     <Section id="lojas" title="Por loja — vendas, margem, estoque, receber e parado" detail="Seis filiais da rede. Margem operacional utiliza saídas; carteira vencida utiliza títulos importados e data de vencimento.">
       <div className="overflow-x-auto"><table className="erp-table w-full min-w-[1150px] text-left text-xs"><thead className="text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Loja · gerente","Meta mês","Vendido mês","% meta mês","% meta ano","Margem bruta","Estoque","DDE","Vencido %","Estoque parado","Situação"].map(h => <th key={h} className="px-3 py-4">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-700/40">{shops.map(s => {
-          const ref = dashboardReference(referenceRows, `meta_loja_${s.id}`, date)
+          const ref = salesGoal(s.id)
           const assigned = referenceRows.find(r => r.codigo === `meta_loja_${s.id}` && r.competencia === date)
           const actual = errors.vendas ? null : totals.lojas[s.id]?.vendidoMes ?? 0
           const marge = errors.vendas ? null : totals.lojas[s.id]?.margemBruta ?? null
           const p = errors.posicao ? undefined : positionMap.get(s.id)
           const late = recovery?.byBranch[s.id]?.overdueShare ?? null
           const ratio = metricWithTarget(actual, ref).percentual
-          const yearGoal = accumulatedSalesTarget(referenceRows,[`meta_loja_${s.id}`],month)
+          const yearGoal = annualGoal(s.id)
           const yearRatio = metricWithTarget(errors.vendas ? null : totals.lojas[s.id]?.vendidoAno ?? 0,
             {valor:yearGoal,estado:yearGoal===null?"indisponivel":"referencia",origem:"Metas de Vendas"}).percentual
           return <tr key={s.id} className="hover:bg-cyan-300/[.035]"><td className="px-3 py-4"><strong className="block text-white">{s.nome}</strong><span className="text-[10px] text-slate-400">{assigned?.texto ?? "Gerente não configurado"}</span></td><td className="px-3 py-4">{brl(ref.valor)}</td><td className="px-3 py-4 font-semibold text-white">{brl(actual)}</td><td className="px-3 py-4">{pct(ratio)}</td><td className="px-3 py-4">{pct(yearRatio)}</td><td className="px-3 py-4">{pct(marge)}</td><td className="px-3 py-4">{brl(number(p?.estoque_custo))}</td><td className="px-3 py-4">{days(number(p?.dde_observado))}</td><td className="px-3 py-4">{pct(late)}</td><td className="px-3 py-4">—</td><td className="px-3 py-4 text-amber-200">Conferir giro e metas</td></tr>
@@ -293,9 +309,9 @@ export function ComprasExecutiveDashboard({ month, today, email, referenceRows, 
             {label:"Piso de segurança",values:Array(26).fill(forecast.safetyFloor)},
           ] : undefined} />
         <GroupedBarsChart title="Títulos previstos por semana (13 semanas)" subtitle="Entradas e pagamentos contratados na carteira do Supabase; não é saldo de caixa." labels={["Recebíveis", "Fornecedores"]} unit="money" rows={weeklyContracts} />
-        <GroupedBarsChart title="Venda × meta do mês por loja" subtitle={`${dateLabel} · realizado SISCOM × referência do Alex`} labels={["Meta do mês", "Vendido"]} unit="money" rows={shops.map((s, i) => ({
+        <GroupedBarsChart title="Venda × meta do mês por loja" subtitle={`${dateLabel} · realizado SISCOM × metas comerciais disponíveis`} labels={["Meta do mês", "Vendido"]} unit="money" rows={shops.map((s, i) => ({
           label: ["Anast.", "Band.", "Campo G.", "Coxim", "Pedro G.", "Rio V."][i],
-          values: [dashboardReference(referenceRows, `meta_loja_${s.id}`, date).valor,
+          values: [salesGoal(s.id).valor,
             errors.vendas ? null : totals.lojas[s.id]?.vendidoMes ?? 0],
         }))} />
         <GroupedBarsChart title="DDE por linha: hoje × plano × meta final" subtitle="Hoje e plano calculados nos subgrupos com meta individual; meta final definida por linha. Não representa toda a linha." labels={["Hoje (com plano)", "Plano do mês", "Meta final da linha"]} unit="days" rows={[1,2,3,4].map(id => {

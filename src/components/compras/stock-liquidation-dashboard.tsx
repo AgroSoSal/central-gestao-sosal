@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, AlertTriangle, Boxes, ChevronLeft, ChevronRight, Search, TrendingDown } from "lucide-react"
 import { getBranchDisplayName } from "@/domains/compras/domain/branches"
-import { findStockTransferCandidates } from "@/domains/compras/domain/stock-transfer-candidates"
+import {liquidationSku2314} from "@/domains/compras/domain/liquidation-sku-2314"
 
 export type StockLiquidationRow = {
   filial: string; produto_cod: string; descricao: string; grupo_subgrupo: string
@@ -64,9 +64,7 @@ export function StockLiquidationDashboard({ variant, rows, error, filters }: {
   const totalPages = Math.max(1, Math.ceil(total / 40))
   const start = total === 0 ? 0 : (filters.pagina - 1) * 40 + 1
   const end = Math.min(total, filters.pagina * 40)
-  const transferCandidates = variant === "lojas" && !filters.filial && filters.situacao === "todos" && rows.length === total &&
-    rows.length>0 && rows.every(row=>row.produto_cod===filters.busca)
-      ? findStockTransferCandidates(rows) : []
+  const skuComparison = variant === "lojas" && !filters.filial && !filters.linha && filters.situacao === "todos" && filters.pagina===1 && rows.length === total && rows.length>0 && rows.every(row=>row.produto_cod===filters.busca) ? liquidationSku2314(rows,filters.dde):null
   return <main className="mx-auto max-w-[1600px] space-y-6 pb-16 text-slate-100">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Link href="/compras" className="inline-flex items-center gap-2 text-xs font-bold text-cyan-300"><ArrowLeft size={16}/> Voltar a Compras</Link>
@@ -117,7 +115,7 @@ export function StockLiquidationDashboard({ variant, rows, error, filters }: {
             {label:"Sem giro / excesso",value:`${formatted(rows[0]?.itens_sem_giro)} / ${formatted(rows[0]?.itens_excesso)}`,sub:"Conforme DDE-limite selecionado"},
           ].map(metric=><div key={metric.label} className="erp-surface rounded-2xl p-5"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{metric.label}</p><p className="mt-4 break-all text-2xl font-bold tabular-nums text-white">{metric.value}</p><p className="mt-2 text-xs text-slate-500">{metric.sub}</p></div>)}
         </section>
-        {transferCandidates.length>0&&<section className="rounded-2xl border border-cyan-300/20 bg-cyan-400/5 p-5"><h2 className="text-sm font-bold text-cyan-100">Possíveis destinos para avaliação de remanejamento</h2><p className="mt-2 text-xs leading-6 text-slate-400">O mesmo SKU apresenta estoque excedente em uma filial e demanda projetada com cobertura inferior a 30 dias em outra. É apenas uma indicação para conferência de frete, custo, reserva e autorização; nenhuma quantidade ou transferência é lançada no SISCOM.</p><div className="mt-3 flex flex-wrap gap-2">{transferCandidates.map((c,i)=><span key={`${c.origem}-${c.destino}-${i}`} className="rounded-lg border border-cyan-400/20 px-3 py-2 text-xs font-semibold text-cyan-200">{branchNames[c.origem]??c.origem} → {branchNames[c.destino]??c.destino}</span>)}</div></section>}
+        {skuComparison&&<section className="erp-surface rounded-2xl p-5 space-y-4"><h2 className="text-lg font-bold">Liquidação e remanejamento · SKU {filters.busca}</h2><p className="text-xs text-slate-400">Comparação entre as posições retornadas para este código, sem filtro de filial ou situação. Igual às fórmulas Liq_Rede e Estoque Parado!H8. Diferença é potencial teórico, não dinheiro liberado nem quantidade de transferência.</p><div className="grid gap-3 sm:grid-cols-3">{[["Parado loja a loja",skuComparison.storeFrozen],["Parado consolidado",skuComparison.networkFrozen],["Diferença teórica",skuComparison.transferDifference]].map(([label,v])=><div className="rounded-xl border p-4" key={String(label)}><p className="text-xs text-slate-400">{label}</p><p className="mt-2 font-bold text-lg">{money.format(Number(v))}</p></div>)}</div><div className="overflow-x-auto"><table className="erp-table w-full text-xs"><thead><tr>{["Origem","Ação sugerida","Destino","Demanda 90d destino"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{skuComparison.actions.map(a=><tr key={a.origem}><td className="p-3">{branchNames[a.origem]}</td><td className="p-3">{a.acao}</td><td className="p-3">{a.destino?branchNames[a.destino]:"—"}</td><td className="p-3">{formatted(a.demandaDestino)}</td></tr>)}</tbody></table></div><p className="text-xs text-amber-200">Destino: maior demanda prevista entre as lojas sem excesso e com venda prevista. Empates usam ordem fixa das filiais. Conferir capacidade, frete, saldo e autorização antes de movimentar.</p></section>}
         <section className="erp-surface overflow-hidden rounded-2xl">
           <div className="flex flex-wrap justify-between gap-3 border-b border-slate-700/50 p-5"><div><h2 className="flex items-center gap-2 font-bold text-white"><TrendingDown size={19} className="text-cyan-400"/> Posições de estoque</h2><p className="mt-1 text-xs text-slate-400">Ordenadas pelo valor parado estimado, com valores completos do filtro.</p></div><p className="self-center text-xs text-slate-400">Exibindo {number.format(start)}–{number.format(end)} de {number.format(total)}</p></div>
           <div className="overflow-x-auto"><table className="erp-table w-full min-w-[1450px] text-left text-xs"><thead className="bg-[#121e30] text-[10px] uppercase tracking-wider text-slate-400"><tr>{["Código / produto","Filial","Grupo / linha","Estoque qtde","Estoque R$","Vendas 90d","Previsão 90d","DDE dias","Situação","Valor parado","Origem"].map(h=><th key={h} className="px-4 py-4">{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">

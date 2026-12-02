@@ -1,5 +1,7 @@
-import { dashboardReference, type DashboardReferenceRow } from "./dashboard-zacarini-237"
+import { type DashboardReferenceRow } from "./dashboard-zacarini-237"
+import { plannedValue, type MonthlyPlan } from "./otb-monthly-plan"
 import type { PartialCashSeries } from "./dashboard-cash-contracts"
+import type { SeasonalSales } from "./commercial-scenarios-12m"
 
 /** Projeção OPERACIONAL a partir de premissas versionadas. Não é conciliação nem liberação OTB.
  * A planilha não é consultada durante a execução. Fluxos de investimentos, captação,
@@ -14,6 +16,13 @@ export type CashForecastInput = {
   contracts: PartialCashSeries
   stock: readonly ForecastStockLine[]
   overdue: number | null
+  /** Títulos a pagar anteriores à data-base, fora da agenda futura. */
+  pastDuePayables?:number|null
+  monthlyPlans?: readonly MonthlyPlan[] | null
+  /** Uso exclusivo do adaptador de simulação sazonal, nunca do cenário oficial. */
+  historicalScenario?: readonly { competencia:string; seasonal:SeasonalSales }[]
+  /** Somente simulação alternativa: completa lacunas explícitas, sem persistir ou substituir valores existentes. */
+  scenarioExtension?: Readonly<Record<string,Readonly<Record<string,number>>>>
 }
 
 type ScenarioSeries = Record<CashScenario, number[]>
@@ -79,7 +88,8 @@ function unavailable(reason: string): CashForecastResult {
 type MonthData = { month: string; invoicing: Record<CashScenario, number>; deliveries: Record<CashScenario, number[]>; cmv: Record<CashScenario, number[]> }
 
 export function buildZacariniCashForecast(input: CashForecastInput): CashForecastResult {
-  const { today, references, contracts, stock, overdue } = input
+  const { today, references, contracts, stock, overdue, monthlyPlans = [], historicalScenario, scenarioExtension, pastDuePayables } = input
+  if(monthlyPlans===null)return unavailable("Cadastro versionado de premissas mensais indisponível; não presumir valores.")
   const todayMs = dateMs(today)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !Number.isFinite(todayMs) || isoDate(todayMs) !== today) return unavailable("Data-base inválida.")
   if (contracts.state !== "parcial" || contracts.openingCash === null || !Number.isFinite(contracts.openingCash) ||
@@ -87,12 +97,18 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     contracts.monthlyReceivables.length !== 12 || contracts.monthlyPayables.length !== 12 || !contracts.base) {
     return unavailable("Saldo bancário e agenda de títulos completos são necessários para a simulação.")
   }
+  if(pastDuePayables!==undefined&&(pastDuePayables===null||!Number.isFinite(pastDuePayables)||pastDuePayables<0))return unavailable("Títulos a pagar vencidos sem carga válida; não presumir zero.")
   if (overdue === null || !Number.isFinite(overdue) || overdue < 0) return unavailable("Carteira vencida indisponível.")
   if (stock.length !== 4 || new Set(stock.map(s => s.linha)).size !== 4 ||
     stock.some(s => s.linha < 1 || s.linha > 4 || !Number.isFinite(s.estoque) || s.estoque < 0 || !Number.isFinite(s.cmv90) || s.cmv90 < 0)) {
     return unavailable("Estoque a custo e CMV observados das quatro linhas são necessários.")
   }
-  const lookup = (code: string, month: string | null = null) => dashboardReference(references, code, month).valor
+  const lookup = (code: string, month: string | null = null) => {
+    const existing=plannedValue(references,monthlyPlans,code,month)
+    if(existing!==null||month===null||monthlyPlans.some(p=>p.mes===month))return existing
+    const alternative=scenarioExtension?.[month]?.[code]
+    return typeof alternative==="number"&&Number.isFinite(alternative)&&alternative>=0&&alternative<=1e12?alternative:null
+  }
   const required = (code: string) => lookup(code)
   const config: Record<string, number> = {}
   for (const code of ["minimo_caixa", "vendas_a_vista", "fator_vendas_previstas", "recuperacao_vencidos_semana", "folha_mensal",
@@ -118,12 +134,25 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
 
   const baseMonthMs = dateMs(startMonth(todayMs))
   const months: MonthData[] = []
+  if (historicalScenario && historicalScenario.length !== 12) return unavailable("Histórico sazonal exige 12 competências completas.")
   for (let m=0; m<12; m++) {
     const month = isoDate(addMonths(baseMonthMs, m))
     const invoicing = {} as Record<CashScenario, number>
     const deliveries = {} as Record<CashScenario, number[]>
     const cmv = {} as Record<CashScenario, number[]>
+    const hist=historicalScenario?.[m]
+    if(historicalScenario){
+      if(!hist||hist.competencia!==month||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(hist.seasonal.month)||hist.seasonal.month>=month||hist.seasonal.month.slice(5,7)!==month.slice(5,7)||hist.seasonal.lines.length!==4||
+         hist.seasonal.lines.some((l,i)=>l.line!==i+1||![l.sold,l.delivered,l.cmv].every(v=>Number.isFinite(v)&&v>=0)))return unavailable("Histórico sazonal incompleto em "+month+".")
+    }
     for (const scenario of CASH_SCENARIOS) {
+      if(hist){
+        // Faturamento usa SAÍDA (entregas), nunca a soma com pedidos vendidos.
+        invoicing[scenario]=hist.seasonal.lines.reduce((sum,l)=>sum+l.delivered,0)
+        deliveries[scenario]=hist.seasonal.lines.map(l=>l.delivered)
+        cmv[scenario]=hist.seasonal.lines.map(l=>l.cmv)
+        continue
+      }
       const invoice = lookup(`proj_faturamento_${scenario}`,month)
       if (invoice === null || invoice < 0) return unavailable(`Sem faturamento do cenário ${scenario} em ${month}.`)
       invoicing[scenario] = invoice
@@ -150,6 +179,19 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
   // Não é a mesma série de faturamento em meses calendário usada na Projeção 12M.
   const weeklyInvoices: number[] = []
   for (let week=0;week<26;week++) {
+    if(historicalScenario){
+      // Cenário histórico civil: distribui o faturamento entregue por dia,
+      // sem transformar vendas históricas em metas comerciais 26–25.
+      let sum=0
+      for(let d=0;d<7;d++){
+        const ms=todayMs+(week*7+d)*DAY
+        const value=months.find(m=>m.month===startMonth(ms))
+        if(!value)return unavailable("Semana fora da cobertura sazonal.")
+        sum+=value.invoicing.historico/monthLength(ms)
+      }
+      weeklyInvoices.push(sum)
+      continue
+    }
     const midpoint = todayMs+(week*7+3)*DAY
     const commercialBasis = midpoint-25*DAY
     const commercialMonth = isoDate(addMonths(dateMs(startMonth(commercialBasis)),1))
@@ -189,7 +231,8 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
   const healthExtraDaily: number[] = []
   for (let day=0;day<dayCount;day++) {
     const ms = todayMs+day*DAY
-    const extra = lookup("fluxo_extra_saude_mes",startMonth(ms))
+    // O cenário sazonal não inclui acréscimo extraordinário de Saúde.
+    const extra = historicalScenario?0:lookup("fluxo_extra_saude_mes",startMonth(ms))
     if (extra === null || extra < 0) return unavailable(`Venda extra de Saúde incompleta em ${startMonth(ms)}.`)
     healthExtraDaily.push(extra/monthLength(ms))
   }
@@ -250,6 +293,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     const ledger: CashForecastLedgerMonth238[] = []
     const simulate = (source: "weekly"|"monthly", buy: boolean) => {
       let balance = contracts.openingCash!
+      let remainingOverdue=overdue
       const weeklyEnds: number[] = []
       const monthlyEnds: number[] = []
       for (let day=0;day<(source==="weekly"?182:dayCount);day++) {
@@ -265,10 +309,13 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
           ar = contracts.monthlyReceivables[month]/activeDays
           ap = contracts.monthlyPayables[month]/activeDays
         }
+        if(day===0&&pastDuePayables!==undefined&&pastDuePayables!==null)ap+=pastDuePayables
         const invoicing = source === "weekly" ? weeklyInvoiceByDay[day] : invoiceByDay[day]
         const newReceipts = source === "weekly" ? weeklyReceipts[day] : monthlyReceipts[day]
         // Fluxo B38: valor FIXO por semana (não decai geometricamente).
-        const recovered = overdue*config.recuperacao_vencidos_semana/7
+        const dailyRecovery = overdue*config.recuperacao_vencidos_semana/7
+        const recovered = historicalScenario?Math.min(remainingOverdue,dailyRecovery):dailyRecovery
+        if(historicalScenario)remainingOverdue-=recovered
         // Fluxo B52/B53: salários apenas no dia 5, demais gastos de pessoal
         // distribuídos a cada semana como encargo mensal × 12 ÷ 52.
         let personnel = config.encargos_mensais*12/(52*7)
@@ -331,6 +378,11 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
     saldoFinal:monthlyWorst[i],
   }))
   const warnings = [
+    ...(historicalScenario?["Simulação sazonal separada: faturamento por saídas históricas, sem crescimento, meta oficial ou venda extraordinária adicional de Saúde. Premissas gerais da Zacarini mantidas como referência; 13º de 2027 não parametrizado. Reposição aproximada sem dedução integral de pedidos pendentes; últimos meses repetem CMV terminal para DDE. Revisar sobreposição de títulos e recebimentos projetados."]:[]),
+    ...(monthlyPlans.length?["Premissas manuais mensais em uso: "+monthlyPlans.map(p=>p.mes+" (#"+p.id+")").join(", ")+". São versões de planejamento, não homologação."]:[]),
+    ...(contracts.warning?[contracts.warning]:[]),
+    ...(scenarioExtension?["Extensão sazonal de competências sem referência: "+Object.keys(scenarioExtension).join(", ")+". Mesmo mês fechado do SISCOM, sem crescimento ou venda extraordinária de Saúde presumida. Não é premissa homologada."]:[]),
+    ...(pastDuePayables!==undefined&&pastDuePayables!==null?["Títulos a pagar vencidos fora da agenda futura: reserva integral de R$ "+pastDuePayables.toFixed(2)+" no primeiro dia, sem registrar pagamento."]:[]),
     "Simulação de referência: compras e caixa NÃO homologados; nenhuma verba é liberada.",
     "Saldo-base bancário de " + contracts.base + " não reconciliado até a data da projeção; mudanças posteriores podem alterar todo o fluxo.",
     "Faltam entradas e saídas futuras não importadas: empréstimos, investimentos, pedidos a chegar, matéria-prima sazonal, liquidação de estoque e orçamento de despesas por categoria.",

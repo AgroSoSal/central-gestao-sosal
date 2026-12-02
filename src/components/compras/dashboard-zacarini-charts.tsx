@@ -4,7 +4,7 @@ type GaugeProps = { label: string; value: number | null; headline: string; detai
 type BarRow = { label: string; values: (number | null)[] }
 type GroupedBarsProps = { title: string; subtitle: string; labels: string[]; rows: BarRow[]; unit: "money" | "days" }
 
-const palette = ["#33c9f4", "#c4b5fd", "#eab308", "#34d399", "#fb7185"]
+const palette = ["#174478", "#6889b0", "#bc8612", "#23825a", "#ba4857"]
 const compactMoney = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 const compactDays = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 })
 
@@ -34,7 +34,7 @@ export function PerformanceGauge({ label, value, headline, detail }: GaugeProps)
     <svg role="img" aria-label={`${label}: ${valid ? Math.round((value ?? 0) * 100) + "% do objetivo" : "sem índice de atingimento validado"}`} viewBox="0 0 240 148" className="mx-auto mt-2 w-full max-w-[232px] overflow-visible">
       <path d={arc(180, 360)} fill="none" stroke="#27364c" strokeWidth="19" strokeLinecap="round" />
       {ranges.map(r => <path key={r.start} d={arc(r.start + .6, r.end - .6)} fill="none" stroke={r.color} strokeWidth="16" />)}
-      {valid && <><line x1="120" y1="119" x2={x} y2={y} stroke="white" strokeWidth="3.5" strokeLinecap="round" /><circle cx="120" cy="119" r="7" fill="#e2e8f0" stroke="#1f2937" strokeWidth="3" /></>}
+      {valid && <><line x1="120" y1="119" x2={x} y2={y} stroke="#123054" strokeWidth="3.5" strokeLinecap="round" /><circle cx="120" cy="119" r="7" fill="#e2e8f0" stroke="#1f2937" strokeWidth="3" /></>}
       <text x="24" y="144" fill="#64748b" fontSize="12">0%</text><text x="198" y="144" fill="#64748b" fontSize="12">120%</text>
     </svg>
     <p className="-mt-6 text-[clamp(1.25rem,2vw,1.65rem)] font-extrabold tracking-tight text-white">{headline}</p>

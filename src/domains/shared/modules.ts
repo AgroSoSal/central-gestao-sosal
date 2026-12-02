@@ -10,11 +10,13 @@ export interface Module {
 
 export const MODULES: Module[] = [
   { id: "compras", label: "Compras", path: "/compras", icon: "ShoppingCart", status: "disponível" },
-  { id: "estoque", label: "Estoque", path: "/estoque", icon: "Package", status: "em-breve" },
-  { id: "financeiro", label: "Financeiro", path: "/financeiro", icon: "CreditCard", status: "em-breve" },
-  { id: "comercial", label: "Comercial", path: "/comercial", icon: "Store", status: "em-breve" },
-  { id: "sop", label: "S&OP", path: "/sop", icon: "BarChart", status: "em-breve" },
-  { id: "diretoria", label: "Diretoria", path: "/diretoria", icon: "Building", status: "em-breve" },
+  { id: "estoque", label: "Estoque", path: "/estoque", icon: "Package", status: "disponível" },
+  { id: "financeiro", label: "Financeiro", path: "/financeiro", icon: "CreditCard", status: "disponível" },
+  { id: "comercial", label: "Comercial", path: "/comercial", icon: "Store", status: "disponível" },
+  { id: "sop", label: "S&OP", path: "/sop", icon: "BarChart", status: "disponível" },
+  { id: "diretoria", label: "Diretoria", path: "/diretoria", icon: "Building", status: "disponível" },
+  { id: "comissoes", label: "Comissões", path: "/comissoes", icon: "CreditCard", status: "disponível" },
+  { id: "inadimplencia", label: "Inadimplência", path: "/inadimplencia", icon: "BarChart", status: "disponível" },
   { id: "administracao", label: "Administração", path: "/administracao", icon: "Settings", status: "em-breve" },
 ]
 

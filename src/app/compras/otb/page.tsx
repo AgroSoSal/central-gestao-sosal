@@ -1,3 +1,4 @@
+import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -6,27 +7,14 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { OtbDashboard } from "@/components/compras/otb-dashboard"
 import { LoadingState } from "@/components/shared/mascot-loader"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
-import { interpretOtbStockPosition } from "@/domains/compras/domain/otb-position-source"
-import { interpretOtbPurchaseSource } from "@/domains/compras/domain/otb-source-status"
-import { buildPartialCashSeries, type ContractedWeek } from "@/domains/compras/domain/dashboard-cash-contracts"
-import { buildZacariniCashForecast } from "@/domains/compras/domain/zacarini-cash-forecast"
-import { buildOtbAutomaticReference238 } from "@/domains/compras/domain/otb-automatic-reference-238"
-import { interpretOtbOrderSource238 } from "@/domains/compras/domain/otb-order-source-238"
-import { interpretOtbTiedSales238, interpretOtbDeliveryCalendar238 } from "@/domains/compras/domain/otb-manual-calendar-238"
+import { assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
+import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
 import { interpretOtbApAudit239 } from "@/domains/compras/domain/otb-ap-reconciliation-239"
-import { resolveReceivablesRecovery, type RecoverableReceivablesLine } from "@/domains/compras/domain/receivables-recovery-237"
-import { nextOtbPurchaseNeeds } from "@/domains/compras/domain/otb-indicative-months"
-import { dashboardReference, type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
-import { buildOtbSubgroupPreview, type OtbSubgroupPreview } from "@/domains/compras/domain/otb-subgroup-preview"
-import { interpretOtbSeasonalHistory } from "@/domains/compras/domain/otb-seasonal-source"
-import { interpretOtbAbcProjection } from "@/domains/compras/domain/otb-abc-projection-237"
-import { mergeOtbAbcStock238 } from "@/domains/compras/domain/otb-abc-stock-merge-238"
-import { subtractOtbConsignedStock } from "@/domains/compras/domain/otb-consigned-stock-237"
-import { fetchOtbSubgroupPlans } from "@/domains/compras/domain/otb-subgroup-plan-source"
-import type { BankPositionRow, ContractedMonth } from "@/domains/compras/domain/otb-bank-readiness"
+import { type DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import type { OtbGoLiveStatus } from "@/domains/compras/domain/otb-go-live-readiness"
 import type { Otb12mDraftHeader } from "@/domains/compras/domain/otb-projection-draft-12m"
+import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
+import { buildCommercialScenarios } from "@/domains/compras/domain/commercial-scenarios-12m"
 
 export default function ComprasOtbPage() {
   return <Suspense fallback={<LoadingState label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
@@ -60,153 +48,68 @@ export async function OtbContent() {
     </div>
   }
 
-  // A RPC de listagem antiga é suficiente para a telemetria de importação
-  // e evita o custo da conciliação integral de NFs a cada abertura da OTB.
-  // Isto NÃO constitui saldo a receber, Projeção 12M, DDE nem meta de MP.
-  const lastClosedMonth = lastClosedMonthInCampoGrande()
-  const [year, month] = lastClosedMonth.split("-").map(Number)
-  const firstMonth = new Date(Date.UTC(year, month - 24, 1)).toISOString().slice(0, 10)
-  const todayParts = new Intl.DateTimeFormat("en-US", {
-    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Campo_Grande",
-  }).formatToParts(new Date())
-  const today = (type: string) => todayParts.find((part) => part.type === type)?.value ?? ""
-  const todayISO = `${today("year")}-${today("month")}-${today("day")}`
-  const firstOtbMonth=new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
-    .toISOString().slice(0,10)
 
-  // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
-  // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit] = await Promise.all([
-    supabase.rpc("fn_listar_pedidos_compra", {
-    p_busca: null,
-    p_loja: null,
-    p_inicio: null,
-    p_fim: null,
-    p_pagina: 1,
-    p_tamanho: 1,
-    }),
-    supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
-    supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
-    supabase.rpc("fn_compras_dashboard_config_237"),
-    supabase.rpc("fn_otb_extratos_posicao_237"),
-    supabase.rpc("fn_compras_dashboard_agenda_26s_237", { p_inicio: todayISO }),
-    supabase.rpc("fn_otb_agenda_contratada_12m_237", { p_inicio: `${todayISO.slice(0,7)}-01` }),
-    supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
-    supabase.rpc("fn_otb_estoque_consignado_237"),
-    supabase.rpc("fn_otb_situacao_homologacao"),
-    supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
-    supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:firstOtbMonth}),
-    supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
-    supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
-  ])
-  const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
-  const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
-  const stockPosition = interpretOtbStockPosition(stock.data, stock.error)
-  // OTB!I desconta a marca consignada de Liquidação Lojas!B7 (GALLAGHER).
-  // A foto bruta é preservada para auditoria; só a projeção usa o líquido.
-  const consignedPosition=subtractOtbConsignedStock(stockPosition,consigned.data,consigned.error)
-
-  // Mesmo cenário operacional simulado da dashboard, sem teto oficial nem
-  // autorizar compra. OTB!B7 inicia no mês SEGUINTE ao fluxo.
-  const partialCash = buildPartialCashSeries(bank.error ? [] : (bank.data ?? []) as BankPositionRow[],
-    weeks.error ? [] : (weeks.data ?? []) as ContractedWeek[],
-    months.error ? [] : (months.data ?? []) as ContractedMonth[], todayISO)
-  const stocks = new Map<number,{linha:number;estoque:number;cmv90:number;incompleto:boolean}>()
-  if (consignedPosition.state === "conectado") for (const row of consignedPosition.subgroups) {
-    if (row.line < 1 || row.line > 4) continue
-    const group = stocks.get(row.line) ?? {linha:row.line,estoque:0,cmv90:0,incompleto:false}
-    group.estoque += row.stockCost
-    if (row.cmv90d===null) group.incompleto=true
-    else group.cmv90+=row.cmv90d
-    stocks.set(row.line,group)
-  }
-  const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
-  const forecast = buildZacariniCashForecast({
-    today:todayISO, references:config.error ? [] : (config.data ?? []) as DashboardReferenceRow[],
-    contracts:partialCash, overdue:recovered?.eligible ?? null,
-    stock:[...stocks.values()].filter(x=>!x.incompleto).map(x=>({linha:x.linha,estoque:x.estoque,cmv90:x.cmv90})),
-  })
-  const indicativeMonths = forecast.state === "simulado" ?
-    nextOtbPurchaseNeeds(todayISO,forecast.monthLabels,forecast.monthlyNewPurchases.noventa) : null
-
-  // OTB!B7: competência seguinte ao mês-base. A RPC entrega apenas quatro
-  // janelas consolidadas de SAÍDA; não consulta diretamente vendas no navegador.
-  const seasonalMonth=indicativeMonths?.[0]?.month??new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
-    .toISOString().slice(0,10)
-  const [seasonalResponse,abcResponse]=await Promise.all([
-    supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:seasonalMonth}),
-    supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}),
-  ])
-  const seasonalHistory=interpretOtbSeasonalHistory(seasonalResponse.data,seasonalResponse.error,seasonalMonth)
-  const abcProjection=interpretOtbAbcProjection(abcResponse.data,abcResponse.error)
-
-  let subgroupPreview:OtbSubgroupPreview|null=null
-  let abcCoverageMissing:string[]=[]
-  if(indicativeMonths?.length===3&&forecast.state==="simulado"){
-    if(stockPosition.status!=="conectado"||consignedPosition.state!=="conectado"||config.error){
-      subgroupPreview={state:"indisponivel",reason:"Estoque líquido da marca consignada ou parâmetros de planejamento indisponíveis.",authorizesPurchases:false}
-    }else{
-      const nextMonths=indicativeMonths.map(item=>item.month) as [string,string,string]
-      const planSource=await fetchOtbSubgroupPlans(nextMonths,async competencia=>
-        supabase.rpc("fn_compras_plano_estoque_237",{
-          p_busca:null,p_competencia:competencia,p_pagina:1,p_tamanho:100,
-        }))
-      if(planSource.state==="indisponivel"){
-        subgroupPreview={state:"indisponivel",reason:planSource.reason,authorizesPurchases:false}
-      }else{
-        const references=(config.data??[]) as DashboardReferenceRow[]
-        const fallbackDde:Record<number,number>={}
-        for(let line=1;line<=4;line++){
-          const target=dashboardReference(references,`dde_alvo_linha_${line}`,null).valor
-          if(target!==null&&target>=0)fallbackDde[line]=target
-        }
-        const merged=mergeOtbAbcStock238(
-          consignedPosition.subgroups
-            .filter(row=>row.line>=1&&row.line<=4)
-            .map(row=>({line:row.line,subgroup:row.subgroup,stockCost:row.stockCost,cmv90d:row.cmv90d})),
-          abcProjection,
-        )
-        const positions=merged.positions
-        abcCoverageMissing=merged.missingAbc
-        // Se ABC não abrange todos os subgrupos do estoque, o helper NÃO
-        // inventa venda/CMV zero: a prévia assume o modo proxy, identificado
-        // ao usuário no relatório de cobertura da fonte.
-        subgroupPreview=buildOtbSubgroupPreview({
-          months:nextMonths,referenceMonths:forecast.monthLabels,
-          projectedCmv:forecast.monthlyCmvByLine.noventa,
-          ...(abcProjection.state==="conectado"?{
-            projectedDeliveries:forecast.monthlyDeliveriesByLine.noventa,
-          }:{}),
-          positions,
-          plans:planSource.plans,fallbackDde,
-          historicalSales:seasonalHistory.state==="conectado"?seasonalHistory.groups:undefined,
-        })
-      }
-    }
-  }
-
-  // Fluxo completo em modo REFERÊNCIA: fontes SISCOM + projeção 12M +
-  // vencimentos 3M e MP + teto do pior caso + orçamento por subgrupo.
-  // NÃO autoriza pedidos e expõe lacunas de conciliação/entradas pendentes.
-  const tiedSource=interpretOtbTiedSales238(tied.data,tied.error,firstOtbMonth)
-  const plannedSource=interpretOtbDeliveryCalendar238(plannedDues.data,plannedDues.error,todayISO)
-  const automaticReference=buildOtbAutomaticReference238({
-    baseDate:todayISO,preview:subgroupPreview,forecast,
-    references:config.error?[]:(config.data??[]) as DashboardReferenceRow[],
-    orders:interpretOtbOrderSource238(openOrders.data,openOrders.error,todayISO),
-    tiedSales:tiedSource,
-  })
-
+  const snapshot=await loadOtbSnapshot(supabase)
+  const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=snapshot
+  const commercialHorizon=buildCommercialScenarios({goals:googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],history:historical.error?null:historical.data,lastClosed:lastClosedMonth,start:firstOtbMonth,references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),plans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]})
+  const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
+  const completePlanMonths=planHorizon.filter(row=>row.complete).length
+  const fullCommercialMonths=commercialHorizon.filter(row=>row.target!==null).length
+  const internal=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:purchaseStart,p_fim:new Date(Date.UTC(Number(todayISO.slice(0,4)),Number(todayISO.slice(5,7))+2,1)).toISOString().slice(0,10)})
+  const commitments=internal.error?null:Array.isArray(internal.data)?(internal.data as {competencia:string;linha:number;subgrupo:string;valor:number|string}[]):null
+  const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>
+    {indicativeFinance.openingBasis==="extratos_auditados_conservador"&&<section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5"><h2 className="text-lg font-bold">Caixa gerencial auditado</h2><p className="mt-2 text-2xl font-bold text-cyan-200">{money(indicativeFinance.opening)}</p><p className="mt-2 text-xs text-amber-200">Menor saldo entre SISCOM e último extrato auditado de cada conta. Divergências e datas distintas permanecem sinalizadas; não é saldo bancário homologado.</p></section>}
+    <section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5" aria-label="Cálculo automático da OTB"><h2 className="text-xl font-bold">OTB · cálculo automático Zacarini</h2><p className="mt-2 text-sm text-slate-300">O cálculo usa os dados disponíveis no Supabase e as fórmulas de caixa, giro, DDE e verba. Não exige homologação manual. As divergências permanecem visíveis e a emissão de pedidos no SISCOM continua separada.</p>{automaticReference.state==="referencia_parcial"?<div className="mt-4 grid gap-3 sm:grid-cols-3">{automaticReference.result.months.map(m=><div key={m.month} className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">{m.month.slice(0,7)} · {m.cashStatus}</p><p className="mt-2 text-xl font-bold text-cyan-200">{money(m.releasedTotal)}</p><p className="text-xs text-slate-400">Verba calculada</p></div>)}</div>:<p role="status" className="mt-3 text-sm text-amber-200">Cálculo indisponível: {automaticReference.reason}</p>}</section>
+    <section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5" aria-label="Compromissos internos de compras"><h2 className="text-xl font-bold">Pedidos internos · compromissos de planejamento</h2><p className="mt-2 text-xs text-slate-400">Pedidos revisados e gravados, ainda não vinculados ao SISCOM. A dedução abaixo é indicativa, não verba financeira aprovada. Pedidos devolvidos, cancelados ou vinculados deixam esta carteira.</p>{commitments===null?<p className="mt-3 text-amber-200">Consulta indisponível. Não presumir compromissos iguais a zero.</p>:<><p className="mt-3 text-lg font-bold text-cyan-200">{money(commitments.reduce((sum,r)=>sum+Number(r.valor),0))} · total interno</p>{commitments.length>0&&<div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[500px] text-xs"><thead><tr>{["Competência","Linha","Subgrupo","Compromisso"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{commitments.map(r=><tr key={r.competencia+"|"+r.linha+"|"+r.subgrupo}><td className="p-3">{r.competencia.slice(0,7)}</td><td className="p-3">{r.linha}</td><td className="p-3">{r.subgrupo}</td><td className="p-3">{money(Number(r.valor))}</td></tr>)}</tbody></table></div>}{automaticReference.state==="referencia_parcial"&&<div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[550px] text-xs"><thead><tr>{["Competência","Linha","Saldo da referência","Comprometido interno","Saldo indicativo após pedidos internos"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{automaticReference.result.months.flatMap(m=>m.lines.map(l=>{const line=Number(l.line.replace("Linha ","")),amount=commitments.filter(r=>r.competencia===m.month&&r.linha===line).reduce((s,r)=>s+Number(r.valor),0),mp=m.materialBuyer?.line===l.line?m.mpFreeBalance:0;return <tr key={m.month+"|"+line}><td className="p-3">{m.month.slice(0,7)}</td><td className="p-3">{line}</td><td className="p-3">{money(l.freeBalance+mp)}</td><td className="p-3">{money(amount)}</td><td className="p-3">{money(l.freeBalance+mp-amount)}</td></tr>}))}</tbody></table></div>}</>}</section>
+    <section aria-label="Cobertura comercial da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <h2 className="text-xl font-bold text-white">Planejamento comercial · próximos 12 meses</h2>
+      <p className="mt-2 text-xs leading-6 text-slate-400">Metas Google, faturamento planejado e cenário sazonal SISCOM são fontes distintas. O cenário histórico usa o último mês fechado equivalente, sem crescimento presumido. Nenhuma estimativa altera metas oficiais, caixa ou autoriza compras.</p>
+      {googleGoals.error&&<p role="alert" className="mt-3 text-sm text-amber-200">Fonte de metas indisponível. O histórico continua independente.</p>}
+      {historical.error&&<p role="alert" className="mt-3 text-sm text-amber-200">Histórico SISCOM indisponível. Nenhuma estimativa foi inventada.</p>}
+      <>
+        <p role="status" className="mt-3 text-sm font-semibold text-cyan-200">{fullCommercialMonths}/12 competências com cobertura comercial completa</p>
+        <p className="mt-2 text-sm font-semibold text-emerald-200">{commercialHorizon.filter(row=>row.seasonal!==null).length}/12 competências com cenário histórico disponível</p>
+        <div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[1150px] text-left text-xs">
+          <thead><tr><th className="p-3">Competência</th><th className="p-3">Subtotal registrado</th><th className="p-3">Meta consolidada</th><th className="p-3">Faturamento planejado</th><th className="p-3">Venda sazonal estimada</th><th className="p-3">Entregas estimadas</th><th className="p-3">CMV estimado</th><th className="p-3">Conferência da meta</th></tr></thead>
+          <tbody>{commercialHorizon.map(row=><tr key={row.competencia}><td className="p-3">{row.competencia.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{money(row.recorded)}</td><td className="p-3">{money(row.target)}</td><td className="p-3">{money(row.planned)}</td><td className="p-3 text-cyan-200">{money(row.seasonal?.sold??null)}{row.seasonal&&<span className="mt-1 block text-[10px] text-slate-400">Base SISCOM: {row.seasonal.month.slice(0,7).split("-").reverse().join("/")}</span>}</td><td className="p-3">{money(row.seasonal?.delivered??null)}</td><td className="p-3">{money(row.seasonal?.cmv??null)}</td><td className={`p-3 ${row.target===null?"text-amber-200":"text-emerald-200"}`}>{row.target!==null?"Cobertura completa":[row.missing.length?"Fontes ausentes ou duplicadas: "+row.missing.join(", "):null,row.review?"Revisar inconsistências":null, !row.missing.length&&!row.review?"Valor não confirmado":null].filter(Boolean).join(" · ")}</td></tr>)}</tbody>
+        </table></div>
+      </>
+    </section>
+    <section aria-label="Simulação financeira sazonal" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold text-white">Simulação financeira · histórico SISCOM</h2><p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">Estima recebimentos, pagamentos, despesas, CMV e reposição usando o último mês fechado equivalente, a carteira contratada e as premissas gerais de referência. É um cenário independente, não altera metas, versões oficiais ou liberações de compras.</p></div><span className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">Não homologado</span></div>
+      {historicalCash.state==="indisponivel"?<div role="status" className="mt-4 rounded-xl border border-amber-400/25 p-4 text-sm text-amber-200">{historicalCash.reasons.join(" ")} <Link className="font-semibold underline" href="/compras/otb/fluxo-caixa">Conferir fontes financeiras</Link></div>:<>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Menor saldo mensal estimado</p><p className="mt-2 text-xl font-bold text-cyan-200">{money(historicalCash.minimum)}</p></div><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Piso de referência</p><p className="mt-2 text-xl font-bold">{money(historicalCash.safetyFloor)}</p></div><div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Necessidade bruta de reposição · próximos 3 meses</p><p className="mt-2 text-xl font-bold">{money(historicalCash.rows.slice(1,4).reduce((s,r)=>s+r.purchaseNeed,0))}</p><p className="text-xs text-amber-200">Não é verba OTB.</p></div></div>
+        <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[1200px] text-left text-xs"><thead><tr>{["Mês","Base SISCOM","Faturamento estimado","CMV","Recebimentos","Saídas previstas","Reposição bruta","Saldo final estimado"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{historicalCash.rows.map(r=><tr key={r.month}><td className="p-3">{r.month.slice(0,7)}</td><td className="p-3">{r.sourceMonth.slice(0,7)}</td><td className="p-3">{money(r.delivered)}</td><td className="p-3">{money(r.cmv)}</td><td className="p-3">{money(r.ledger.titulosReceber+r.ledger.recebimentosVendas+r.ledger.recuperacaoVencidos)}</td><td className="p-3">{money(r.ledger.titulosPagar+r.ledger.despesas+r.ledger.impostos+r.ledger.pessoal+r.ledger.comprasNovasVencidas)}</td><td className="p-3">{money(r.purchaseNeed)}</td><td className={`p-3 font-semibold ${r.ledger.saldoFinal<historicalCash.safetyFloor?"text-amber-200":"text-cyan-200"}`}>{money(r.ledger.saldoFinal)}</td></tr>)}</tbody></table></div>
+        <details className="mt-3 text-xs text-amber-200"><summary className="cursor-pointer">Premissas e limitações da simulação</summary><ul className="mt-2 list-disc space-y-1 pl-4">{historicalCash.warnings.map(w=><li key={w}>{w}</li>)}</ul></details>
+      </>}
+    </section>
+    <section aria-label="Diagnóstico de premissas da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold text-white">Preparação da Projeção 12M · Zacarini 2.3.14</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conferência das 21 entradas por mês: faturamento, entregas, CMV, meta comercial e venda extra de Saúde. O diagnóstico não equivale à aprovação do caixa.</p></div><Link href="/compras/otb/fluxo-caixa" className="text-sm font-semibold text-cyan-300 underline">Conferir caixa e extratos</Link></div>
+      {(config.error||monthlyPlans.error)&&<p role="alert" className="mt-3 text-sm text-amber-200">Uma fonte de premissas está indisponível; revise a conexão antes de registrar alterações.</p>}
+      <p role="status" className="mt-4 text-sm font-semibold text-cyan-200">{completePlanMonths}/12 competências com 21 premissas disponíveis</p>
+      <div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[740px] text-left text-xs"><thead><tr><th className="p-3">Competência</th><th className="p-3">Origem</th><th className="p-3">Cobertura</th><th className="p-3">Pendências</th><th className="p-3">Ação</th></tr></thead><tbody>{planHorizon.map(row=><tr key={row.mes}><td className="p-3">{row.mes.slice(0,7).split("-").reverse().join("/")}</td><td className="p-3">{row.source==="versionado"?"Versão #"+row.versionId:row.source==="referencia"?"Referência Zacarini":row.source==="invalido"?"Versão inconsistente":"Indisponível"}</td><td className="p-3">{row.available}/21</td><td className="p-3">{row.complete?<span className="text-emerald-200">Entradas completas</span>:<details><summary className="cursor-pointer text-amber-200">{row.missing.length} entradas a conferir</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-slate-300">{row.missing.map(f=><li key={f.key}>{f.group} · {f.label}</li>)}</ul></details>}</td><td className="p-3"><Link className="font-semibold text-cyan-300 underline" href={`/compras/otb/premissas?mes=${row.mes.slice(0,7)}`}>Revisar mês</Link></td></tr>)}</tbody></table></div>
+    </section>
+    {strictForecast.state==="indisponivel"&&<section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5"><h2 className="text-xl font-bold">Projeção de caixa · cenário alternativo</h2><p className="mt-2 text-xs text-amber-200">A referência estrita permanece indisponível: {strictForecast.reasons.join(" ")}. A alternativa identifica as premissas estimadas.</p><p className="mt-2 text-sm">Saldo inicial indicativo: {money(indicativeFinance.opening)} · {indicativeFinance.openingBasis==="extratos_auditados_conservador"?"extratos auditados — base conservadora":indicativeFinance.openingBasis==="ultimos_saldos_informados"?"últimos saldos de datas distintas":indicativeFinance.openingBasis==="corte_comum"?"base comum":"fonte indisponível"}</p>{indicativeFinance.extensions.map(e=><p key={e.target} className="mt-2 text-xs">{e.target.slice(0,7)} · {e.fields} premissas simuladas com histórico {e.source.slice(0,7)}; extra Saúde assumido zero neste cenário.</p>)}{forecast.state==="indisponivel"&&<p className="mt-2 text-xs text-amber-200">Simulação ainda bloqueada: {forecast.reasons.join(" ")}</p>}</section>}
+    <section aria-label="Simulação com premissas financeiras registradas" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold">Projeção 12M · versão financeira registrada</h2><p className="mt-2 text-xs text-slate-400">Análise de sensibilidade: usa o saldo de abertura informado para a data-base atual e a reserva da última versão da competência. Mantém a mesma agenda de obrigações, recebimentos e compras da simulação, sem alterar a posição bancária ou a verba oficial.</p></div><Link href={"/compras/otb/premissas?mes="+todayISO.slice(0,7)} className="text-sm font-semibold text-cyan-300 underline">Registrar premissas</Link></div>
+      {manualCash.state==="indisponivel"?<p role="status" className="mt-4 text-sm text-amber-200">{manualCash.reason}</p>:<>
+        <p className="mt-3 text-xs text-amber-200">Versão #{manualCash.version.id} · não homologada · {manualCash.version.observacao||"Sem observação"}</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Saldo inicial informado",value:manualCash.opening},{label:"Reserva financeira",value:manualCash.floor},{label:"Menor saldo · 13 semanas",value:manualCash.minimum13},{label:"Menor saldo · pior caso 12M",value:manualCash.minimumWorst12}].map(item=><div key={item.label} className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">{item.label}</p><p className="mt-2 text-xl font-bold">{money(item.value)}</p></div>)}</div>
+        <div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[600px] text-xs"><thead><tr>{["Competência","Cenário 90%","Pior caso","Diferença para reserva (pior caso)"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{manualCash.rows.map(row=><tr key={row.month}><td className="p-3">{row.month.slice(0,7)}</td><td className="p-3">{money(row.normal)}</td><td className="p-3">{money(row.worst)}</td><td className={row.worst<manualCash.floor?"p-3 text-rose-300":"p-3 text-emerald-200"}>{money(row.worst-manualCash.floor)}</td></tr>)}</tbody></table></div>
+        <p className="mt-3 text-xs text-amber-200">Este cenário não altera o cálculo de liberação de OTB, nem comprova a conciliação do saldo inicial.</p>
+      </>}
+    </section>
+    {abcProjection.state==="conectado"&&abcProjection.pendingProductionCosts>0&&<section role="status" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5"><h2 className="text-lg font-bold">Custos de produção a parametrizar</h2><p className="mt-2 text-xs text-amber-200">{abcProjection.pendingProductionCosts} SKUs sem custo adicional confirmado. A projeção de CMV utiliza a estimativa retornada pela ABC, sem homologação. Os grupos abaixo precisam de conferência; os valores não são aprovados.</p><ul className="mt-3 list-disc pl-5 text-xs">{abcProjection.groups.filter(g=>g.pendingProductionCosts>0).map(g=><li key={g.name}>{g.name}: {g.pendingProductionCosts} SKU(s)</li>)}</ul><Link href="/compras/producao-propria" className="mt-3 inline-block text-sm font-semibold underline">Conferir produção própria</Link></section>}
     {abcCoverageMissing.length>0&&<div role="status" className="mx-auto max-w-[1600px] rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100">
       <strong>Projeção ABC incompleta em {abcCoverageMissing.length} subgrupo(s).</strong> Não foram presumidas vendas ou CMV zerados. O planejamento mostra a estimativa pelo histórico (proxy), sem homologação. Conferir correspondência de nomes do SISCOM no cadastro.
     </div>}
+  <section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5"><h2 className="text-xl font-bold">Títulos vencidos · reserva de caixa</h2><p className="mt-2 text-sm">{pastDue?`${pastDue.count} títulos · ${money(pastDue.amount)}`:"Carga não validada"}</p><p className="mt-2 text-xs text-slate-400">Excluídos da agenda futura, reservados integralmente no primeiro dia da simulação. Não registra pagamento nem aprova compra.</p></section>
   <OtbDashboard email={user.email ?? ""} purchaseSource={purchaseSource} historicalSource={historicalSource}
     stockPosition={stockPosition} indicativeMonths={indicativeMonths} subgroupPreview={subgroupPreview}
     seasonalHistory={seasonalHistory} abcProjection={abcProjection} consignedPosition={consignedPosition}
-    simulationBaseDate={todayISO} forecast={forecast} automaticReference={automaticReference}
-    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={firstOtbMonth}
+    simulationBaseDate={todayISO} forecast={forecast} draftForecast={strictForecast} automaticReference={automaticReference} baselineReference={baselineReference}
+    plannedDeliveries={plannedSource} tiedSales={tiedSource} tiedSalesStart={purchaseStart}
     apReconciliation={interpretOtbApAudit239(apAudit.data,apAudit.error,todayISO)}
     readinessStatus={readiness.error?null:(readiness.data as OtbGoLiveStatus|null)}
     recentDrafts={drafts.error?[]:((drafts.data??[]) as Otb12mDraftHeader[])} draftSourceError={!!drafts.error}

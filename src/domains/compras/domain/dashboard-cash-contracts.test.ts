@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildPartialCashSeries, type ContractedWeek } from "./dashboard-cash-contracts"
+import { applyAuditedCash, buildPartialCashSeries, type ContractedWeek } from "./dashboard-cash-contracts"
 import type { BankPositionRow, ContractedMonth } from "./otb-bank-readiness"
 
 const today = "2026-11-19"
@@ -53,4 +53,25 @@ describe("caixa identificado · prévia informativa", () => {
     expect(buildPartialCashSeries(banks, [{ ...weeks[0], pagar_identificado: -10 }, ...weeks.slice(1)], months, today).state).toBe("indisponivel")
     expect(buildPartialCashSeries([{ ...banks[0], diferenca_arquivo: 10 }], weeks, months, today).state).toBe("indisponivel")
   })
+})
+
+it("aceita todos os últimos saldos com datas ISO válidas mesmo sem conciliação formal",()=>{
+ const out=buildPartialCashSeries([{...banks[0],diferenca_arquivo:10}],weeks,months,today,{reportedInventoryCount:1})
+ expect(out.state).toBe("parcial")
+ expect(out.openingCash).toBe(1300)
+ expect(out.openingBasis).toBe("ultimos_saldos_informados")
+ expect(out.warning).toContain("Não é posição conciliada")
+})
+
+it("usa saldo conservador somente quando todos os arquivos atuais estão auditados",()=>{
+ const base=buildPartialCashSeries(banks,weeks,months,today,{reportedInventoryCount:1})
+ const source={data_base:today,gerencial_disponivel:true,contas:1,auditadas:1,saldo_gerencial:1100,divergencias_arquivo:1,data_gerencial_mais_antiga:"2026-11-18",certificado:false}
+ const out=applyAuditedCash(base,source,today,1)
+ expect(out.openingCash).toBe(1100)
+ expect(out.openingBasis).toBe("extratos_auditados_conservador")
+ expect(out.warning).toContain("Não é conciliação")
+ expect(out.weeklyPayables).toEqual(base.weeklyPayables)
+ expect(applyAuditedCash(base,{...source,auditadas:0},today,1)).toEqual(base)
+ expect(applyAuditedCash(base,{...source,saldo_gerencial:null},today,1)).toEqual(base)
+ expect(applyAuditedCash(base,{...source,data_base:"2026-11-18"},today,1)).toEqual(base)
 })

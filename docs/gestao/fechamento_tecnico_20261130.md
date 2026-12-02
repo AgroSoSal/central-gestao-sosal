@@ -1,0 +1,9 @@
+# Fechamento técnico — 30/11/2026
+- Corrigido filtro de comissões: SO SAL=BDS e demais nomes normalizados para seis códigos. Totais novembro preservados (67.245,18 faturamento; 57.251,57791258 recebimento). 
+- Conferência outubro: vendas 8.419.049,19 e 41 vendedores conferem; margem diferença +2.517,33; comissão +206,79. Não alteradas linhas originais.
+- Inadimplência: 11 grupos suspeitos, 12 registros adicionais, 9 grupos com campos financeiros/cadastrais iguais. Não deduplicar sem conferir identificadores/documentos e pagamentos. Aceite false.
+- Compras: 184 pedidos, 472 itens pendentes, R$ 5.996.784,24; 86 itens sem grupo, 472 sem previsão, 25 sem condição. Painel executivo mostra esses controles e links aos fluxos existentes. Datas/condições devem ser registradas por responsável, não fabricadas.
+- Segurança: 27/27 tabelas public já tinham RLS. Habilitada RLS nas cinco tabelas painel remanescentes, com política de leitura equivalente à concessão existente para evitar quebra de BI. Isso não elimina acesso anônimo legado; migrar Power Query/BI para autenticação e testar antes de revogar. Views legadas SECURITY DEFINER (18 avisos ERROR), funções Master intencionalmente privilegiadas (WARN), senha vazada desabilitada: permanecem em auditoria, sem mudanças de plano ou acesso. Nenhum privilégio novo às fontes. 
+- UI: navegação, nomes de filiais, filtros, tabelas com cabeçalho fixo, indicadores e alertas de conferência. Manual em docs/gestao/manual_usuario.md.
+- OTB: manter bloqueio real. Sem conciliação oficial, premissas aprovadas, custos e projeção, não autorizar. Nenhum pagamento, pedido ou alteração de dados operacionais realizado.
+- Teste SQL e revisão de código nesta rodada; aprovação de front-end exige CI e navegador. Não mesclar main ou publicar domínio sem homologação.

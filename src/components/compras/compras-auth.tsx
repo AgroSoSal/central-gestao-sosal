@@ -33,9 +33,9 @@ export function ComprasSair() {
   )
 }
 
-export function ComprasLogin({ configured }: { configured: boolean }) {
+export function ComprasLogin({ configured, direct = false }: { configured: boolean; direct?: boolean }) {
   const router = useRouter()
-  const [stage, setStage] = useState<LoginStage>("intro")
+  const [stage, setStage] = useState<LoginStage>(direct && configured ? "form" : "intro")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -105,7 +105,7 @@ export function ComprasLogin({ configured }: { configured: boolean }) {
       </div>
 
       <div className="relative grid min-h-[650px] gap-5 px-5 pb-4 pt-8 sm:px-9 lg:grid-cols-[.95fr_1.05fr] lg:gap-3 lg:px-12 lg:pb-8 lg:pt-12">
-        <section className="sosal-login-copy relative z-10 max-w-[480px] pb-2 lg:pt-12">
+        <section className={`sosal-login-copy relative z-10 max-w-[480px] pb-2 lg:pt-12 ${direct && configured ? "hidden lg:block" : ""}`}>
           <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/[.07] px-3 py-2 text-[11px] font-bold uppercase tracking-[.16em] text-cyan-200">
             <Sparkles size={14} /> Tecnologia a serviço do agro
           </span>
@@ -151,9 +151,9 @@ export function ComprasLogin({ configured }: { configured: boolean }) {
           {stage !== "intro" && (
             <section className="sosal-login-form-panel absolute right-0 top-2 z-10 w-[calc(100%-14px)] max-w-[455px] overflow-hidden rounded-[28px] border border-cyan-200/20 bg-[#0d1b2e]/95 shadow-[0_32px_90px_-28px_rgba(0,0,0,.85),inset_0_1px_rgba(255,255,255,.065)] backdrop-blur-xl sm:top-4 sm:w-[calc(100%-24px)]" aria-label="Formulário de acesso">
               <div className="border-b border-white/[.07] bg-gradient-to-br from-[#153253]/80 to-transparent px-6 py-7 sm:px-8">
-                <button type="button" disabled={stage === "success" || busy} onClick={() => { setStage("intro"); setError("") }} className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-300 transition-colors hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 disabled:opacity-40">
+                {!direct && <button type="button" disabled={stage === "success" || busy} onClick={() => { setStage("intro"); setError("") }} className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-300 transition-colors hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 disabled:opacity-40">
                   <ArrowLeft size={15} /> Voltar
-                </button>
+                </button>}
                 <div className="flex size-11 items-center justify-center rounded-xl border border-cyan-300/15 bg-cyan-300/10 text-cyan-200"><LockKeyhole size={21} /></div>
                 <p className="mt-5 text-[10px] font-bold uppercase tracking-[.24em] text-cyan-300">Portal seguro · Só Sal</p>
                 <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">Entre na sua conta</h2>

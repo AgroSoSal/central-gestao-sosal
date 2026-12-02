@@ -4,7 +4,8 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Bell, User, Command } from "lucide-react"
+import { Bell, Command } from "lucide-react"
+import { ComprasSair } from "@/components/compras/compras-auth"
 import { cn } from "@/lib/utils"
 import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
 import { Button } from "@/components/ui/button"
@@ -47,7 +48,7 @@ export function Header({ mobileOpen, onToggleMobile }: HeaderProps) {
         <nav className="hidden md:flex items-center gap-1 text-sm font-medium">
           {MODULES.filter((m) => ["compras", "estoque", "financeiro", "comercial"].includes(m.id)).map((m) => {
             const available = isModuleAvailable(m)
-            const isActive = pathname === m.path
+            const isActive = pathname === m.path || pathname.startsWith(`${m.path}/`)
             if (!available) {
               return (
                 <span
@@ -102,10 +103,7 @@ export function Header({ mobileOpen, onToggleMobile }: HeaderProps) {
             </SheetContent>
           </Sheet>
 
-          <div className="hidden lg:flex items-center gap-2 rounded-lg border border-[#2b3f59] bg-[#152239] px-3 py-2 text-slate-300">
-            <User className="h-4 w-4" aria-hidden="true" />
-            <span className="text-xs font-medium">Usuário</span>
-          </div>
+          <ComprasSair />
         </div>
     </header>
   )

@@ -119,7 +119,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     suggestedQuantity:suggest,lastCost:num(p.ultimo_custo),
   }))),[entries])
   const chosen=entries.filter(x=>x.qty>0)
-  const invalid=chosen.some(x=>!x.quote||!x.isMerchandise)
+  const quantidadeOrfa=Object.entries(quantities).some(([code,qty])=>qty.trim()!==""&&Number(qty)!==0&&!entries.some(x=>x.p.produto_cod===code))
+  const invalid=entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||!x.isMerchandise)||quantidadeOrfa
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
   const referenceMonth=referenceRows[0]?.month
@@ -174,7 +175,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       linha:String(line),valor:chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0),
       saldo:manualMode?manualScenario.lineBudgets[line]??null:validTestAmount(testLineBudget[line]),
     })):!testMode&&otbReference?.state==="referencia"&&otbReference.complete?testLines.map(line=>({linha:String(line),valor:lineSpent(line),saldo:referenceRows.find(r=>r.month===referenceMonth&&r.line===line)?.balance??null})):null,
-    quantidadeOrfa:false,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
+    quantidadeOrfa,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
   })
   async function loadManualInputsFromServer() {
     if(manualLoading)return
@@ -239,7 +240,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
   async function saveDraft() {
-    if (saving || invalid || chosen.length === 0) return
+    if (saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
     const client=createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
     setSaving(true);setNotice("")
@@ -376,7 +377,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="rounded-xl border border-white/10 p-4"><p className="text-[11px] text-slate-400">Condição financeira</p><p className="mt-2 text-sm font-bold">{forecast?.status==="projetado"?"Parcelas simuladas":forecast?.status==="isento"?"Sem cobrança":"Conferir condições"}</p></div>
         </div>
         {forecast?.installments.length?<div className="mt-4 flex flex-wrap gap-2">{forecast.installments.map(p=><div key={p.number} className="rounded-lg border border-cyan-300/20 bg-cyan-400/5 p-3 text-xs"><p className="text-slate-400">Parcela {p.number} · {p.dueDate}</p><p className="mt-1 font-bold text-cyan-200">{money.format(p.amount)}</p></div>)}</div>:null}
-        {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Custo inválido ou item sem grupo de mercadorias 1–4. Revise antes de continuar.</div>}
+        {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Quantidade ou custo inválido, produto sem cadastro ou item fora dos grupos de mercadorias 1–4. Revise antes de continuar.</div>}
         {forecast?.status==="conferir"&&<div role="alert" className="mt-4 text-xs text-amber-200">{forecast.issue}</div>}
         <section className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/[.06] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -445,7 +446,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           <p className="text-[11px] text-slate-400">Rascunho auditável de negociação. Não aprova verba, não grava pedido nem atualiza o SISCOM.</p>
         </div>
-        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> A Zacarini exige caixa disponível em cada vencimento, verba livre da linha e validação da Projeção 12M. Como essa homologação ainda está pendente no Supabase, esta simulação NÃO autoriza gravar pedidos no SISCOM.</div>
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> As regras K22–K27 exigem giro, caixa nos vencimentos e verba livre da linha. A gravação do rascunho preserva a negociação; emissão SISCOM é um procedimento separado, e autorização financeira não é presumida.</div>
       </>}
       {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p><Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link></div>)}</div></div>}
       <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>

@@ -27,7 +27,7 @@ export type PartialCashSeries = {
   openingCash: number | null
   lastPayablesImport: string | null
   /** Indicação de origem; sem alterar o contrato de conciliação. */
-  openingBasis?: "corte_comum" | "ultimos_saldos_informados"
+  openingBasis?: "corte_comum" | "ultimos_saldos_informados" | "extratos_auditados_conservador"
 }
 
 const timestamp = (s: string) => Date.parse(s + "T12:00:00Z")
@@ -112,4 +112,13 @@ export function buildPartialCashSeries(
     openingCash: opening,
     lastPayablesImport: weeks[0]?.ultima_importacao_pagar ?? null,
   }
+}
+
+/** Caixa gerencial auditado sem promover o saldo a conciliação bancária. */
+export function applyAuditedCash(series:PartialCashSeries, source:unknown, today:string, inventoryCount:number):PartialCashSeries {
+ if(series.state!=="parcial"||!source||typeof source!=="object")return series
+ const s=source as Record<string,unknown>
+ const amount=Number(s.saldo_gerencial),oldest=s.data_gerencial_mais_antiga
+ if(s.gerencial_disponivel!==true||s.data_base!==today||!Number.isSafeInteger(inventoryCount)||inventoryCount<=0||s.contas!==inventoryCount||s.auditadas!==inventoryCount||s.saldo_gerencial===null||s.saldo_gerencial===""||!Number.isFinite(amount)||typeof oldest!=="string"||!/^20\d{2}-\d{2}-\d{2}$/.test(oldest)||oldest>today)return series
+ return {...series,base:oldest,openingCash:amount,openingBasis:"extratos_auditados_conservador",warning:"Caixa gerencial: menor saldo entre SISCOM e último arquivo auditado de cada conta. "+String(s.divergencias_arquivo??0)+" divergência(s); saldos de datas distintas, desde "+oldest+". Não é conciliação bancária nem autorização financeira."}
 }

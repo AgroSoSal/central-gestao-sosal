@@ -22,6 +22,13 @@ afterEach(() => {
 })
 
 describe("ComprasLogin — experiência com o Boi Só Sal", () => {
+  it("mostra o formulário imediatamente na entrada do workspace", () => {
+    render(<ComprasLogin configured direct />)
+    expect(screen.getByRole("textbox", { name: /e-mail corporativo/i })).toBeVisible()
+    expect(screen.getByLabelText("Senha")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /acessar plataforma/i })).not.toBeInTheDocument()
+  })
+
   it("começa na recepção e o mascote puxa o formulário ao clicar", () => {
     render(<ComprasLogin configured />)
 

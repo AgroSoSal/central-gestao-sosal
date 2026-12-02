@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { AlertTriangle, ArrowLeft, ArrowUpRight, CalendarDays,
-  ChartNoAxesCombined, CheckCircle2, CircleHelp, Database, Landmark,
+  ChartNoAxesCombined, CheckCircle2, CircleHelp, Database,
   ShieldCheck } from "lucide-react"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { GroupedBarsChart, PerformanceGauge, ProjectionChart } from "@/components/compras/dashboard-zacarini-charts"
@@ -226,10 +226,9 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
         <p className="mt-3 text-[11px] leading-5 text-amber-200">{decimal.format(number(pendingOrdersQuality.itens_com_previsao_futura) ?? 0)} itens com entrega futura informada · última conciliação {pendingOrdersQuality.ultima_conciliacao?.slice(0,10) ?? "não informada"}. Essas entradas não foram consideradas como estoque disponível nem como verba aprovada.</p>
       </div>}
       <div className="mt-5 rounded-2xl border border-cyan-300/20 bg-cyan-400/[.045] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-cyan-100">Carteira financeira identificada</h3><p className="mt-1 text-[11px] leading-5 text-slate-400">Saldos bancários e títulos existentes são informações diferentes. Não somamos os dois como se fossem a Projeção 12M da planilha.</p></div><span className="rounded-full border border-amber-400/20 px-3 py-1 text-[10px] font-bold text-amber-200">Parcial · não libera compras</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-cyan-100">Carteira financeira identificada</h3><p className="mt-1 text-[11px] leading-5 text-slate-400">Compromissos financeiros agregados para planejamento.</p></div><span className="rounded-full border border-amber-400/20 px-3 py-1 text-[10px] font-bold text-amber-200">Parcial · não libera compras</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {[
-            ["Saldo bancário · data-base", partialCash.openingCash],
             ["Títulos a receber · 13 semanas", partialCash.receivables13],
             ["Fornecedores a pagar · 13 semanas", partialCash.payables13],
             ["Títulos a receber · 12 meses", partialCash.receivables12],
@@ -238,17 +237,7 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
         </div>
         <p className="mt-4 text-[11px] leading-5 text-amber-100">{partialCash.warning}{partialCash.state === "parcial" && ` Base bancária comum: ${partialCash.base}. Agenda de fornecedores: última importação ${partialCash.lastPayablesImport?.slice(0,10) ?? "não identificada"}. O saldo final não pode ser obtido subtraindo todos os fornecedores sem projetar recebimentos das vendas novas.`}</p>
       </div>
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border border-cyan-400/15 bg-cyan-300/[.025] p-5 lg:col-span-2">
-          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-bold"><Landmark size={16} className="text-cyan-300" /> Extratos bancários importados</h3><span className="text-[10px] text-slate-400">{bankWithBalances.length} contas com saldo</span></div>
-          <p className="mt-2 text-xs leading-6 text-slate-400">Saldos individualizados, sem soma consolidada quando a conciliação não foi confirmada.</p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {bankWithBalances.map((b, i) => <div key={`${b.conta_ref}-${i}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-700/45 bg-slate-950/25 px-3 py-3 text-xs"><div><p className="font-semibold text-slate-200">{b.filial} · conta •••• {b.conta_ref.slice(-4)}</p><p className="mt-1 text-[10px] text-slate-500">{b.banco === "PENDENTE_IDENTIFICACAO" ? "Banco a identificar" : b.banco} · {b.data_ultimo_saldo?.slice(0, 10) ?? "Sem data"} · {b.conciliado ? "Conciliado" : "Conciliação pendente"}</p></div><span className="shrink-0 font-bold text-white">{brl(number(b.ultimo_saldo))}</span></div>)}
-            {!bankWithBalances.length && <p className="text-xs text-amber-200">Nenhum extrato disponível para leitura agora.</p>}
-          </div>
-        </div>
-        <div className="rounded-xl border border-amber-300/15 bg-amber-400/[.025] p-5"><h3 className="font-bold">Controle financeiro</h3><p className="mt-3 text-xs leading-6 text-slate-400">Piso de caixa da configuração do Alex:</p><p className="mt-2 text-2xl font-bold text-white">{brl(dashboardReference(referenceRows, "minimo_caixa", null).valor)}</p><p className="mt-3 text-xs text-amber-200">{banksReconciled ? "Extratos individuais conciliados; fluxo projetado ainda pendente." : "Extratos sem conciliação integral; não liberar verba por esse saldo."}</p></div>
-      </div>
+      <p className="mt-4 text-xs leading-6 text-slate-400">{banksReconciled ? "Conferência financeira concluída; projeção sujeita à validação." : "Validação financeira pendente. Consulte os limites de planejamento."}</p>
     </Section>
 
     <Section id="indicadores" title="Indicadores operacionais e financeiros" detail="DDE observado = estoque a custo ÷ CMV médio diário de 90 dias; não é a meta nem a previsão de compras.">
@@ -348,7 +337,7 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
       <div className="flex flex-wrap items-center gap-2 font-semibold text-cyan-200"><Database size={16} /> Origem e rastreabilidade</div>
       <p className="mt-2">Metas e premissas: {referenceRows.length} registros versionados no Supabase. Valores atuais: tabelas operacionais e RPCs protegidas do Supabase. Referência original: Gestão Zacarini 2.3.7 (Alex), importação inicial independente do Excel.</p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400">{Object.entries(errors).map(([name, error]) => <span key={name} className="inline-flex items-center gap-1">{error ? <AlertTriangle size={12} className="text-amber-300" /> : <CheckCircle2 size={12} className="text-emerald-400" />}{name}: {sourceStatus(!error)}</span>)}</div>
-      <div className="mt-4 flex flex-wrap items-center gap-4"><Link className="inline-flex items-center gap-1 font-bold text-cyan-300 hover:text-white" href="/compras/otb">OTB <ArrowUpRight size={12} /></Link><Link className="inline-flex items-center gap-1 font-bold text-cyan-300 hover:text-white" href="/compras/plano-estoque">Plano de Estoque <ArrowUpRight size={12} /></Link><Link className="inline-flex items-center gap-1 font-bold text-cyan-300 hover:text-white" href="/compras/otb/fluxo-caixa">Fluxo de Caixa <ArrowUpRight size={12} /></Link></div>
+      <div className="mt-4 flex flex-wrap items-center gap-4"><Link className="inline-flex items-center gap-1 font-bold text-cyan-300 hover:text-white" href="/compras/otb">OTB <ArrowUpRight size={12} /></Link><Link className="inline-flex items-center gap-1 font-bold text-cyan-300 hover:text-white" href="/compras/plano-estoque">Plano de Estoque <ArrowUpRight size={12} /></Link></div>
     </section>
   </main>
 }

@@ -32,7 +32,7 @@ describe("detalhamento da cotação salva 2.3.8",()=>{
     expect(screen.getByRole("table")).toHaveTextContent("30/60")
     expect(screen.getByText("R$ 195,75")).toBeInTheDocument()
     expect(screen.getByText(/não representa pedido enviado ou aprovado/)).toBeInTheDocument()
-    expect(screen.getByRole("heading",{name:/Autorização financeira/})).toBeInTheDocument()
+    expect(screen.getByRole("heading",{name:/Compromissos financeiros/})).toBeInTheDocument()
     expect(screen.queryByRole("button",{name:/Aprovar e reservar verba/})).not.toBeInTheDocument()
   })
   it("nega acesso e não vaza itens se a RPC retornar erro",async()=>{

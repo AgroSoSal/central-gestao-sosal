@@ -54,7 +54,7 @@ export function OtbBuyer238Panel({month, simulated}:{month:OtbMonth; simulated:b
         </p>
       </div>
       <span className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] font-bold text-amber-100">
-        {simulated?"Somente teste":"Prévia não homologada"}
+        {simulated?"Somente teste":"Verba calculada"}
       </span>
     </div>
     {!budget?<p role="status" className="p-6 text-xs text-amber-200">Verba do comprador não calculada: há valores, linhas ou classificações inconsistentes.</p>:

@@ -1,4 +1,6 @@
 import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
+import {certificationCandidate} from "@/domains/compras/server/otb-certification"
+import {OtbCertificationPanel} from "@/components/compras/otb-certification-panel"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -49,7 +51,10 @@ export async function OtbContent() {
   }
 
 
-  const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=await loadOtbSnapshot(supabase)
+  const snapshot=await loadOtbSnapshot(supabase)
+  const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=snapshot
+  const certification=certificationCandidate(snapshot)
+  const certified=readiness.error?null:(readiness.data as {certificado_calculo?:{id:number;vigente:boolean;aprovado_em:string}}|null)?.certificado_calculo??null
   const commercialHorizon=buildCommercialScenarios({goals:googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],history:historical.error?null:historical.data,lastClosed:lastClosedMonth,start:firstOtbMonth,references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),plans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]})
   const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
   const completePlanMonths=planHorizon.filter(row=>row.complete).length
@@ -58,6 +63,7 @@ export async function OtbContent() {
   const commitments=internal.error?null:Array.isArray(internal.data)?(internal.data as {competencia:string;linha:number;subgrupo:string;valor:number|string}[]):null
   const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>
+    <OtbCertificationPanel {...certification} certified={certified}/>
     <section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5" aria-label="Compromissos internos de compras"><h2 className="text-xl font-bold">Pedidos internos · compromissos de planejamento</h2><p className="mt-2 text-xs text-slate-400">Pedidos revisados e gravados, ainda não vinculados ao SISCOM. A dedução abaixo é indicativa, não verba financeira aprovada. Pedidos devolvidos, cancelados ou vinculados deixam esta carteira.</p>{commitments===null?<p className="mt-3 text-amber-200">Consulta indisponível. Não presumir compromissos iguais a zero.</p>:<><p className="mt-3 text-lg font-bold text-cyan-200">{money(commitments.reduce((sum,r)=>sum+Number(r.valor),0))} · total interno</p>{commitments.length>0&&<div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[500px] text-xs"><thead><tr>{["Competência","Linha","Subgrupo","Compromisso"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{commitments.map(r=><tr key={r.competencia+"|"+r.linha+"|"+r.subgrupo}><td className="p-3">{r.competencia.slice(0,7)}</td><td className="p-3">{r.linha}</td><td className="p-3">{r.subgrupo}</td><td className="p-3">{money(Number(r.valor))}</td></tr>)}</tbody></table></div>}{automaticReference.state==="referencia_parcial"&&<div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[550px] text-xs"><thead><tr>{["Competência","Linha","Saldo da referência","Comprometido interno","Saldo indicativo após pedidos internos"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{automaticReference.result.months.flatMap(m=>m.lines.map(l=>{const line=Number(l.line.replace("Linha ","")),amount=commitments.filter(r=>r.competencia===m.month&&r.linha===line).reduce((s,r)=>s+Number(r.valor),0),mp=m.materialBuyer?.line===l.line?m.mpFreeBalance:0;return <tr key={m.month+"|"+line}><td className="p-3">{m.month.slice(0,7)}</td><td className="p-3">{line}</td><td className="p-3">{money(l.freeBalance+mp)}</td><td className="p-3">{money(amount)}</td><td className="p-3">{money(l.freeBalance+mp-amount)}</td></tr>}))}</tbody></table></div>}</>}</section>
     <section aria-label="Cobertura comercial da Projeção 12M" className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-[24px] p-5 sm:p-7">
       <h2 className="text-xl font-bold text-white">Planejamento comercial · próximos 12 meses</h2>

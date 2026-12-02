@@ -142,6 +142,8 @@ export async function ComprasContent({ searchParams }: Props) {
   const manageHref = purchaseFilteredHref("/compras/gerenciar", filters)
   const followUpHref = purchaseFilteredHref("/compras/follow-up", filters)
   const forecastHref = purchaseFilteredHref("/compras/previsao", filters)
+  const branchCodes: Record<string,string> = {"SO SAL":"BDS","CAMPO GRANDE":"CG","RIO VERDE":"RIO","COXIM":"CX","PEDRO GOMES":"PG","ANASTACIO":"AN"}
+  const newOrderHref = "/compras/atendimento?" + new URLSearchParams({novo:"1",filial:branchCodes[loja]??"REDE"})
 
   // A função PostgreSQL exige JWT válido e profile Master ativo, devolvendo apenas leitura.
   // A nova RPC devolve a conciliação calculada em contexto completo, nunca
@@ -250,10 +252,10 @@ export async function ComprasContent({ searchParams }: Props) {
               <span className="inline-flex items-center gap-2"><CalendarDays size={14} className="text-cyan-300" /> NFs atualizadas até {dateBR(summary?.ultima_entrada ?? null)}</span>
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#0b1e30]/80 px-5 py-4 shadow-[inset_0_1px_rgba(255,255,255,.07)] backdrop-blur-md">
+          <div className="flex flex-col gap-3"><Link href={newOrderHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 text-sm font-bold text-white hover:brightness-110"><ShoppingCart size={18} /> + Novo pedido (rascunho)</Link><p className="max-w-64 text-xs text-slate-300">Simule e salve a proposta. Emissão oficial depende da homologação financeira.</p><div className="rounded-2xl border border-white/10 bg-[#0b1e30]/80 px-5 py-4 shadow-[inset_0_1px_rgba(255,255,255,.07)] backdrop-blur-md">
             <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400"><Database size={13} /> Origem de dados</p>
             <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-100"><span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" /> Supabase · SISCOM RPA</p>
-          </div>
+          </div></div>
         </div>
       </section>
 

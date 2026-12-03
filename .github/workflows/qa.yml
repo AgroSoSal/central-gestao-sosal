@@ -1,0 +1,21 @@
+name: QA
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'qa/**']
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx --no-install tsc --noEmit
+      - run: npm run build

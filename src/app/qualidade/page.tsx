@@ -30,6 +30,8 @@ async function QualityContent() {
   if (!parsed.success) return <p role="alert">Nenhuma verificação válida disponível. Não interprete a ausência de dados como ausência de falhas.</p>
   const snapshot = parsed.data
   const summary = summarizeQa(snapshot)
+  // This is a request-time Server Component (connection() above), never cached.
+  // eslint-disable-next-line react-hooks/purity
   const stale = Date.now() - new Date(snapshot.executado_em).getTime() > 36*60*60*1000
   return <div className="mx-auto max-w-7xl space-y-6">
     <header className="rounded-2xl border bg-card p-6">

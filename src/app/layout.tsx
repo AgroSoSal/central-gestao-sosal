@@ -6,8 +6,9 @@ import { Suspense } from "react"
 import { connection } from "next/server"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
-import { SignupCard, RequestAccess, cargoLabels, type AccessState } from "@/components/access/access-control"
+import { SignupCard, RequestAccess, type AccessState } from "@/components/access/access-control"
 import Link from "next/link"
+const cargoLabels={gerente_filial:"Gerente de filial",gerente_linha:"Gerente de linha",vendedor:"Vendedor",outro:"Outro cargo",diretoria:"Diretoria"}
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

@@ -8,9 +8,10 @@ import { cn } from "@/lib/utils"
 export interface ShellLayoutProps {
   children: React.ReactNode
   className?: string
+  allowUserAdmin?: boolean
 }
 
-export function ShellLayout({ children, className }: ShellLayoutProps) {
+export function ShellLayout({ children, className, allowUserAdmin = false }: ShellLayoutProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false)
 
   const onToggleMobile = React.useCallback(() => {
@@ -20,7 +21,7 @@ export function ShellLayout({ children, className }: ShellLayoutProps) {
   return (
     <div className={cn("relative h-screen bg-background", className)}>
       <MobileBackdrop open={mobileOpen} onToggle={onToggleMobile} />
-      <Sidebar open={mobileOpen} onToggle={onToggleMobile} />
+      <Sidebar open={mobileOpen} onToggle={onToggleMobile} allowUserAdmin={allowUserAdmin} />
 
       <main
         className={cn(

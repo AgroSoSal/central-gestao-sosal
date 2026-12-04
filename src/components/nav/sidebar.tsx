@@ -12,6 +12,7 @@ import {
   BarChart,
   Building,
   Settings,
+  UsersRound,
   X,
   ChevronsRight,
 } from "lucide-react"
@@ -37,9 +38,10 @@ const Icons: Record<string, React.ElementType> = {
 export interface SidebarProps {
   open?: boolean
   onToggle?: () => void
+  allowUserAdmin?: boolean
 }
 
-export function Sidebar({ open = false, onToggle }: SidebarProps) {
+export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: SidebarProps) {
   const pathname = usePathname()
   const isMobileOpen = open
 
@@ -113,6 +115,7 @@ export function Sidebar({ open = false, onToggle }: SidebarProps) {
                 </Link>
               )
             })}
+            {allowUserAdmin&&<Link href="/metas-remuneracao/acessos" onClick={onToggle} aria-current={pathname==="/metas-remuneracao/acessos"?"page":undefined} className={cn("flex items-center gap-3 rounded-xl border px-4 py-3 text-[13px] font-semibold",pathname==="/metas-remuneracao/acessos"?"border-cyan-400/25 bg-cyan-400/10 text-cyan-100":"border-transparent text-slate-400 hover:bg-[#132139] hover:text-slate-100")}><UsersRound className="h-[18px] w-[18px]" aria-hidden="true"/>Usuários e Permissões</Link>}
           </nav>
           {pathname.startsWith("/compras") && <nav aria-label="Navegação de Compras" className="mt-5 space-y-4 border-t border-slate-800 pt-4">
             {purchaseGroups.map(group => <section key={group.label}><p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{group.label}</p>{group.links.map(([label,href]) => <Link key={href} href={href} onClick={open ? onToggle : undefined} aria-current={pathname === href ? "page" : undefined} className={cn("block rounded-lg px-4 py-2 text-xs transition-colors", pathname === href ? "bg-cyan-400/10 font-semibold text-cyan-200" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>{label}</Link>)}</section>)}

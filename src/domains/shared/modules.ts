@@ -17,6 +17,7 @@ export const MODULES: Module[] = [
   { id: "diretoria", label: "Diretoria", path: "/diretoria", icon: "Building", status: "disponível" },
   { id: "comissoes", label: "Comissões", path: "/comissoes", icon: "CreditCard", status: "disponível" },
   { id: "inadimplencia", label: "Inadimplência", path: "/inadimplencia", icon: "BarChart", status: "disponível" },
+  { id: "metas-remuneracao", label: "Metas e Remuneração", path: "/metas-remuneracao", icon: "BarChart", status: "disponível" },
   { id: "qualidade", label: "Central de Qualidade", path: "/qualidade", icon: "Settings", status: "disponível" },
   { id: "administracao", label: "Administração", path: "/administracao", icon: "Settings", status: "em-breve" },
 ]

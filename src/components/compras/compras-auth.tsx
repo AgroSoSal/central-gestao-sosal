@@ -181,7 +181,7 @@ export function ComprasLogin({ configured, direct = false }: { configured: boole
                     </button>
                   </fieldset>
                 </form>
-                <p className="mt-6 flex items-start gap-2 text-[11px] leading-[1.65] text-slate-400"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-cyan-300" /> Apenas usuários com perfil Master ativo podem consultar os dados. Nenhuma conta pode se tornar Master pela interface.</p>
+                <p className="mt-6 flex items-start gap-2 text-[11px] leading-[1.65] text-slate-400"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-cyan-300" /> O acesso aos dados depende do cargo e da filial aprovados pela administração. Nenhuma conta pode se tornar Master pela interface.</p>
                 <p className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><LockKeyhole size={13} /> Sessão protegida por Supabase Auth</p>
               </div>
             </section>

@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
-export const dynamic = "force-dynamic"
+import { Suspense } from "react"
+import { connection } from "next/server"
 
 type Option = { chave: string; nome: string }
 type Catalog = { diretoria: boolean; lojas: Option[]; linhas: Option[] }
@@ -42,7 +43,12 @@ function SalesChart({points}:{points:Point[]}) {
   return <div><svg viewBox="0 0 600 200" role="img" aria-label="Venda acumulada em comparação à meta proporcional" className="w-full"><path d="M20 20 V180 H580" stroke="#cbd5e1" fill="none"/><path d={path("meta")} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="6 5"/><path d={path("acumulado")} fill="none" stroke="#0e1e4f" strokeWidth="3" strokeLinejoin="round"/>{points.map((p,i)=><circle key={p.data} cx={20+i*560/Math.max(1,points.length-1)} cy={180-160*(p.acumulado-min)/(max-min)} r="3" fill="#0e1e4f"><title>{date(p.data)}: {brl(p.acumulado)} · Meta {brl(p.meta)}</title></circle>)}</svg><div className="flex justify-between text-xs text-slate-500"><span>{date(points[0]?.data)}</span><span>{date(points.at(-1)?.data)}</span></div><p className="mt-2 text-xs text-slate-600">Linha azul: realizado acumulado · Tracejado: caminho da meta</p></div>
 }
 
-export default async function RemuneracaoPage({searchParams}:{searchParams:Promise<{tipo?:string;chave?:string;status?:string}>}) {
+type PageProps = {searchParams:Promise<{tipo?:string;chave?:string;status?:string}>}
+export default function RemuneracaoPage(props:PageProps) {
+  return <Suspense fallback={<p role="status">Carregando indicadores…</p>}><RemuneracaoContent {...props}/></Suspense>
+}
+async function RemuneracaoContent({searchParams}:PageProps) {
+  await connection()
   const params=await searchParams
   const client=await createSupabaseServerClient()
   if (!client) return <p>Conexão indisponível.</p>

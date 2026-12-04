@@ -5,8 +5,9 @@ import { ShellLayout } from "@/components/layout/shell-layout"
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
-import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
-import { SignupCard, RequestAccess, type AccessState } from "@/components/access/access-control"
+import { ComprasSair } from "@/components/compras/compras-auth"
+import { CorporateLogin } from "@/components/access/corporate-login"
+import { RequestAccess, type AccessState } from "@/components/access/access-control"
 import Link from "next/link"
 const cargoLabels={gerente_filial:"Gerente de filial",gerente_linha:"Gerente de linha",vendedor:"Vendedor",outro:"Outro cargo",diretoria:"Diretoria"}
 
@@ -45,9 +46,9 @@ export default function RootLayout({
 async function AuthenticatedWorkspace({ children }: { children: React.ReactNode }) {
   await connection()
   const supabase = await createSupabaseServerClient()
-  if (!supabase) return <main className="min-h-screen px-4 py-4"><ComprasLogin configured={false} direct /></main>
+  if (!supabase) return <CorporateLogin configured={false}/>
   const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) return <main className="min-h-screen px-4 py-4"><ComprasLogin configured direct /><SignupCard/></main>
+  if (error || !user) return <CorporateLogin configured/>
   const {data:raw,error:accessError}=await supabase.rpc("erp_acesso_estado")
   if(accessError||!raw)return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-bold">Acesso não liberado</h1><p className="my-4 text-sm">Confirme seu e-mail ou consulte o administrador. Não foi possível validar sua autorização.</p><ComprasSair/></main>
   const state=raw as AccessState

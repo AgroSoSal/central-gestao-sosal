@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react"
 import Image from "next/image"
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, ChartNoAxesCombined, PackageCheck, Sprout, Mail, LoaderCircle } from "lucide-react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
-import styles from "./corporate-login.module.css"
+import "./corporate-login.css"
+const styles = {"field":"sosal-gate-field","label":"sosal-gate-label","primary":"sosal-gate-primary","page":"sosal-gate-page","header":"sosal-gate-header","brand":"sosal-gate-brand","logo":"sosal-gate-logo","security":"sosal-gate-security","statusDot":"sosal-gate-statusDot","center":"sosal-gate-center","workspace":"sosal-gate-workspace","hero":"sosal-gate-hero","aurora":"sosal-gate-aurora","grid":"sosal-gate-grid","terrain":"sosal-gate-terrain","heroContent":"sosal-gate-heroContent","eyebrow":"sosal-gate-eyebrow","visual":"sosal-gate-visual","orbit":"sosal-gate-orbit","orbitInner":"sosal-gate-orbitInner","dashboardCard":"sosal-gate-dashboardCard","cardHead":"sosal-gate-cardHead","cardIcon":"sosal-gate-cardIcon","chart":"sosal-gate-chart","chartLine":"sosal-gate-chartLine","chartLegend":"sosal-gate-chartLegend","floatingCard":"sosal-gate-floatingCard","mascot":"sosal-gate-mascot","heroFooter":"sosal-gate-heroFooter","panel":"sosal-gate-panel","formWrap":"sosal-gate-formWrap","lockIcon":"sosal-gate-lockIcon","title":"sosal-gate-title","subtitle":"sosal-gate-subtitle","form":"sosal-gate-form","emailGroup":"sosal-gate-emailGroup","emailField":"sosal-gate-emailField","emailIcon":"sosal-gate-emailIcon","passwordField":"sosal-gate-passwordField","spinner":"sosal-gate-spinner","invitation":"sosal-gate-invitation","inviteLink":"sosal-gate-inviteLink","note":"sosal-gate-note","footer":"sosal-gate-footer"}
 
 const field=styles.field
 const label=styles.label

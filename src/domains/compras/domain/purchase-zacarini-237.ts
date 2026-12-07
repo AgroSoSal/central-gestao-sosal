@@ -18,7 +18,7 @@ export function negotiatedPurchase(qty: number, unitCost: number, discountPercen
   if (sellPrice != null && (!Number.isFinite(sellPrice) || sellPrice < 0))
     throw new RangeError("Preço de venda inválido.")
   const netCost = unitCost * (1 - discountPercent / 100)
-  return { netCost, total: qty * netCost, margin: sellPrice && sellPrice > 0 ? 1 - netCost / sellPrice : null }
+  return { netCost, total: qty * netCost, margin: sellPrice && sellPrice > 0 && unitCost > 0 ? 1 - netCost / sellPrice : null }
 }
 
 /** Verba Comprador!C8:E8: protege subgrupos com DDE < 30 dias. */

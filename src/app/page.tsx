@@ -35,18 +35,17 @@ const moduleLink = "group flex min-h-12 items-center gap-2.5 rounded-lg px-2.5 p
 export default function Home() {
   return (
     <div className="mx-auto w-full max-w-[1320px] space-y-7 py-5 sm:py-8">
-      <header className="relative isolate overflow-hidden rounded-2xl border border-[#214165] bg-[#102946] px-5 py-6 text-white sm:px-7">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-[radial-gradient(ellipse_at_right,_#28617f,_transparent_75%)]" />
+      <header className="rounded-2xl bg-primary px-5 py-6 text-primary-foreground sm:px-7">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div>
-            <p className="mb-1.5 text-xs font-medium text-sky-200">Central de Gestão Só Sal</p>
+            <p className="mb-1.5 text-xs font-medium opacity-85">Central de Gestão Só Sal</p>
             <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[34px]">Visão geral</h1>
           </div>
           <nav aria-label="Atalhos de Compras">
             <ul className="flex flex-wrap gap-2">
               {shortcuts.map(({ label, href, icon: Icon }, index) => (
                 <li key={href}>
-                  <Link href={href} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white " + (index === 0 ? "bg-white text-[#102946] hover:bg-sky-100" : "border border-white/25 bg-white/5 !text-white hover:bg-white/15")}>
+                  <Link href={href} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white " + (index === 0 ? "bg-background text-foreground hover:bg-muted" : "border border-current text-primary-foreground hover:opacity-85")}>
                     <Icon size={15} aria-hidden="true" />
                     {label}
                   </Link>

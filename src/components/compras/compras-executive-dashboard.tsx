@@ -235,14 +235,17 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
     </Section>
 
 
-      {(hasSales || shops.some(shop => salesGoal(shop.id).valor !== null)) && <Section id="vendas-grafico" title="Vendas e metas por filial">
+    </>}
+
+    {(view === "resumo" || view === "vendas") && ((hasSales || shops.some(shop => salesGoal(shop.id).valor !== null)) ? <Section id="vendas-grafico" title="Vendas e metas por filial">
         <GroupedBarsChart title="Venda × meta do mês por loja" subtitle={`${dateLabel} · realizado SISCOM × metas comerciais disponíveis`} labels={["Meta do mês", "Vendido"]} unit="money" rows={shops.map((s, i) => ({
           label: ["Anast.", "Band.", "Campo G.", "Coxim", "Pedro G.", "Rio V."][i],
           values: [salesGoal(s.id).valor,
             (errors.vendas || salesRows.length === 0) ? null : totals.lojas[s.id]?.vendidoMes ?? 0],
         }))} />
-      </Section>}
-    </>}
+      </Section> : <Section id="vendas-grafico" title="Vendas e metas por filial">
+      <p className="text-sm text-muted-foreground">Série indisponível para esta visão.</p>
+    </Section>)}
 
     {view === "estoque" && <>
     <Section id="linhas" title="Por linha — vendas × meta e DDE × plano" detail="Metas comerciais da competência selecionada e plano de DDE versionados no Supabase; DDE do plano cobre apenas subgrupos com meta individualizada e CMV válido.">
@@ -265,14 +268,17 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
     </Section>
 
 
-      {[1,2,3,4].some(id => ddePlan[id]?.targetDde != null || dashboardReference(referenceRows, `dde_alvo_linha_${id}`, null).valor !== null) && <Section id="dde-grafico" title="Cobertura por linha">
+      <Link href="/compras/estoque-parado" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">Consultar estoque parado <ArrowUpRight size={14} /></Link>
+    </>}
+
+    {(view === "resumo" || view === "estoque") && ([1,2,3,4].some(id => ddePlan[id]?.targetDde != null || dashboardReference(referenceRows, `dde_alvo_linha_${id}`, null).valor !== null) ? <Section id="dde-grafico" title="Cobertura por linha">
         <GroupedBarsChart title="DDE por linha: hoje × plano × meta final" subtitle="Hoje e plano calculados nos subgrupos com meta individual; meta final definida por linha. Não representa toda a linha." labels={["Hoje (com plano)", "Plano do mês", "Meta final da linha"]} unit="days" rows={[1,2,3,4].map(id => {
           return { label: lines[id], values: [ddePlan[id]?.observedDde ?? null,
             ddePlan[id]?.targetDde ?? null, dashboardReference(referenceRows, `dde_alvo_linha_${id}`, null).valor] }
         })} />
-      </Section>}
-      <Link href="/compras/estoque-parado" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">Consultar estoque parado <ArrowUpRight size={14} /></Link>
-    </>}
+      </Section> : <Section id="dde-grafico" title="Cobertura por linha">
+      <p className="text-sm text-muted-foreground">Série indisponível para esta visão.</p>
+    </Section>)}
 
     {view === "caixa" && <>
     <Section id="caixa" title="Caixa: 13 semanas e Projeção 12M" detail="Simulação operacional pelas premissas da Zacarini 2.3.7 e dados atuais do Supabase, sem conexão com a planilha. Ainda não é orçamento aprovado nem caixa conciliado.">
@@ -319,7 +325,9 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
     </Section>
 
 
-      {(forecast.state === "simulado" || partialCash.state === "parcial") && <Section id="caixa-graficos" title="Projeções e carteira financeira">
+    </>}
+
+    {(view === "resumo" || view === "caixa") && ((forecast.state === "simulado" || partialCash.state === "parcial") ? <Section id="caixa-graficos" title="Projeções e carteira financeira">
         <div className="grid min-w-0 gap-4 xl:grid-cols-2">
           {forecast.state === "simulado" && <><ProjectionChart title="Saldo de caixa semanal × mínimo (26 semanas)" subtitle="Simulação com reposições por DDE, sem compras novas e piso de segurança · não homologada" legends={["Com novas compras", "Sem novas compras", "Mínimo de segurança"]}
           series={forecast.state === "simulado" ? [
@@ -336,8 +344,9 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
           ] : undefined} /></>}
           {partialCash.state === "parcial" && <><GroupedBarsChart title="Títulos previstos por semana (13 semanas)" subtitle="Entradas e pagamentos contratados na carteira do Supabase; não é saldo de caixa." labels={["Recebíveis", "Fornecedores"]} unit="money" rows={weeklyContracts} /><GroupedBarsChart title="Títulos previstos por mês (12 meses)" subtitle="Recebíveis e fornecedores de contratos registrados; exclui vendas e compras novas." labels={["Recebíveis", "Fornecedores"]} unit="money" rows={monthlyContracts} /></>}
         </div>
-      </Section>}
-    </>}
+      </Section> : <Section id="caixa-graficos" title="Projeções e carteira financeira">
+      <p className="text-sm text-muted-foreground">Série indisponível para esta visão.</p>
+    </Section>)}
 
     {view === "orcamento" && <>
       <Section id="orcamento-resumo" title="Indicadores orçados">

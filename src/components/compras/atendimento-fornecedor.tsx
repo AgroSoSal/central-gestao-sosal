@@ -91,6 +91,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [carrier,setCarrier] = useState("")
   const [address,setAddress] = useState("")
   const [taxNotes,setTaxNotes] = useState("")
+  const [siscomHeader,setSiscomHeader]=useState<Record<string,string>>({})
+  const [siscomItems,setSiscomItems]=useState<Record<string,Record<string,string>>>({})
   const searchPanel = useRef<HTMLDetailsElement>(null)
   const qtyInputs = useRef(new Map<string,HTMLInputElement>())
   const [inspectedCode, setInspectedCode] = useState<string | null>(null)
@@ -127,6 +129,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   function removeProduct(code: string) {
     setSelectedProducts(previous => previous.filter(row => row.product.produto_cod !== code))
     setQuantities(previous => ({ ...previous, [code]: "0" }))
+    setSiscomItems(previous=>{const next={...previous};delete next[code];return next})
     setCosts(previous => {
       const next = { ...previous }
       delete next[code]
@@ -308,10 +311,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
             fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
-            informacoes_fiscais: taxNotes, parcelas: numeroParcelas, primeira: primeiraParcela,
+            informacoes_fiscais: taxNotes, data_pedido: baseDate, finalidade:"Estoque", ...siscomHeader, parcelas: numeroParcelas, primeira: primeiraParcela,
             intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
           produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
+          ...(orderEntry?{dados_siscom_item:siscomItems[p.produto_cod]??{}}:{}),
           // Persistidos junto à cotação, sem alterar a validação de custos do banco.
           descricao:p.descricao?.slice(0,180)??null,
           marca:p.marca?.slice(0,100)??null,
@@ -332,7 +336,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
         if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
         setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
-        router.push("/compras/atendimento/rascunho/"+saved.cotacao_id)
+        router.push("/compras/atendimento/rascunho/"+saved.cotacao_id+"#ficha-siscom")
         return
       }
       const {data,error}=await client.rpc("fn_compras_salvar_cotacao_rascunho",{
@@ -356,7 +360,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       const {data,error} = await client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:id})
       if (error || data?.filial !== branch || !Array.isArray(data.itens) || !data.itens.length) throw new Error()
       const restored: typeof selectedProducts = []
-      const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}
+      const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}, nextFiscal:Record<string,Record<string,string>>={}
       const first = data.itens[0]
       for (const item of data.itens) {
         const code = String(item.produto_codigo)
@@ -371,6 +375,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         restored.push({product,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
         nextQty[code] = String(item.quantidade)
         nextCosts[code] = String(item.custo_unitario)
+        if(item.dados_siscom_item && typeof item.dados_siscom_item==="object")nextFiscal[code]=item.dados_siscom_item
       }
       const header = first.cabecalho_web ?? {}
       setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts)
@@ -383,6 +388,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setNumeroParcelas(header.parcelas ?? "1"); setPrimeiraParcela(header.primeira ?? "90"); setIntervaloParcelas(header.intervalo ?? "30")
       setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
       setAddress(header.endereco_entrega ?? ""); setTaxNotes(header.informacoes_fiscais ?? "")
+      setSiscomHeader(Object.fromEntries(["contato","referencia","codigo_comprador","codigo_condicao","codigo_transportadora","valor_frete","encargos","dolar"].map(key=>[key,String(header[key]??"")])))
+      setSiscomItems(nextFiscal)
       setNotes(data.observacao ?? ""); setBranchRows([]); setRateioError("")
       setNotice("Rascunho #" + id + " carregado. Salvar novamente cria uma nova versão.")
     } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
@@ -473,6 +480,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         <details className="border-t pt-3 text-sm"><summary className="cursor-pointer font-semibold">Condições comerciais e transporte</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {discountField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{shippingField}
+            {([["contato","Contato do fornecedor"],["referencia","Referência"],["codigo_comprador","Código do comprador SISCOM"],["codigo_condicao","Código da condição de pagamento SISCOM"],["codigo_transportadora","Código da transportadora SISCOM"],["valor_frete","Valor do frete (R$)"],["encargos","Encargos (R$)"],["dolar","Dólar / cotação"]]).map(([key,label])=><label key={key} className="text-xs">{label}<input className="erp-field mt-2 w-full px-3" maxLength={120} value={siscomHeader[key]??""} onChange={e=>setSiscomHeader(prev=>({...prev,[key]:e.target.value}))}/></label>)}
             <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
             <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
             <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>
@@ -560,6 +568,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
             </dl>
             {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
+             <details className="mt-4 border-t pt-3"><summary className="cursor-pointer text-xs font-semibold">Campos fiscais SISCOM do item</summary><p className="mt-2 text-xs text-muted-foreground">Transcrição para conferência. Não modifica o total comercial nem calcula tributos. Informe unidade/valor conforme negociação e confirme no SISCOM.</p><div className="mt-3 grid gap-2">{([["ipi","IPI (valor ou %)"],["icms","ICMS (valor ou %)"],["frete","Frete do item"],["icms_st","ICMS ST"]]).map(([key,label])=><label className="text-xs" key={key}>{label}<input className="erp-field mt-1 w-full px-2 py-1" maxLength={80} value={siscomItems[inspected.p.produto_cod]?.[key]??""} onChange={e=>setSiscomItems(prev=>({...prev,[inspected.p.produto_cod]:{...prev[inspected.p.produto_cod],[key]:e.target.value}}))}/></label>)}</div></details>
           </aside>}
           </div>}
         {invalid && <p role="alert" className="p-5 text-sm text-amber-200">Revise quantidade e custo dos itens antes de gravar.</p>}

@@ -13,6 +13,7 @@ import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/si
 import {InternalOrderPanel,type InternalOrder} from "@/components/compras/internal-order-panel"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
 import {OrderSettlementPanel,type Settlement} from "@/components/compras/order-settlement-panel"
+import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
 
 type StoredItem = {
   produto_codigo:string
@@ -28,6 +29,8 @@ type StoredItem = {
   prazo_entrega_dias?:number|string|null
   chegada_prevista?:string|null
   rateio_filiais?:unknown
+  cabecalho_web?:unknown
+  dados_siscom_item?:unknown
 }
 type StoredQuote = {
   source:"COTACAO_RASCUNHO_238"
@@ -113,6 +116,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
         {quote.observacao&&<p className="mt-4 text-sm text-slate-300"><strong>Observação:</strong> {quote.observacao}</p>}
       </section>
 
+      {internal&&<SiscomOrderSheet quote={quote} internalId={internal.id} linked={!!linked} active={internal.ativo}/>}
       <section className="erp-surface overflow-hidden rounded-2xl border border-[#25405b]">
         <div className="flex items-center justify-between gap-3 border-b border-[#25405b] p-5 sm:p-6">
           <div><h2 className="font-bold text-white">Itens preservados na cotação</h2><p className="mt-2 text-xs text-slate-400">O total vem do valor calculado no PostgreSQL ao salvar o rascunho.</p></div>

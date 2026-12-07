@@ -8,7 +8,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 import { AlertTriangle, Calculator, CheckCircle2, CircleHelp, PackageSearch, Plus, Trash2 } from "lucide-react"
 import { negotiatedPurchase, suggestedPurchaseQuantity } from "@/domains/compras/domain/purchase-zacarini-237"
 import { forecastPurchasePayments } from "@/domains/compras/domain/purchase-payment-forecast"
-import { allocatePurchaseByBranch, PURCHASE_BRANCHES } from "@/domains/compras/domain/purchase-branch-allocation"
+import { PURCHASE_BRANCHES } from "@/domains/compras/domain/purchase-branch-allocation"
+import { allocatePurchaseByBranch2314, coverageWithPending2314, readAttendanceDemand2314, type AttendanceDemand2314 } from "@/domains/compras/domain/attendance-demand-2314"
 import { rankSuppliersByNeed } from "@/domains/compras/domain/supplier-priority-237"
 import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-comparison"
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
@@ -30,7 +31,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; projectedDemand?:AttendanceDemand2314[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -51,7 +52,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],projectedDemand=[],catalogSearch,suppliers=[],orderEntry=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -98,6 +99,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     product: AttendanceProduct
     meta?: AttendanceDdeMeta
     projectedCost?: AttendanceProjectedCost
+    demand?: AttendanceDemand2314
   }[]>([])
   const catalog = useMemo(() => {
     if (!orderEntry) return products
@@ -119,6 +121,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         product,
         meta: ddeMetas.find(row => row.produto_codigo === product.produto_cod),
         projectedCost: projectedCosts.find(row => row.code === String(product.produto_cod) && row.group === product.grupo_subgrupo),
+        demand: projectedDemand.find(row => row.code === String(product.produto_cod) && row.group === product.grupo_subgrupo),
       }])
     setQuantities(previous => ({ ...previous, [product.produto_cod]: "1" }))
     setCosts(previous => ({ ...previous, [product.produto_cod]: String(product.ultimo_custo ?? "") }))
@@ -148,7 +151,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const metaSource=metaAlvo!==null?meta?.origem||"Meta combinada · Plano de Estoque":
       target!==null?"DDE observado → meta da linha · Plano de Estoque":"Fonte do DDE pendente"
     const observedSales=num(p.venda_qtde_90d)
-    const sales=observedSales===null?null:observedSales/90
+    const historicalSales=observedSales===null?null:observedSales/90
+    const demand=projectedDemand.find(row=>row.code===String(p.produto_cod)&&row.group===p.grupo_subgrupo)
+      ??selectedProducts.find(row=>row.product.produto_cod===p.produto_cod&&row.demand?.group===p.grupo_subgrupo)?.demand
+    const sales=demand?.branchDaily??null
     const stock=num(p.estoque_qtde), pending=num(p.pedido_pendente_qtde)
     // Fonte ausente não equivale a estoque/venda/pedido pendente igual a zero.
     const available=target!==null&&Number.isFinite(target)&&target>=0
@@ -161,8 +167,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const canCalculate=validQty&&cost!==null&&cost>=0&&validDiscount
     const quote=canCalculate?negotiatedPurchase(qty,cost,pct,num(p.preco_venda_medio)):null
     const isMerchandise=!!p.grupo_subgrupo && /^[1-4]\./.test(p.grupo_subgrupo)
-    return { p,target,metaSource,sales,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty }
-  }),[catalog,selectedProducts,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
+    return { p,target,metaSource,sales,historicalSales,demand,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty,
+      coverage:coverageWithPending2314(stock,pending,sales),postCoverage:validQty?coverageWithPending2314(stock,pending,sales,qty):null }
+  }),[catalog,selectedProducts,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan,projectedDemand])
   const supplierPriority=useMemo(()=>rankSuppliersByNeed(entries.map(({p,suggest})=>({
     code:p.produto_cod,supplier:p.fornecedor,line:p.linha,
     stock:num(p.estoque_qtde),sales90d:num(p.venda_qtde_90d),
@@ -267,7 +274,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       filial:r.filial,stock:num(r.estoque_qtde),pending:num(r.pedido_pendente),sales90d:num(r.venda_qtde_90d),
     }))
     return {code:entry.p.produto_cod,qty:entry.qty,
-      parts:allocatePurchaseByBranch({quantity:entry.qty,targetDde:entry.target,rows})}
+      parts:allocatePurchaseByBranch2314({quantity:entry.qty,targetDde:entry.target,networkDaily:entry.demand?.networkDaily??null,rows})}
   })
   const nomesCompradores:Record<number,string>={1:"Thiago e Filipe",2:"Margotti",3:"Thiago e Filipe",4:"Claudiney"}
   const linhas=chosen.map(x=>x.p.linha).filter((x):x is number=>x!==null)
@@ -358,6 +365,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       const restored: typeof selectedProducts = []
       const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}
       const first = data.itens[0]
+      const restoredDemandResult=await client.rpc("fn_compras_atendimento_demanda_2314",{p_data_base:baseDate,p_codigos:data.itens.map((item:{produto_codigo:string|number})=>String(item.produto_codigo)),p_filial:branch})
+      const restoredDemand=readAttendanceDemand2314(restoredDemandResult.data,restoredDemandResult.error)
       for (const item of data.itens) {
         const code = String(item.produto_codigo)
         if (Number(item.desconto_percentual) !== Number(first.desconto_percentual)) throw new Error()
@@ -368,7 +377,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           product = (result.data as AttendanceProduct[] | null)?.find(p => p.produto_cod === code)
         }
         if (!product) throw new Error()
-        restored.push({product,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
+        restored.push({product,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo),demand:restoredDemand.find(p => p.code === code && p.group === product.grupo_subgrupo)})
         nextQty[code] = String(item.quantidade)
         nextCosts[code] = String(item.custo_unitario)
       }
@@ -559,13 +568,17 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
               <div className="border-t border-white/10 pt-2"><dt>Grupo / subgrupo</dt><dd className="mt-1 break-words text-slate-300">{inspected.p.grupo_subgrupo || "Sem cadastro"}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Venda média/dia (90d)</dt><dd>{inspected.sales === null ? "—" : qtyFmt.format(inspected.sales)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Venda média/dia (90d)</dt><dd>{inspected.historicalSales === null ? "—" : qtyFmt.format(inspected.historicalSales)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Venda diária prevista</dt><dd>{inspected.sales === null ? "—" : qtyFmt.format(inspected.sales)}</dd></div>
+              {inspected.demand && <p className="text-[11px] text-slate-400">Previsão: {inspected.demand.snapshotAt.split("-").reverse().join("/")}</p>}
+              <div className="flex justify-between gap-2"><dt>DDE {branch==="REDE"?"rede":"filial"} c/ pendências</dt><dd>{inspected.coverage===null?"—":qtyFmt.format(inspected.coverage)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>DDE após compra</dt><dd>{inspected.postCoverage===null?"—":qtyFmt.format(inspected.postCoverage)}</dd></div>
               <div className="flex justify-between gap-2"><dt>DDE alvo (dias)</dt><dd>{inspected.target ?? "—"}</dd></div>
               <p className="text-[11px] leading-4 text-slate-400">{inspected.metaSource}</p>
               <div className="flex justify-between gap-2"><dt>Sugestão de compra</dt><dd>{inspected.suggest === null ? "—" : qtyFmt.format(inspected.suggest)}</dd></div>
               {inspected.suggest !== null && inspected.suggest > 0 && inspected.suggest <= 100000000 && <button type="button" onClick={() => setQuantities(previous => ({...previous, [inspected.p.produto_cod]: String(inspected.suggest)}))} className="w-full rounded-lg border border-cyan-300/25 px-2 py-1.5 font-semibold text-cyan-200">Usar sugestão</button>}
               <div className="flex justify-between gap-2"><dt>Margem negociada estimada</dt><dd>{inspected.quote?.margin == null ? "—" : new Intl.NumberFormat("pt-BR",{style:"percent",maximumFractionDigits:1}).format(inspected.quote.margin)}</dd></div>
-              <p className="text-[11px] leading-4 text-slate-400">Indicadores de apoio à negociação. Venda média histórica não é previsão sazonal; sugestão não autoriza compra.</p>
+              <p className="text-[11px] leading-4 text-slate-400">Sugestão usa apenas a previsão sazonal. Fonte indisponível não vira zero ou média histórica. Indicadores não autorizam compra.</p>
             </dl>
             {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
@@ -575,7 +588,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </> : <div className="erp-surface overflow-x-auto rounded-2xl">
       <table className="min-w-[1260px] w-full text-left text-xs">
         <thead className="bg-[#102036] text-[10px] uppercase text-slate-400"><tr>
-          {["Produto / marca","Subgrupo","Estoque","Ped. pend.","Venda/dia","DDE alvo","Sugestão","Qtde negociada","Últ. custo","Custo negociado","Valor final","Margem"].map(t=><th key={t} className="p-3">{t}</th>)}
+          {["Produto / marca","Subgrupo","Estoque","Ped. pend.","Venda/dia prevista","DDE alvo","Sugestão","Qtde negociada","Últ. custo","Custo negociado","Valor final","Margem"].map(t=><th key={t} className="p-3">{t}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-white/10">
           {entries.map(({p,target,metaSource,sales,stock,pending,suggest,qty,quote,isMerchandise})=><tr key={p.produto_cod} className="transition hover:bg-cyan-400/[.04]">
@@ -623,7 +636,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       items={chosen.map(x=>({code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
         quantity:x.qty,unitCost:x.cost,discountPercent:pct}))}/>}
     {branch==="REDE"&&chosen.length>0&&<div className="erp-surface rounded-2xl p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-white">Rateio entre as seis filiais</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conforme Atendimento Fornecedor!AW:BB e AP:AU: prioridade pela necessidade, estoque, pendências e participação nas vendas, com arredondamento cumulativo sem sobras.</p></div><button type="button" onClick={loadRateio} disabled={rateioLoading} className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-100 disabled:opacity-40">{rateioLoading?"Consultando...":"Calcular rateio"}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-white">Rateio entre as seis filiais</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conforme Atendimento Fornecedor!AW:BB e AP:AU: prioridade pela demanda prevista da rede, estoque, pendências e participação histórica nas vendas, com arredondamento cumulativo na ordem da planilha.</p></div><button type="button" onClick={loadRateio} disabled={rateioLoading} className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-100 disabled:opacity-40">{rateioLoading?"Consultando...":"Calcular rateio"}</button></div>
       {rateioError&&<p role="alert" className="mt-3 text-xs text-amber-200">{rateioError}</p>}
       {branchRows.length>0&&<div className="mt-5 overflow-x-auto"><table className="min-w-[720px] w-full text-xs"><thead className="text-left text-[11px] uppercase text-slate-400"><tr>{["SKU","Total","BDS","CG","RIO","CX","PG","AN","Conferência"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y divide-white/10">{allocation.map(a=><tr key={a.code}><td className="p-2 font-bold text-cyan-200">{a.code}</td><td className="p-2">{a.qty}</td>{a.parts? a.parts.map((n,i)=><td key={i} className="p-2">{n}</td>):<td colSpan={6} className="p-2 text-amber-200">Sem fonte suficiente para rateio</td>}<td className="p-2">{a.parts&&a.parts.reduce((x,y)=>x+y,0)===a.qty?"✔ Confere":"Pendente"}</td></tr>)}</tbody></table></div>}
     </div>}

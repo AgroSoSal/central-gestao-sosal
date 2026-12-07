@@ -11,6 +11,7 @@ import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PurchaseStatus } from "@/components/compras/purchase-status"
 import { purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
 import { LoadingState } from "@/components/shared/mascot-loader"
+import { purchaseQuality } from "@/domains/compras/domain/purchase-cash-exposure"
 import {PurchaseQualityPanel} from "@/components/compras/purchase-cash-exposure-panel"
 
 const secondaryAction = "inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-card-foreground hover:bg-accent"
@@ -182,6 +183,7 @@ export async function ComprasContent({ searchParams }: Props) {
   }
 
   const [quality,operacionais]=await Promise.all([supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),supabase.rpc("fn_gestao_pedidos_operacionais_listar",{p_limite:100})])
+  const networkQuality = purchaseQuality(quality.error ? null : quality.data)
   const internos=operacionais.error?null:Array.isArray(operacionais.data)?operacionais.data as {id:number;cotacao_id:number;filial:string;competencia:string;total:number|string;fornecedor:string;itens:number;estado:string;pedido_siscom:string|null;registrado_em:string}[]:null
   const situacoes:Record<string,string>={REGISTRADO:"Gravado · comprometido na OTB",RESERVA_FINANCEIRA:"Verba reservada",VINCULADO_SISCOM:"Vinculado ao SISCOM",CANCELADO:"Cancelado",DEVOLVIDO:"Devolvido"}
   const rows = (data ?? []) as PurchaseItem[]
@@ -213,6 +215,18 @@ export async function ComprasContent({ searchParams }: Props) {
         </nav>
       </header>
 
+      <nav aria-label="Indicadores e planejamento de Compras" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-card-foreground">
+        <span className="font-semibold">Indicadores e planejamento</span>
+        {[
+          { href: "/compras/dashboard", label: "Dashboard de Compras" },
+          { href: "/compras/otb", label: "OTB / Verba de compras" },
+          { href: forecastHref, label: "Previsão de pagamentos" },
+          { href: "/compras/plano-estoque", label: "Plano de estoque" },
+        ].map(tool => <Link key={tool.href} href={tool.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+          {tool.label}<ArrowUpRight size={13} aria-hidden="true" />
+        </Link>)}
+      </nav>
+
       <div className="grid items-start gap-2 md:grid-cols-3">
         <details className="group rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
           <summary className={disclosureClass}>
@@ -228,7 +242,8 @@ export async function ComprasContent({ searchParams }: Props) {
         <details className="group rounded-xl border border-border bg-card text-card-foreground">
           <summary className={disclosureClass}>
             Pendências da rede
-            <ChevronDown size={15} className="ml-auto shrink-0 group-open:rotate-180" aria-hidden="true" />
+            {networkQuality && <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">{brl.format(networkQuality.pending)}</span>}
+            <ChevronDown size={15} className={networkQuality ? "shrink-0 group-open:rotate-180" : "ml-auto shrink-0 group-open:rotate-180"} aria-hidden="true" />
           </summary>
           <div className="border-t border-border p-2">
             <PurchaseQualityPanel raw={quality.error ? null : quality.data} />
@@ -251,10 +266,6 @@ export async function ComprasContent({ searchParams }: Props) {
             <section aria-label="Planejamento">
               <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Planejamento</h2>
               {[
-                { href: "/compras/dashboard", label: "Dashboard de Compras" },
-                { href: "/compras/otb", label: "OTB / Limite de compras" },
-                { href: forecastHref, label: "Previsão de pagamentos" },
-                { href: "/compras/plano-estoque", label: "Plano de estoque" },
                 { href: "/compras/estoque-parado", label: "Estoque parado" },
                 { href: "/compras/liquidacao-lojas", label: "Liquidação por loja" },
                 { href: "/compras/liquidacao-linhas", label: "Liquidação por linha" },

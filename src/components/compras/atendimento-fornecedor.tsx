@@ -558,6 +558,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
+              <div className="border-t border-white/10 pt-2"><dt>Grupo / subgrupo</dt><dd className="mt-1 break-words text-slate-300">{inspected.p.grupo_subgrupo || "Sem cadastro"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Venda média/dia (90d)</dt><dd>{inspected.sales === null ? "—" : qtyFmt.format(inspected.sales)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>DDE alvo (dias)</dt><dd>{inspected.target ?? "—"}</dd></div>
+              <p className="text-[11px] leading-4 text-slate-400">{inspected.metaSource}</p>
+              <div className="flex justify-between gap-2"><dt>Sugestão de compra</dt><dd>{inspected.suggest === null ? "—" : qtyFmt.format(inspected.suggest)}</dd></div>
+              {inspected.suggest !== null && inspected.suggest > 0 && inspected.suggest <= 100000000 && <button type="button" onClick={() => setQuantities(previous => ({...previous, [inspected.p.produto_cod]: String(inspected.suggest)}))} className="w-full rounded-lg border border-cyan-300/25 px-2 py-1.5 font-semibold text-cyan-200">Usar sugestão</button>}
+              <div className="flex justify-between gap-2"><dt>Margem negociada estimada</dt><dd>{inspected.quote?.margin == null ? "—" : new Intl.NumberFormat("pt-BR",{style:"percent",maximumFractionDigits:1}).format(inspected.quote.margin)}</dd></div>
+              <p className="text-[11px] leading-4 text-slate-400">Indicadores de apoio à negociação. Venda média histórica não é previsão sazonal; sugestão não autoriza compra.</p>
             </dl>
             {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}

@@ -218,6 +218,7 @@ export async function ComprasContent({ searchParams }: Props) {
             <h2 id="compras-operacao" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Operação</h2>
             <div className="flex flex-wrap gap-0.5">
               <Link href={manageHref} className={workspaceLink}><ClipboardList size={15} aria-hidden="true" /> Gerenciar pedidos</Link>
+              <Link href="/compras/pedidos-web" className={workspaceLink}><ClipboardList size={15} aria-hidden="true"/> Pedidos web · lançar no SISCOM</Link>
               <Link href={followUpHref} className={workspaceLink}><Truck size={15} aria-hidden="true" /> Acompanhar entregas</Link>
             </div>
           </nav>

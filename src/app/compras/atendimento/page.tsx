@@ -103,6 +103,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
   if (novo) {
+    const suppliers = await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
     const branchName = nomes[filiais.indexOf(filial)]
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
       <nav className="flex items-center justify-between gap-4" aria-label="Compras">
@@ -112,10 +113,9 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
         <ComprasSair />
       </nav>
 
-      <header className="erp-surface rounded-3xl border border-cyan-300/20 p-6 sm:p-9">
+      <header className="erp-surface rounded-3xl border border-cyan-300/20 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Store size={16} /> {branchName}</p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Novo pedido de compra</h1>
-        <p className="mt-2 text-sm text-slate-400">Leia os dados do catálogo, adicione os produtos e revise o pedido antes de gravar.</p>
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer font-semibold text-cyan-200">Alterar filial</summary>
           <p className="mt-2 text-xs text-slate-400">Ao trocar de filial, a montagem atual é reiniciada. Salve um rascunho para preservar o pedido.</p>
@@ -129,7 +129,9 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
         </details>
       </header>
 
-      <section className="erp-surface rounded-2xl p-5 sm:p-6">
+
+
+      <AtendimentoFornecedor key={filial} orderEntry suppliers={suppliers.data ?? []} catalogSearch={<>
         <Form action="/compras/atendimento" scroll={false} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="novo" value="1" />
           <input type="hidden" name="filial" value={filial} />
@@ -145,9 +147,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
         </Form>
         {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Catálogo indisponível. Tente buscar novamente.</p> :
           busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
-      </section>
-
-      <AtendimentoFornecedor key={filial} orderEntry products={products} branch={filial} baseDate={baseDate}
+      </>} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>

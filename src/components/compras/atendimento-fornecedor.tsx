@@ -1,7 +1,7 @@
 "use client"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -30,7 +30,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -51,7 +51,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],orderEntry=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -87,6 +87,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [manualLoading,setManualLoading]=useState(false)
   const pct = Number(discount)
   const validDiscount=Number.isFinite(pct)&&pct>=0&&pct<=100
+  const [supplierCode,setSupplierCode] = useState("")
+  const [carrier,setCarrier] = useState("")
+  const [address,setAddress] = useState("")
+  const [taxNotes,setTaxNotes] = useState("")
+  const searchPanel = useRef<HTMLDetailsElement>(null)
+  const qtyInputs = useRef(new Map<string,HTMLInputElement>())
   const [inspectedCode, setInspectedCode] = useState<string | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<{
     product: AttendanceProduct
@@ -100,7 +106,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }, [orderEntry, products, selectedProducts])
 
   function addProduct(product: AttendanceProduct) {
+    if (selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
     setInspectedCode(product.produto_cod)
+    if (searchPanel.current) searchPanel.current.open = false
+    requestAnimationFrame(() => {
+      const field = qtyInputs.current.get(product.produto_cod)
+      field?.focus()
+      field?.select()
+    })
     setSelectedProducts(previous => previous.some(row => row.product.produto_cod === product.produto_cod)
       ? previous : [...previous, {
         product,
@@ -290,9 +303,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
     inFlight.current=true;setSaving(true);setNotice("")
     try {
-      const itens=chosen.map(({p,qty,cost})=>{
+      const itens=chosen.map(({p,qty,cost},index)=>{
         const rateio=allocation.find(a=>a.code===p.produto_cod)
         return {
+          ...(orderEntry && index === 0 ? { cabecalho_web: {
+            fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
+            informacoes_fiscais: taxNotes, parcelas: numeroParcelas, primeira: primeiraParcela,
+            intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
+          }} : {}),
           produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
           // Persistidos junto à cotação, sem alterar a validação de custos do banco.
           descricao:p.descricao?.slice(0,180)??null,
@@ -326,8 +344,58 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch { setNotice("Falha na conexão. Confirme a lista de rascunhos antes de repetir.") }
     finally {inFlight.current=false;setSaving(false)}
   }
+  async function resumeDraft(id: number) {
+    if (inFlight.current || saving) return
+    if ((selectedProducts.length || fornecedor || comprador || notes || carrier || address || supplierCode || taxNotes || paymentTerms || deliveryDate) &&
+        !window.confirm("Substituir o preenchimento atual pelo rascunho selecionado?")) return
+    const client = createSupabaseBrowserClient()
+    if (!client) { setNotice("Conexão indisponível."); return }
+    inFlight.current = true
+    setSaving(true)
+    try {
+      const {data,error} = await client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:id})
+      if (error || data?.filial !== branch || !Array.isArray(data.itens) || !data.itens.length) throw new Error()
+      const restored: typeof selectedProducts = []
+      const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}
+      const first = data.itens[0]
+      for (const item of data.itens) {
+        const code = String(item.produto_codigo)
+        if (Number(item.desconto_percentual) !== Number(first.desconto_percentual)) throw new Error()
+        let product = products.find(p => p.produto_cod === code)
+        if (!product) {
+          const result = await client.rpc("fn_compras_atendimento_catalogo",{p_busca:code,p_filial:branch,p_limite:50})
+          if (result.error) throw new Error()
+          product = (result.data as AttendanceProduct[] | null)?.find(p => p.produto_cod === code)
+        }
+        if (!product) throw new Error()
+        restored.push({product,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
+        nextQty[code] = String(item.quantidade)
+        nextCosts[code] = String(item.custo_unitario)
+      }
+      const header = first.cabecalho_web ?? {}
+      setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts)
+      setInspectedCode(restored[0].product.produto_cod)
+      setFornecedor(first.fornecedor === "Fornecedor a confirmar" ? "" : first.fornecedor ?? "")
+      setComprador(first.comprador ?? ""); setDiscount(String(first.desconto_percentual ?? 0))
+      setFrete(first.frete ?? "CIF"); setPrazoEntrega(String(first.prazo_entrega_dias ?? 7))
+      setPaymentTerms(header.condicao_digitada ?? first.condicao_pagamento ?? "")
+      setDeliveryDate(header.data_entrega_digitada || first.chegada_prevista || "")
+      setNumeroParcelas(header.parcelas ?? "1"); setPrimeiraParcela(header.primeira ?? "90"); setIntervaloParcelas(header.intervalo ?? "30")
+      setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
+      setAddress(header.endereco_entrega ?? ""); setTaxNotes(header.informacoes_fiscais ?? "")
+      setNotes(data.observacao ?? ""); setBranchRows([]); setRateioError("")
+      setNotice("Rascunho #" + id + " carregado. Salvar novamente cria uma nova versão.")
+    } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
+    finally { inFlight.current = false; setSaving(false) }
+  }
   const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
-    <input value={fornecedor} onChange={e=>setFornecedor(e.target.value)} maxLength={150} placeholder="Razão social ou nome do fornecedor" className="erp-field mt-2 w-full px-3"/>
+    <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
+      const value = e.target.value
+      const match = suppliers.find(s => s.codigo + " · " + s.nome === value)
+      setFornecedor(match?.nome ?? value)
+      if (orderEntry) setSupplierCode(match?.codigo ?? "")
+    }} maxLength={150} placeholder={orderEntry ? "Código ou nome do fornecedor" : "Razão social ou nome do fornecedor"} className="erp-field mt-2 w-full px-3"/>
+    {orderEntry && <datalist id="fornecedores-do-pedido">{suppliers.map(s=><option key={s.codigo+"|"+s.nome} value={s.codigo+" · "+s.nome}/>)}</datalist>}
   </label>
   const buyerField = <label className="text-xs text-slate-300">Comprador
     <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
@@ -360,7 +428,29 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   </label>
   const inspected = entries.find(row => row.p.produto_cod === inspectedCode) ?? entries[0]
 
-  return <section className="space-y-5">
+  const activeCode = orderEntry ? inspected?.p.produto_cod : undefined
+  const [history,setHistory] = useState<{code:string; date:string|null; cost:number|null; sales:number|null; failed:boolean} | null>(null)
+  useEffect(() => {
+    if (!activeCode) return
+    let current = true
+    async function readHistory(code:string) {
+      try {
+        const client = createSupabaseBrowserClient()
+        if (!client) throw new Error()
+        const {data,error} = await client.rpc("fn_compras_historico_item_web",{p_filial:branch,p_codigo:code})
+        if (error) throw error
+        const row = data?.[0]
+        if (current) setHistory({code,date:row?.ultima_data ?? null,cost:num(row?.ultimo_custo),sales:num(row?.vendas_30d),failed:false})
+      } catch {
+        if (current) setHistory({code,date:null,cost:null,sales:null,failed:true})
+      }
+    }
+    void readHistory(activeCode)
+    return () => { current=false }
+  },[branch,activeCode])
+  const itemHistory = history?.code === activeCode ? history : null
+
+  return <fieldset disabled={saving} className="min-w-0 space-y-5">
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens selecionados</p><p className="mt-2 text-2xl font-bold text-white">{chosen.length}</p><p className="mt-1 text-[11px] text-slate-500">Quantidade total: {qtyFmt.format(units)}</p></div>
@@ -368,46 +458,41 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </div>}
     <div className="erp-surface rounded-2xl p-5">
       <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-300"><Calculator size={16} className="text-cyan-300"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</div>
-      {orderEntry ? <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <fieldset className="min-w-0 rounded-xl border border-white/10 px-4 pb-4 pt-2">
-          <legend className="px-2 text-sm font-semibold text-cyan-200">Dados do pedido</legend>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="text-xs text-slate-300">Data do pedido
-              <input readOnly value={baseDate.split("-").reverse().join("/")} className="erp-field mt-2 w-full px-3 opacity-75" />
-            </label>
-            {supplierField}
-            {buyerField}
-            {termsField}
-            {discountField}
-            <div className="text-xs text-slate-300">Condição aplicada
-              <output className="mt-2 block rounded-lg bg-white/5 px-3 py-3 font-semibold">{termos || "—"}</output>
-            </div>
+      {orderEntry ? <div className="mt-3 space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {supplierField}{buyerField}{termsField}
+          <div className="text-xs text-slate-400">Filial · Data · Finalidade
+            <p className="mt-3 text-sm font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p>
           </div>
-          <details className="mt-4 text-xs">
-            <summary className="cursor-pointer font-semibold text-cyan-200">Configurar parcelas</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">{installmentsField}{firstInstallmentField}{installmentIntervalField}</div>
-          </details>
-        </fieldset>
-        <fieldset className="min-w-0 rounded-xl border border-white/10 px-4 pb-4 pt-2">
-          <legend className="px-2 text-sm font-semibold text-cyan-200">Transporte e entrega</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {shippingField}
-            {deliveryDaysField}
-            <div className="sm:col-span-2">
-              {deliveryDateField}
-              {chegadaEstimada && !deliveryDate && <p className="mt-2 text-xs text-slate-400">Previsão calculada: {chegadaEstimada.split("-").reverse().join("/")}</p>}
-            </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {deliveryDaysField}{deliveryDateField}
+          <div className="text-xs text-slate-400">Entrega prevista<p className="mt-3">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
+          <div className="text-xs text-slate-400">Condição aplicada<p className="mt-3">{termos || "—"}</p></div>
+        </div>
+        <details className="border-t pt-3 text-sm"><summary className="cursor-pointer font-semibold">Condições comerciais e transporte</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {discountField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{shippingField}
+            <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
+            <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
+            <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>
           </div>
-        </fieldset>
-        <label className="block text-xs font-semibold text-slate-300 xl:col-span-2">Observações do pedido
-          <textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={500} rows={2} className="erp-field mt-2 w-full resize-y px-3 py-2" />
-        </label>
+        </details>
+        <details className="border-t pt-3 text-sm"><summary className="cursor-pointer font-semibold">Observações e informações fiscais</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+            <label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label>
+          </div>
+        </details>
       </div> : <div className="mt-4 grid gap-4 sm:grid-cols-3">
         {supplierField}{buyerField}{discountField}{deliveryDaysField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{termsField}{shippingField}{deliveryDateField}
       </div>}
       {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
     </div>
     {orderEntry ? <>
+      <details ref={searchPanel} className="erp-surface rounded-2xl p-5">
+        <summary className="cursor-pointer text-sm font-bold">Adicionar produto</summary>
+        <div className="mt-4">{catalogSearch}</div>
       {products.length > 0 && <section className="erp-surface rounded-2xl p-5 sm:p-6">
         <h2 className="text-lg font-bold text-white">Resultados do catálogo</h2>
         <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
@@ -419,7 +504,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 <p className="text-sm font-semibold text-white">{product.descricao || product.produto_cod}</p>
                 <p className="mt-1 text-xs text-slate-400">{[product.produto_cod, product.marca, product.fornecedor].filter(Boolean).join(" · ")}</p>
               </div>
-              <button type="button" onClick={() => addProduct(product)} disabled={added || !merchandise}
+              <button type="button" onClick={() => addProduct(product)} disabled={added || !merchandise || selectedProducts.length >= 40}
                 aria-label={added ? undefined : "Adicionar " + (product.descricao || product.produto_cod)}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 px-3 py-2 text-xs font-semibold text-cyan-200 disabled:opacity-50">
                 {!added && merchandise && <Plus size={14} />}{added ? "Adicionado" : merchandise ? "Adicionar" : "Fora de mercadorias"}
@@ -428,6 +513,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           })}
         </ul>
       </section>}
+      </details>
       <section className="erp-surface overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-white">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>
@@ -436,7 +522,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <p className="text-xl font-bold tabular-nums text-cyan-200">{invalid ? "—" : money.format(amount)}</p>
           </div>
         </div>
-        {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Busque um produto no catálogo e adicione ao pedido.</p> :
+        {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Use Adicionar produto para incluir o primeiro item.</p> :
           <div className="grid xl:grid-cols-[minmax(0,1fr)_13rem]">
           <div className="overflow-x-auto">
             <table className="erp-table w-full min-w-[680px] text-left text-xs">
@@ -444,13 +530,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
               <tbody>{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
-                return <tr key={code}>
+                return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
                   <th scope="row" className="p-3">
                     <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
                       className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}</button>
                   </th>
                   <td className="p-3">{p.marca || "—"}</td>
-                  <td className="p-3"><input aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
+                  <td className="p-3"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
                     value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field w-24 px-2 py-1.5" /></td>
                   <td className="p-3"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
                     value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field w-28 px-2 py-1.5" /></td>
@@ -467,8 +553,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <dl className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Último custo</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Custo de referência da rede</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Última compra</dt><dd>{itemHistory?.date?.split("-").reverse().join("/") ?? "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
             </dl>
+            {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>}
         {invalid && <p role="alert" className="p-5 text-sm text-amber-200">Revise quantidade e custo dos itens antes de gravar.</p>}
@@ -571,8 +662,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             {!testFinancialInputsValid&&<p role="alert" className="mt-3 text-xs text-amber-200">Revise as premissas: o custo diário deve ser positivo, e os saldos e a data precisam ser válidos.</p>}
           </div>}
         </section>}
-        <div className="mt-5 rounded-xl border border-white/10 bg-[#0a1c30] p-5">
-          <h3 className="text-sm font-bold text-white">Verificação de pedido · K22 a K27</h3>
+        <details open={!orderEntry} className="mt-5 rounded-xl border border-white/10 p-5">
+          <summary className="cursor-pointer text-sm font-bold">Verificação de giro, caixa e verba</summary>
           {otbReference&&<div className="my-4 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">Saldo por linha · referência OTB</h3>{otbReference.state==="indisponivel"?<p className="mt-2 text-xs text-amber-200">{otbReference.reason}</p>:<><p className="mt-2 text-xs text-amber-200">{otbReference.complete?"Cálculo automático compartilhado da OTB.":"Cobertura parcial; consulte os avisos antes de usar o saldo."} Valores do primeiro mês menos o pedido atual; venda casada não é presumida.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[680px] text-xs"><thead><tr>{["Linha","Saldo bruto","Gravado","Excesso","Saldo antes","Pedido atual","Saldo depois"].map(t=><th key={t} className="p-2 text-left">{t}</th>)}</tr></thead><tbody>{referenceRows.filter(r=>r.month===referenceMonth).map(r=><tr key={r.line}><td className="p-2">{r.line}</td>{[r.released+r.tiedSales,r.recorded,r.excess,r.balance,lineSpent(r.line),r.balance-lineSpent(r.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div><details className="mt-3 text-xs text-slate-400"><summary>Saldo dos três meses e limitações</summary>{referenceRows.map(r=><p key={r.month+"-"+r.line}>{r.month.slice(0,7)} · Linha {r.line}: {money.format(r.balance)}</p>)}{otbReference.warnings.map((w,i)=><p key={i}>{w}</p>)}</details></>}</div>}
          <p className="mt-1 text-[11px] leading-5 text-slate-400">K22 usa CMV projetado por SKU (AD63). K23 usa o primeiro mês com vencimento na projeção; K24 usa limite semanal calculado de 26 semanas. Parcelas fora desse horizonte ficam pendentes. Nenhuma conferência autoriza emissão. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
           <div className="mt-4 space-y-2">
@@ -587,7 +678,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 conferencia.decisao==="pode_gravar"?"✔ REGRAS K22–K26 ATENDIDAS — PODE GRAVAR":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
             </span>
           </div>
-        </div>
+        </details>
         {mensagens&&<div className="mt-5 space-y-3 rounded-xl border border-cyan-300/20 bg-[#081e2f] p-4">
           <h3 className="text-sm font-bold text-cyan-200">Mensagens do pedido · AO6 / AW6 / AW8</h3>
           <p className="text-[11px] text-amber-200">Textos da negociação conforme os itens e as condições informados; o envio permanece sob controle do comprador.</p>
@@ -602,16 +693,22 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {!orderEntry && <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
           </label>}
-          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button>
+          {!orderEntry && <>          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button></>}
           <p className="basis-full text-xs leading-5 text-slate-400">A gravação registra o pedido interno e compromete o saldo de planejamento da OTB, sem homologação extra. Os avisos K22–K27 permanecem visíveis. O lançamento no SISCOM continua separado.</p>
-          {notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
+          {!orderEntry&&notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           <p className="text-[11px] text-slate-400">Rascunho auditável de negociação. Não aprova verba, não grava pedido nem atualiza o SISCOM.</p>
         </div>
         <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Salve o rascunho para revisar condições; a gravação do pedido interno compromete o saldo. O SISCOM não recebe lançamento automático.</div>
       </>}
-      {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p><Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link></div>)}</div></div>}
+      {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p><Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
       {!orderEntry && <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>}
     </div>
-  </section>
+    {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
+      <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
+      <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button></div>
+      {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
+    </footer>}
+  </fieldset>
 }

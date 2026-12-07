@@ -17,7 +17,7 @@ import type { DdePlanRow } from "@/domains/compras/domain/dashboard-goals-and-dd
 
 import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 
-type Props = { searchParams: Promise<{ mes?: string }> }
+type Props = { searchParams: Promise<{ mes?: string; visao?: string }> }
 
 function currentMonth() {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -74,7 +74,7 @@ async function Content({ searchParams }: Props) {
     month={month}
     googleGoals={googleGoals.error ? [] : (googleGoals.data ?? []) as GoogleMetaRow[]}
     monthlyPlans={monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]}
-    email={user.email ?? ""}
+    selectedView={typeof params.visao === "string" ? params.visao : undefined}
     referenceRows={config.error ? [] : withZacarini2314((config.data ?? []) as DashboardReferenceRow[])}
     salesRows={sales.error ? [] : (sales.data ?? []) as DashboardSalesRow[]}
     shopPositions={position.error ? [] : position.data ?? []}

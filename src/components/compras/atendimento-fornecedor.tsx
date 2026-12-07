@@ -87,6 +87,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [manualLoading,setManualLoading]=useState(false)
   const pct = Number(discount)
   const validDiscount=Number.isFinite(pct)&&pct>=0&&pct<=100
+  const [inspectedCode, setInspectedCode] = useState<string | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<{
     product: AttendanceProduct
     meta?: AttendanceDdeMeta
@@ -99,6 +100,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }, [orderEntry, products, selectedProducts])
 
   function addProduct(product: AttendanceProduct) {
+    setInspectedCode(product.produto_cod)
     setSelectedProducts(previous => previous.some(row => row.product.produto_cod === product.produto_cod)
       ? previous : [...previous, {
         product,
@@ -324,6 +326,40 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch { setNotice("Falha na conexão. Confirme a lista de rascunhos antes de repetir.") }
     finally {inFlight.current=false;setSaving(false)}
   }
+  const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
+    <input value={fornecedor} onChange={e=>setFornecedor(e.target.value)} maxLength={150} placeholder="Razão social ou nome do fornecedor" className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const buyerField = <label className="text-xs text-slate-300">Comprador
+    <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const discountField = <label className="text-xs text-slate-300">Desconto negociado (%)
+    <input type="number" step="0.01" min="0" max="100" value={discount} onChange={e=>setDiscount(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const deliveryDaysField = <label className="text-xs text-slate-300">Prazo de entrega (dias)
+    <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>setPrazoEntrega(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const installmentsField = <label className="text-xs text-slate-300">Nº de parcelas
+    <input type="number" min="1" max="10" value={numeroParcelas} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const firstInstallmentField = <label className="text-xs text-slate-300">Primeira parcela após entrega (dias)
+    <input type="number" min="0" max="3650" value={primeiraParcela} onChange={e=>setPrimeiraParcela(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const installmentIntervalField = <label className="text-xs text-slate-300">Intervalo entre parcelas (dias)
+    <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const termsField = <label className="text-xs text-slate-300">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}
+    <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: ent/30/60 ou 10x" />
+  </label>
+  const shippingField = <label className="text-xs text-slate-300">Modalidade de frete
+    <select value={frete} onChange={e=>setFrete(e.target.value)} className="erp-field mt-2 w-full px-3">
+      <option value="CIF">CIF</option><option value="FOB">FOB</option><option value="A negociar">A negociar</option>
+    </select>
+  </label>
+  const deliveryDateField = <label className="text-xs text-slate-300">{orderEntry ? "Data prevista de entrega" : "Chegada prevista (opcional)"}
+    <input type="date" value={deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+  </label>
+  const inspected = entries.find(row => row.p.produto_cod === inspectedCode) ?? entries[0]
+
   return <section className="space-y-5">
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
@@ -332,40 +368,43 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </div>}
     <div className="erp-surface rounded-2xl p-5">
       <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-300"><Calculator size={16} className="text-cyan-300"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <label className="text-xs text-slate-300">Fornecedor confirmado
-          <input value={fornecedor} onChange={e=>setFornecedor(e.target.value)} maxLength={150} placeholder="Razão social ou nome do fornecedor" className="erp-field mt-2 w-full px-3"/>
+      {orderEntry ? <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <fieldset className="min-w-0 rounded-xl border border-white/10 px-4 pb-4 pt-2">
+          <legend className="px-2 text-sm font-semibold text-cyan-200">Dados do pedido</legend>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="text-xs text-slate-300">Data do pedido
+              <input readOnly value={baseDate.split("-").reverse().join("/")} className="erp-field mt-2 w-full px-3 opacity-75" />
+            </label>
+            {supplierField}
+            {buyerField}
+            {termsField}
+            {discountField}
+            <div className="text-xs text-slate-300">Condição aplicada
+              <output className="mt-2 block rounded-lg bg-white/5 px-3 py-3 font-semibold">{termos || "—"}</output>
+            </div>
+          </div>
+          <details className="mt-4 text-xs">
+            <summary className="cursor-pointer font-semibold text-cyan-200">Configurar parcelas</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">{installmentsField}{firstInstallmentField}{installmentIntervalField}</div>
+          </details>
+        </fieldset>
+        <fieldset className="min-w-0 rounded-xl border border-white/10 px-4 pb-4 pt-2">
+          <legend className="px-2 text-sm font-semibold text-cyan-200">Transporte e entrega</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {shippingField}
+            {deliveryDaysField}
+            <div className="sm:col-span-2">
+              {deliveryDateField}
+              {chegadaEstimada && !deliveryDate && <p className="mt-2 text-xs text-slate-400">Previsão calculada: {chegadaEstimada.split("-").reverse().join("/")}</p>}
+            </div>
+          </div>
+        </fieldset>
+        <label className="block text-xs font-semibold text-slate-300 xl:col-span-2">Observações do pedido
+          <textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={500} rows={2} className="erp-field mt-2 w-full resize-y px-3 py-2" />
         </label>
-        <label className="text-xs text-slate-300">Comprador
-          <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Desconto negociado (%)
-          <input type="number" step="0.01" min="0" max="100" value={discount} onChange={e=>setDiscount(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Prazo de entrega (dias)
-          <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>setPrazoEntrega(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Nº de parcelas
-          <input type="number" min="1" max="10" value={numeroParcelas} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Primeira parcela após entrega (dias)
-          <input type="number" min="0" max="3650" value={primeiraParcela} onChange={e=>setPrimeiraParcela(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Intervalo entre parcelas (dias)
-          <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-        <label className="text-xs text-slate-300">Condição especial (sobrescreve os prazos acima)
-          <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: ent/30/60 ou 10x" />
-        </label>
-        <label className="text-xs text-slate-300">Modalidade de frete
-          <select value={frete} onChange={e=>setFrete(e.target.value)} className="erp-field mt-2 w-full px-3">
-            <option value="CIF">CIF</option><option value="FOB">FOB</option><option value="A negociar">A negociar</option>
-          </select>
-        </label>
-        <label className="text-xs text-slate-300">{orderEntry ? "Data prevista de entrega" : "Chegada prevista (opcional)"}
-          <input type="date" value={deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
-        </label>
-      </div>
+      </div> : <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {supplierField}{buyerField}{discountField}{deliveryDaysField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{termsField}{shippingField}{deliveryDateField}
+      </div>}
       {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
     </div>
     {orderEntry ? <>
@@ -398,17 +437,19 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           </div>
         </div>
         {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Busque um produto no catálogo e adicione ao pedido.</p> :
+          <div className="grid xl:grid-cols-[minmax(0,1fr)_13rem]">
           <div className="overflow-x-auto">
-            <table className="erp-table w-full min-w-[830px] text-left text-xs">
-              <thead><tr>{["Produto", "Estoque", "Pendente", "Último custo", "Quantidade", "Custo negociado", "Total", "Ação"].map(label =>
+            <table className="erp-table w-full min-w-[680px] text-left text-xs">
+              <thead><tr>{["Código / Produto", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
                 <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-              <tbody>{entries.map(({p, stock, pending, qty, quote}) => {
+              <tbody>{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
                 return <tr key={code}>
-                  <th scope="row" className="p-3"><span className="block text-cyan-200">{code}</span>{p.descricao}</th>
-                  <td className="p-3 tabular-nums">{stock === null ? "—" : qtyFmt.format(stock)}</td>
-                  <td className="p-3 tabular-nums">{pending === null ? "—" : qtyFmt.format(pending)}</td>
-                  <td className="p-3 tabular-nums">{num(p.ultimo_custo) === null ? "—" : money.format(safe(p.ultimo_custo))}</td>
+                  <th scope="row" className="p-3">
+                    <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
+                      className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}</button>
+                  </th>
+                  <td className="p-3">{p.marca || "—"}</td>
                   <td className="p-3"><input aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
                     value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field w-24 px-2 py-1.5" /></td>
                   <td className="p-3"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
@@ -419,6 +460,16 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 </tr>
               })}</tbody>
             </table>
+          </div>
+          {inspected && <aside className="border-t border-white/10 bg-white/[.025] p-4 xl:border-l xl:border-t-0" aria-label="Consulta do item">
+            <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
+            <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
+            <dl className="mt-3 space-y-2 text-xs">
+              <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Último custo</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
+            </dl>
+          </aside>}
           </div>}
         {invalid && <p role="alert" className="p-5 text-sm text-amber-200">Revise quantidade e custo dos itens antes de gravar.</p>}
       </section>
@@ -548,9 +599,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <details className="text-xs text-slate-300"><summary className="cursor-pointer font-semibold">Ver prévia do WhatsApp e assunto do e-mail</summary><p className="mt-3 font-semibold text-cyan-100">{mensagens.subject}</p><pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-[#05101d] p-4 leading-6">{mensagens.whatsapp}</pre></details>
         </div>}
         <div className="mt-5 space-y-3 rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-4">
-          <label className="block text-xs font-semibold text-slate-300">{orderEntry ? "Observações do pedido" : "Observações da negociação"}
+          {!orderEntry && <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
-          </label>
+          </label>}
           <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
           <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button>
           <p className="basis-full text-xs leading-5 text-slate-400">A gravação registra o pedido interno e compromete o saldo de planejamento da OTB, sem homologação extra. Os avisos K22–K27 permanecem visíveis. O lançamento no SISCOM continua separado.</p>

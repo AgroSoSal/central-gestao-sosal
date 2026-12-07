@@ -1,5 +1,6 @@
 import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
 import Link from "next/link"
+import Form from "next/form"
 import { connection } from "next/server"
 import { Suspense } from "react"
 import { AlertTriangle, ArrowLeft, Search, Store } from "lucide-react"
@@ -36,7 +37,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
 
   const params = await searchParams
   const novo = params.novo === "1"
-  const busca = (params.busca ?? "").trim().slice(0,60)
+  const busca = (typeof params.busca === "string" ? params.busca : "").trim().slice(0,60)
   const filial = filiais.find((f) => f === params.filial) ?? "REDE"
   const { data, error } = busca.length >= 2
     ? await supabase.rpc("fn_compras_atendimento_catalogo", { p_busca: busca, p_filial: filial, p_limite: 40 })
@@ -83,7 +84,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
-  if((novo||params.conferirOtb==="1")&&products.length>0){
+  if ((novo && busca.length >= 2) || (params.conferirOtb === "1" && products.length > 0)) {
     try{
       const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
       otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)
@@ -101,6 +102,57 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     }
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
+  if (novo) {
+    const branchName = nomes[filiais.indexOf(filial)]
+    return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
+      <nav className="flex items-center justify-between gap-4" aria-label="Compras">
+        <Link href="/compras" className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-300">
+          <ArrowLeft size={16} /> Voltar a Compras
+        </Link>
+        <ComprasSair />
+      </nav>
+
+      <header className="erp-surface rounded-3xl border border-cyan-300/20 p-6 sm:p-9">
+        <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Store size={16} /> {branchName}</p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Novo pedido de compra</h1>
+        <p className="mt-2 text-sm text-slate-400">Leia os dados do catálogo, adicione os produtos e revise o pedido antes de gravar.</p>
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer font-semibold text-cyan-200">Alterar filial</summary>
+          <p className="mt-2 text-xs text-slate-400">Ao trocar de filial, a montagem atual é reiniciada. Salve um rascunho para preservar o pedido.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {filiais.filter(code => code !== filial).map(code =>
+              <Link key={code} href={"/compras/atendimento?" + new URLSearchParams({novo:"1", filial:code})}
+                className="rounded-lg border border-white/15 px-3 py-2 text-xs hover:border-cyan-300">
+                {nomes[filiais.indexOf(code)]}
+              </Link>)}
+          </div>
+        </details>
+      </header>
+
+      <section className="erp-surface rounded-2xl p-5 sm:p-6">
+        <Form action="/compras/atendimento" scroll={false} className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="novo" value="1" />
+          <input type="hidden" name="filial" value={filial} />
+          <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">
+            Buscar no catálogo
+            <div className="relative mt-2">
+              <Search size={17} className="pointer-events-none absolute left-3 top-3 text-cyan-400" />
+              <input name="busca" required minLength={2} maxLength={60} key={busca}
+                defaultValue={busca} placeholder="Código, descrição, marca ou fornecedor" className="erp-field w-full pl-10 pr-3" />
+            </div>
+          </label>
+          <button type="submit" className="h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 text-sm font-bold text-white">Buscar produtos</button>
+        </Form>
+        {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Catálogo indisponível. Tente buscar novamente.</p> :
+          busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
+      </section>
+
+      <AtendimentoFornecedor key={filial} orderEntry products={products} branch={filial} baseDate={baseDate}
+        drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
+        competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
+    </main>
+  }
+
   return <main className="mx-auto max-w-[1600px] space-y-6 pb-12 text-slate-100">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <Link href="/compras" className="inline-flex items-center gap-2 text-xs font-bold text-cyan-300"><ArrowLeft size={16}/> Voltar a Compras</Link>
@@ -108,11 +160,9 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
     </div>
     <section className="erp-surface erp-reveal rounded-3xl p-6 sm:p-9">
       <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-300"><Store size={16}/> Compras · Referência Zacarini 2.3.14</span>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{novo ? <>Novo <span className="text-cyan-300">pedido</span></> : <>Atendimento <span className="text-cyan-300">Fornecedor</span></>}</h1>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Atendimento <span className="text-cyan-300">Fornecedor</span></h1>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulta Master de produtos, estoque, pedidos pendentes, venda de 90 dias e último custo do Supabase. Simule quantidades, descontos e parcelas. A negociação é registrada no planejamento interno; o lançamento no SISCOM permanece um procedimento separado.</p>
-      {novo && <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">1. Selecione a filial e busque produtos. 2. Informe fornecedor, quantidades, custos e parcelas. 3. Confira K22 a K27 com a OTB consultada automaticamente e salve no Supabase. Grave o pedido interno diretamente ou salve um rascunho para revisar. Vincule o pedido após a emissão no SISCOM.</p>}
       <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
-        {novo && <input type="hidden" name="novo" value="1" />}
         <label className="min-w-[240px] flex-1 text-xs font-semibold text-slate-300">Buscar código, produto, marca ou fornecedor
           <div className="relative mt-2"><Search size={17} className="absolute left-3 top-3 text-cyan-400"/><input name="busca" required minLength={2} maxLength={60} defaultValue={busca} placeholder="Ex.: MSD, 100101, semente..." className="erp-field w-full pl-10 pr-3"/></div>
         </label>
@@ -131,7 +181,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           {strictPlan?"Usa os acordos da Zacarini 2.3.14 e a mesma meta sugerida do Plano de Estoque; entradas indisponíveis não viram zero.":"Competência fora do plano de seis meses da 2.3.14; cadastro anterior, se disponível, identificado separadamente."}
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
-        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Usa as mesmas fontes da OTB. Em Novo pedido a consulta é automática; não registra aprovação.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1",...(novo?{novo:"1"}:{})})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
+        <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Usa as mesmas fontes da OTB. A consulta é informativa.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
         <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
         </>}
     {(busca.length < 2 || error) && <section className="erp-surface rounded-2xl p-5">

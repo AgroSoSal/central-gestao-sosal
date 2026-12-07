@@ -1,4 +1,5 @@
 import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
+import {readAttendanceDemand2314} from "@/domains/compras/domain/attendance-demand-2314"
 import Link from "next/link"
 import Form from "next/form"
 import { connection } from "next/server"
@@ -83,6 +84,8 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
   }
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
+  const demandResult=products.length?await supabase.rpc("fn_compras_atendimento_demanda_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod)),p_filial:filial}):{data:[],error:null}
+  const projectedDemand=readAttendanceDemand2314(demandResult.data,demandResult.error)
   let otbReference:AttendanceOtbReference|null=null
   if ((novo && busca.length >= 2) || (params.conferirOtb === "1" && products.length > 0)) {
     try{
@@ -149,7 +152,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
       </>} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
-        competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
+        competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} projectedDemand={projectedDemand} />
     </main>
   }
 
@@ -182,7 +185,7 @@ async function Content({ searchParams }: { searchParams: Promise<Params> }) {
           {metasResult.error&&<p className="mt-2 text-amber-200">Não foi possível consultar as metas do plano: as sugestões não foram homologadas.</p>}
         </div>
         <div className="erp-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs"><div><p className="font-bold">Conferir verba da linha · OTB compartilhada</p><p className="mt-1 text-slate-400">Usa as mesmas fontes da OTB. A consulta é informativa.</p></div><Link href={"/compras/atendimento?"+new URLSearchParams({busca,filial,conferirOtb:"1"})} className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground">Consultar saldos da OTB</Link></div>
-        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
+        <AtendimentoFornecedor key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} projectedDemand={projectedDemand} />
         </>}
     {(busca.length < 2 || error) && <section className="erp-surface rounded-2xl p-5">
       <h2 className="text-lg font-bold text-white">Últimos rascunhos de mercadorias</h2>

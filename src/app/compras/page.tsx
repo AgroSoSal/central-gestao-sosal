@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
-import { AlertCircle, ArrowUpRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Search, ShoppingCart } from "lucide-react"
+import { AlertCircle, ArrowUpRight, Boxes, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Plus, Search, ShoppingCart, Truck, Wallet } from "lucide-react"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { BranchFilterSelect } from "@/components/compras/branch-filter-select"
@@ -14,7 +14,7 @@ import { LoadingState } from "@/components/shared/mascot-loader"
 import { purchaseQuality } from "@/domains/compras/domain/purchase-cash-exposure"
 import {PurchaseQualityPanel} from "@/components/compras/purchase-cash-exposure-panel"
 
-const secondaryAction = "inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-card-foreground hover:bg-accent"
+const workspaceLink = "inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary"
 const disclosureClass = "flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
 const toolLink = "block rounded-md px-2 py-1.5 hover:bg-accent"
 
@@ -195,40 +195,50 @@ export async function ComprasContent({ searchParams }: Props) {
   const to = Math.min(total, pagina * tamanho)
 
   return (
-    <div className="mx-auto max-w-[1520px] space-y-6 pb-12 text-slate-100">
+    <div className="mx-auto max-w-[1520px] space-y-4 pb-12 text-slate-100">
       {!conciliacaoDisponivel && (
         <div role="alert" className="rounded-2xl border border-amber-500/30 bg-amber-950/30 px-5 py-4 text-sm text-amber-100">
           A conferência com as NFs está temporariamente indisponível. Os pedidos continuam visíveis, mas os saldos recebidos e pendentes não foram calculados.
         </div>
       )}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-1 text-sm font-medium text-muted-foreground">Compras</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Pedidos de compra</h1>
-        </div>
-        <nav aria-label="Ações de pedidos" className="flex flex-wrap gap-2">
-          <Link href={manageHref} className={secondaryAction}>Gerenciar pedidos</Link>
-          <Link href={followUpHref} className={secondaryAction}>Acompanhar entregas</Link>
-          <Link href={newOrderHref} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
-            <ShoppingCart size={16} aria-hidden="true" /> Novo pedido
+      <section aria-labelledby="compras-title" className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <ShoppingCart size={20} aria-hidden="true" />
+            </span>
+            <h1 id="compras-title" className="text-2xl font-semibold tracking-tight sm:text-[28px]">Pedidos de compra</h1>
+          </div>
+          <Link href={newOrderHref} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <Plus size={17} aria-hidden="true" /> Novo pedido
           </Link>
-        </nav>
-      </header>
-
-      <nav aria-label="Indicadores e planejamento de Compras" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-card-foreground">
-        <span className="font-semibold">Indicadores e planejamento</span>
-        {[
-          { href: "/compras/dashboard", label: "Dashboard de Compras" },
-          { href: "/compras/otb", label: "OTB / Verba de compras" },
-          { href: forecastHref, label: "Previsão de pagamentos" },
-          { href: "/compras/plano-estoque", label: "Plano de estoque" },
-        ].map(tool => <Link key={tool.href} href={tool.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-          {tool.label}<ArrowUpRight size={13} aria-hidden="true" />
-        </Link>)}
-      </nav>
+        </header>
+        <div className="grid gap-y-3 border-t border-border bg-muted/35 px-4 py-3 sm:px-6 lg:grid-cols-[max-content_minmax(0,1fr)] lg:gap-x-6">
+          <nav aria-labelledby="compras-operacao">
+            <h2 id="compras-operacao" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Operação</h2>
+            <div className="flex flex-wrap gap-0.5">
+              <Link href={manageHref} className={workspaceLink}><ClipboardList size={15} aria-hidden="true" /> Gerenciar pedidos</Link>
+              <Link href={followUpHref} className={workspaceLink}><Truck size={15} aria-hidden="true" /> Acompanhar entregas</Link>
+            </div>
+          </nav>
+          <nav aria-labelledby="compras-planejamento" className="lg:border-l lg:border-border lg:pl-5">
+            <h2 id="compras-planejamento" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Indicadores e planejamento</h2>
+            <div className="flex flex-wrap gap-0.5">
+              {[
+                { href: "/compras/dashboard", label: "Dashboard", icon: ChartNoAxesCombined },
+                { href: "/compras/otb", label: "OTB / Verba", icon: Wallet },
+                { href: forecastHref, label: "Previsão de pagamentos", icon: CalendarDays },
+                { href: "/compras/plano-estoque", label: "Plano de estoque", icon: Boxes },
+              ].map(({ href, label, icon: Icon }) => (
+                <Link key={href} href={href} className={workspaceLink}><Icon size={15} aria-hidden="true" />{label}</Link>
+              ))}
+            </div>
+          </nav>
+        </div>
+      </section>
 
       <div className="grid items-start gap-2 md:grid-cols-3">
-        <details className="group rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
+        <details className="group min-w-0 rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
           <summary className={disclosureClass}>
             Pedidos internos
             <span className="ml-auto text-xs font-normal text-muted-foreground">{internos === null ? "Indisponível" : internos.length === 100 ? "100 recentes" : whole.format(internos.length)}</span>
@@ -239,7 +249,7 @@ export async function ComprasContent({ searchParams }: Props) {
             {internos===null?<p className="mt-4 text-sm text-amber-200">Consulta indisponível.</p>:internos.length===0?<p className="mt-4 text-sm text-slate-400">Nenhum pedido interno gravado.</p>:<div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-xs"><thead><tr>{["Pedido interno","Filial","Fornecedor","Itens","Valor","Situação","SISCOM","Registrado em"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{internos.map(i=><tr key={i.id}><td className="p-3"><Link className="font-bold text-cyan-300 underline" href={`/compras/atendimento/rascunho/${i.cotacao_id}`}>#{i.id}</Link></td><td className="p-3">{i.filial}</td><td className="p-3">{i.fornecedor}</td><td className="p-3">{i.itens}</td><td className="p-3 tabular-nums">{brl.format(Number(i.total))}</td><td className="p-3">{situacoes[i.estado]??i.estado}</td><td className="p-3">{i.pedido_siscom??"—"}</td><td className="p-3">{dateTimeBR(i.registrado_em)}</td></tr>)}</tbody></table></div>}
           </div>
         </details>
-        <details className="group rounded-xl border border-border bg-card text-card-foreground">
+        <details className="group min-w-0 rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
           <summary className={disclosureClass}>
             Pendências da rede
             {networkQuality && <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">{brl.format(networkQuality.pending)}</span>}
@@ -249,12 +259,12 @@ export async function ComprasContent({ searchParams }: Props) {
             <PurchaseQualityPanel raw={quality.error ? null : quality.data} />
           </div>
         </details>
-        <details className="group rounded-xl border border-border bg-card text-card-foreground">
+        <details className="group min-w-0 rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
           <summary className={disclosureClass}>
             Ferramentas de Compras
             <ChevronDown size={15} className="ml-auto shrink-0 group-open:rotate-180" aria-hidden="true" />
           </summary>
-          <div className="grid gap-3 border-t border-border p-4 text-sm sm:grid-cols-2 md:grid-cols-1">
+          <div className="grid gap-3 border-t border-border p-4 text-sm sm:grid-cols-2">
             <section aria-label="Operação">
               <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Operação</h2>
               {[

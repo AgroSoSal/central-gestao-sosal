@@ -1,7 +1,7 @@
 import {suggestedPurchaseQuantity} from "./purchase-zacarini-237"
 import {classifyOtbSubgroup237} from "./otb-subgroup-kind-237"
 import type {AttendanceProduct} from "@/components/compras/atendimento-fornecedor"
-export type NeedProduct=AttendanceProduct&{pedido_segurado:number|string|null;pedido_interno:number|string|null}
+export type NeedProduct=AttendanceProduct&{pedido_segurado:number|string|null;pedido_interno:number|string|null;detalhe_filiais?:unknown}
 export type NeedSource={base:string;filial:string;estoque_atualizado:string;estoque_filiais:number;abc_filiais:number;pedidos_base:string;pedidos_atualizado:string;itens:NeedProduct[]}
 export type NeedPriority="ruptura"|"critica"|"reposicao"|"acompanhar"|"pendente"|"adequado"
 export type NeedRow={product:NeedProduct;target:number|null;stock:number|null;incoming:number|null;internal:number|null;held:number|null;daily:number|null;dde:number|null;ddeIncoming:number|null;quantity:number|null;cost:number|null;estimate:number|null;priority:NeedPriority;abc:"A"|"B"|"C"|"—";reason:string}
@@ -57,4 +57,30 @@ export function readSelection(value:unknown):string[]{
  if(typeof value!=="string"||value.length>2500)return []
  const codes=value.split(",").filter(Boolean)
  return codes.length<=40&&codes.every(c=>/^[A-Za-z0-9._-]{1,60}$/.test(c))&&new Set(codes).size===codes.length?codes:[]
+}
+
+export const NEED_BRANCHES=["BDS","CG","RIO","CX","PG","AN"] as const
+export type NeedBranchDetail={branch:string;stock:number|null;incoming:number|null;held:number|null;internal:number|null;sales90:number|null;daily:number|null;dde:number|null;ddeIncoming:number|null;target:number|null;quantity:number|null;excess:number|null;estimate:number|null;status:"ruptura"|"critica"|"reposicao"|"acompanhar"|"adequado"|"sem_giro"|"pendente"}
+/** DDE meta do subgrupo é compartilhado com o plano da rede; giro e saldo são locais.
+ * Excesso potencial considera apenas estoque físico acima da meta, sem autorizar transferência. */
+export function branchDetails(row:NeedRow):NeedBranchDetail[]|null{
+ const raw=row.product.detalhe_filiais
+ if(!Array.isArray(raw)||raw.length!==6)return null
+ const data:NeedBranchDetail[]=[]
+ for(const branch of NEED_BRANCHES){
+  const matches=raw.filter(v=>Array.isArray(v)&&v.length===6&&v[0]===branch)
+  if(matches.length!==1)return null
+  const v=matches[0]
+  const [stock,incoming,held,internal,sales90]=v.slice(1).map(num)
+  const target=row.target,daily=sales90!==null&&sales90>0?sales90/90:null
+  const valid=[stock,incoming,held,internal,sales90,target].every(x=>x!==null&&Number.isFinite(x)&&x>=0)
+  const dde=stock!==null&&stock>=0&&daily!==null?stock/daily:null
+  const ddeIncoming=stock!==null&&stock>=0&&incoming!==null&&incoming>=0&&daily!==null?(stock+incoming)/daily:null
+  const quantity=valid&&daily!==null?suggestedPurchaseQuantity(daily,target!,stock!,incoming!+internal!):null
+  const excess=valid&&daily!==null?Math.max(0,Math.floor(stock!-target!*daily)):null
+  const estimate=quantity!==null&&row.cost!==null?quantity*row.cost:null
+  const status:NeedBranchDetail["status"]=!valid?"pendente":daily===null?"sem_giro":stock===0?"ruptura":dde!==null&&dde<=15?"critica":quantity!==null&&quantity>0?"reposicao":dde!==null&&target!==null&&dde<target&&(incoming!>0||internal!>0)?"acompanhar":"adequado"
+  data.push({branch,stock,incoming,held,internal,sales90,daily,dde,ddeIncoming,target,quantity,excess,estimate,status})
+ }
+ return data
 }

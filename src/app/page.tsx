@@ -16,7 +16,7 @@ const moduleIcons: Record<string, typeof Building> = {
 }
 
 const shortcuts = [
-  { label: "Novo pedido de compra", href: "/compras/atendimento?novo=1&filial=REDE", icon: Plus },
+  { label: "Novo pedido de compra", href: "/compras/novo-pedido?filial=REDE", icon: Plus },
   { label: "Gerenciar pedidos", href: "/compras/gerenciar", icon: ClipboardList },
   { label: "Acompanhar entregas", href: "/compras/follow-up", icon: Truck },
 ]

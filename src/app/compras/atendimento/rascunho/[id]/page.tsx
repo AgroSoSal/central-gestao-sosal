@@ -11,6 +11,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-review-panel"
 import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/siscom-order-link"
 import {InternalOrderPanel,type InternalOrder} from "@/components/compras/internal-order-panel"
+import {ManualReleasePanel,type ManualRelease} from "@/components/compras/manual-release-panel"
+import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
 import {OrderSettlementPanel,type Settlement} from "@/components/compras/order-settlement-panel"
 
@@ -78,17 +80,21 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   if(!/^[1-9]\d{0,14}$/.test(id))return <p role="alert" className="p-8 text-amber-200">Número da cotação inválido.</p>
   const {data,error}=await supabase.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:Number(id)})
   const quote=!error&&isQuote(data,Number(id))?data:null
-  const [reviews,linkResult,internalResult,financeResult]=quote?await Promise.all([supabase.rpc("fn_gestao_pedido_revisoes_listar",{p_id:Number(id)}),supabase.rpc("fn_gestao_cotacao_vinculo_siscom",{p_id:Number(id)}),supabase.rpc("fn_gestao_pedido_interno_detalhar",{p_id:Number(id)}),supabase.rpc("fn_gestao_pedido_financeiro_status",{p_id:Number(id)})]):[null,null,null,null]
+  const [reviews,linkResult,internalResult,financeResult,manualResult]=quote?await Promise.all([supabase.rpc("fn_gestao_pedido_revisoes_listar",{p_id:Number(id)}),supabase.rpc("fn_gestao_cotacao_vinculo_siscom",{p_id:Number(id)}),supabase.rpc("fn_gestao_pedido_interno_detalhar",{p_id:Number(id)}),supabase.rpc("fn_gestao_pedido_financeiro_status",{p_id:Number(id)}),supabase.rpc("fn_gestao_pedido_liberacao_manual_status",{p_id:Number(id)})]):[null,null,null,null,null]
   const finance=financeResult&&!financeResult.error&&financeResult.data&&typeof financeResult.data==="object"&&!Array.isArray(financeResult.data)?financeResult.data as FinanceStatus:null
   const internal=internalResult&&!internalResult.error&&Array.isArray(internalResult.data)?(internalResult.data[0]??null) as InternalOrder|null:null
   const reviewRows=reviews&&!reviews.error&&Array.isArray(reviews.data)?reviews.data as QuoteReview[]:[]
   const linked=linkResult&&!linkResult.error&&Array.isArray(linkResult.data)?(linkResult.data[0]??null) as SiscomOrderLink|null:null
 
+  const manualAvailable=!!manualResult&&!manualResult.error
+  const manual=manualAvailable&&manualResult?.data&&typeof manualResult.data==="object"&&!Array.isArray(manualResult.data)&&Number((manualResult.data as ManualRelease).pedido_interno_id)===internal?.id?manualResult.data as ManualRelease:null
+  const reserved=!!finance?.reserva&&!finance.reserva.estornada
+  const releaseReady=!!internal?.ativo&&reviewRows[0]?.estado==="AGUARDANDO_VERBA"&&(!!manual||reserved)
   const settlement=linked&&finance?.reserva&&!finance.reserva.estornada?await supabase.rpc("fn_gestao_reserva_baixa_candidatos",{p_id:Number(id)}):null
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
       <Link href="/compras/atendimento" className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 hover:text-cyan-200"><ArrowLeft size={16}/> Atendimento ao Fornecedor</Link>
-      <span className="inline-flex items-center gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-100"><ShieldAlert size={16}/> {finance?.reserva?"Reserva financeira registrada":"Não autoriza compras"}</span>
+      <span className="inline-flex items-center gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-100"><ShieldAlert size={16}/> {linked?"Vinculado ao SISCOM":reserved?"Reserva financeira registrada":manual?"Aprovação manual documentada":"Aguardando aprovação financeira"}</span>
     </header>
 
     {!quote?<section role="alert" className="erp-surface rounded-2xl border border-amber-300/25 p-7">
@@ -136,8 +142,10 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
       </section>
       {!linked&&!finance?.reserva&&<QuoteReviewPanel id={quote.id} records={reviewRows} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>}
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
+      <ManualReleasePanel id={quote.id} release={manual} available={manualAvailable} active={!!internal?.ativo} linked={!!linked} branch={quote.filial} reserved={reserved}/>
+      {internal&&(releaseReady||linked)&&<SiscomOrderSheet quote={quote} internalId={internal.id} active={internal.ativo} linked={!!linked}/>}
       <FinanceOrderPanel id={quote.id} finance={finance} active={!!internal?.ativo} linked={!!linked}/>
-      <SiscomOrderLinkPanel id={quote.id} linked={linked} enabled={!!linkResult&&!linkResult.error&&Array.isArray(linkResult.data)} ready={reviewRows[0]?.estado==="AGUARDANDO_VERBA"} branch={quote.filial}/>
+      <SiscomOrderLinkPanel id={quote.id} linked={linked} enabled={!!linkResult&&!linkResult.error&&Array.isArray(linkResult.data)} ready={releaseReady} branch={quote.filial}/>
       {settlement&&!settlement.error&&settlement.data&&typeof settlement.data==="object"&&!Array.isArray(settlement.data)&&Array.isArray((settlement.data as Settlement).candidatos)&&<OrderSettlementPanel id={quote.id} status={settlement.data as Settlement}/>}
       {settlement?.error&&<p role="alert" className="text-amber-200">Consulta dos títulos pagos indisponível; baixa financeira bloqueada.</p>}
       <p className="rounded-xl border border-amber-300/20 bg-amber-400/5 p-4 text-xs leading-6 text-amber-100">A cotação preserva a negociação original. A situação do pedido, a autorização, o vínculo SISCOM e a baixa financeira são registrados separadamente.</p>

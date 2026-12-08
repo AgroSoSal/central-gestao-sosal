@@ -1,12 +1,12 @@
 import Link from "next/link"
 import { Suspense } from "react"
 import { connection } from "next/server"
-import { notFound } from "next/navigation"
-import { ArrowRight, ArrowLeft } from "lucide-react"
+import { notFound,redirect } from "next/navigation"
+import { ArrowRight, ArrowLeft, ShieldCheck } from "lucide-react"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin } from "@/components/compras/compras-auth"
 import { LoadingState } from "@/components/shared/mascot-loader"
-import { isPurchasePortal,purchasePortals } from "@/domains/compras/domain/purchase-portals"
+import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 import { loadOtbSnapshot } from "@/domains/compras/server/load-otb-snapshot"
 import { OtbBuyer238Panel } from "@/components/compras/otb-buyer-238-panel"
 
@@ -23,13 +23,26 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(error||!user)return <ComprasLogin configured/>
  const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
  if(authz)return <p role="alert">Acesso restrito ao Master ativo.</p>
- const p=purchasePortals[perfil]
+ if(perfil==="operador"||perfil==="gerencial")redirect(PURCHASE_ADMIN+(perfil==="operador"?"#operacao":"#auditoria"))
+ if(perfil==="administracao")return <Administration/>
  return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
- <header className="erp-surface rounded-2xl p-6"><Link href="/compras/portal" className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><ArrowLeft size={14}/> Trocar ambiente (Master)</Link><h1 className="mt-4 text-3xl font-bold">{p.title}</h1><p className="mt-2 text-sm text-muted-foreground">{p.description}</p><p className="mt-3 text-xs text-muted-foreground">Prévia administrativa · escopo da rede · não concede acesso a novos perfis.</p></header>
- {perfil==="comprador"&&<Suspense fallback={<LoadingState label="Calculando referência da verba..."/>}><BuyerSummary/></Suspense>}
- <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{p.links.filter(([,href])=>href!=="/compras/portal/comprador").map(([label,href,desc])=><Link key={href} href={href} className="erp-surface rounded-xl border p-5 transition hover:border-primary"><div className="flex items-center justify-between gap-3"><h2 className="font-bold">{label}</h2><ArrowRight size={17}/></div><p className="mt-2 text-xs leading-5 text-muted-foreground">{desc}</p></Link>)}</section>
+ <header className="erp-surface rounded-2xl p-6"><p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento e operação</p><h1 className="mt-2 text-3xl font-bold">Meu painel</h1><p className="mt-2 text-sm text-muted-foreground">Acompanhe a verba calculada e utilize os comandos acima para planejar, registrar e consultar compras.</p><p className="mt-3 text-xs text-muted-foreground">Acesso Master · rede consolidada. As aprovações financeiras automáticas permanecem em simulação.</p></header>
+ <Suspense fallback={<LoadingState label="Calculando referência da verba..."/>}><BuyerSummary/></Suspense>
  </main>
 }
+const adminSections=[
+ {id:"operacao",title:"Aprovações e exceções operacionais",description:"Conferir autorizações, vínculo e entregas. Apenas responsáveis autorizados.",links:[
+  ...purchasePortals.operador.links,
+  ...purchasePortals.gerencial.links.filter(([,href])=>["/compras/gerenciar","/compras/follow-up","/compras/despesas","/compras/liquidacao-acoes","/compras/consulta-siscom"].includes(href))
+ ]},
+ {id:"auditoria",title:"Motor de compras · auditoria e conferência",description:"Telas técnicas de apoio, fora da rotina do comprador. Os cálculos continuam ativos independentemente da abertura destas telas.",links:purchasePortals.gerencial.links.filter(([,href])=>!["/compras/gerenciar","/compras/follow-up","/compras/despesas","/compras/liquidacao-acoes","/compras/consulta-siscom"].includes(href))},
+ {id:"parametros",title:"Parâmetros e fontes de dados",description:"Manter premissas, produção própria e entradas complementares.",links:purchasePortals.administracao.links}
+] as const
+function Administration(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
+ <header className="erp-surface rounded-2xl p-6"><Link href={PURCHASE_ENTRY} className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><ArrowLeft size={15}/> Portal do comprador</Link><p className="mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><ShieldCheck size={16}/> Acesso Master</p><h1 className="mt-2 text-3xl font-bold">Administração de compras</h1><p className="mt-2 text-sm text-muted-foreground">Área reservada para auditoria, parametrização e exceções. O portal operacional não exibe estas etapas do motor de cálculo.</p></header>
+ {adminSections.map(section=><details key={section.id} id={section.id} open={section.id==="operacao"} className="erp-surface scroll-mt-6 rounded-xl border p-5"><summary className="cursor-pointer font-bold">{section.title}</summary><p className="mt-2 text-xs text-muted-foreground">{section.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{section.links.map(([label,href,desc])=><Link key={href} href={href} className="rounded-xl border p-4 transition hover:border-primary"><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><ArrowRight size={16} className="shrink-0"/></div><p className="mt-2 text-xs leading-5 text-muted-foreground">{desc}</p></Link>)}</div></details>)}
+ <p className="text-xs text-muted-foreground">As permissões existentes do banco não foram alteradas. A organização das telas não concede acesso a novos perfis.</p>
+ </main>}
 async function BuyerSummary(){
  const supabase=await createSupabaseServerClient()
  if(!supabase)return null

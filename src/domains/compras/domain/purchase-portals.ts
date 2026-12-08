@@ -40,7 +40,7 @@ export function isPurchasePortal(value:string):value is PurchasePortal{
  return Object.prototype.hasOwnProperty.call(purchasePortals,value)
 }
 export function isBuyerPreviewPath(path:string){
- return path==="/compras/portal/comprador"||path.startsWith("/compras/comprador/")
+ return purchasePortals.comprador.links.some(([,href])=>path===href||path.startsWith(href+"/"))
 }
 
 export const PURCHASE_ENTRY="/compras/portal/comprador"

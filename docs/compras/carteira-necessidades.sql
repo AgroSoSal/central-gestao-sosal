@@ -39,11 +39,31 @@ begin
 ), custos as (
  select c.produto_cod,sum(c.valor)/nullif(sum(c.qtde),0) ultimo_custo from painel.compras c join ultima_compra u on u.produto_cod=c.produto_cod and u.dia=c.data
  where c.tipo='cpa' and c.dev=false and c.operacao='COMPRA DE MERCADORIA' group by c.produto_cod
+), filiais as (
+ select * from (values ('BDS','Bandeirantes',0),('CG','Campo Grande',1),('RIO','Rio Verde',2),('CX','Coxim',3),('PG','Pedro Gomes',4),('AN','Anastácio',5)) f(codigo,nome,ordem)
+), local_estoque as (
+ select e.produto_cod,e.filial,case when count(*) filter(where e.qtde is null)>0 then null else sum(e.qtde) end qtd from painel.estoque e join vendas v using(produto_cod) group by 1,2
+), local_abc as (
+ select a.produto_cod,f.codigo filial,sum(a.qtde_90d) qtd from painel.mv_abc_janelas a join vendas v using(produto_cod) join filiais f on f.nome=a.loja where a.data_fim=p_data_base-1 group by 1,2
+), local_pedidos as (
+ select o.produto_codigo,o.filial_nf filial,sum(o.quantidade_pendente) filter(where coalesce(d.decisao,o.decisao,'Aprovado') not in ('Segurar','Cancelar')) pendente,sum(o.quantidade_pendente) filter(where coalesce(d.decisao,o.decisao,'Aprovado')='Segurar') segurado
+ from painel.alex_pedidos_em_aberto o join vendas v on v.produto_cod=o.produto_codigo left join public.compras_pedido_decisoes d on d.loja=o.loja and d.pedido=o.pedido and d.produto_codigo=o.produto_codigo where o.quantidade_pendente>0 group by 1,2
+), local_internos as (
+ select x.produto_codigo,f.codigo filial,
+ case when count(*) filter(where i.filial='REDE' and (jsonb_typeof(x.rateio_filiais) is distinct from 'array' or (case when jsonb_typeof(x.rateio_filiais)='array' then jsonb_array_length(x.rateio_filiais)<>6 else true end) or coalesce(x.rateio_filiais->>f.ordem,'') !~ '^[0-9]+$'))>0 then null
+ else sum(case when i.filial=f.codigo then x.quantidade when i.filial='REDE' and coalesce(x.rateio_filiais->>f.ordem,'') ~ '^[0-9]+$' then (x.rateio_filiais->>f.ordem)::numeric else 0 end) end qtd
+ from painel.gestao_pedido_interno i join public.compras_cotacao_rascunhos q on q.id=i.cotacao_id cross join lateral jsonb_to_recordset(q.itens) x(produto_codigo text,quantidade numeric,rateio_filiais jsonb) join vendas v on v.produto_cod=x.produto_codigo join filiais f on i.filial in (f.codigo,'REDE')
+ where exists(select 1 from painel.gestao_pedido_revisoes r where r.id=i.revisao_id and r.estado='AGUARDANDO_VERBA' and r.id=(select max(r2.id) from painel.gestao_pedido_revisoes r2 where r2.cotacao_id=i.cotacao_id)) and not exists(select 1 from painel.gestao_cotacao_pedido_siscom l where l.cotacao_id=i.cotacao_id) group by 1,2
+), local_fontes as (
+ select f.codigo,exists(select 1 from painel.estoque e where e.filial=f.codigo and (e.atualizado_em at time zone 'America/Campo_Grande')::date=p_data_base) and exists(select 1 from painel.mv_abc_janelas a where a.loja=f.nome and a.data_fim=p_data_base-1) atual from filiais f
+), local_detalhe as (
+ select v.produto_cod,jsonb_agg(jsonb_build_array(f.codigo,case when lf.atual then case when e.produto_cod is null then 0 else e.qtd end end,coalesce(o.pendente,0),coalesce(o.segurado,0),case when i.produto_codigo is null then 0 else i.qtd end,case when lf.atual then coalesce(a.qtd,0) end) order by f.ordem) filiais
+ from vendas v cross join filiais f join local_fontes lf on lf.codigo=f.codigo left join local_estoque e on e.produto_cod=v.produto_cod and e.filial=f.codigo left join local_abc a on a.produto_cod=v.produto_cod and a.filial=f.codigo left join local_pedidos o on o.produto_codigo=v.produto_cod and o.filial=f.codigo left join local_internos i on i.produto_codigo=v.produto_cod and i.filial=f.codigo group by 1
 ), itens as (
  select c.*,case when e.produto_cod is null then 0 else e.qtd end estoque_qtde,coalesce(o.pendente,0) pedido_pendente_qtde,
  coalesce(o.segurado,0) pedido_segurado,coalesce(i.qtd,0) pedido_interno,
- v.qtd venda_qtde_90d,v.venda venda_valor_90d,v.custo cmv_90d,k.ultimo_custo,v.venda/nullif(v.qtd,0) preco_venda_medio
- from catalogo c join vendas v using(produto_cod) left join estoque e using(produto_cod) left join pedidos o on o.produto_codigo=c.produto_cod
+ ld.filiais detalhe_filiais,v.qtd venda_qtde_90d,v.venda venda_valor_90d,v.custo cmv_90d,k.ultimo_custo,v.venda/nullif(v.qtd,0) preco_venda_medio
+ from catalogo c join vendas v using(produto_cod) join local_detalhe ld using(produto_cod) left join estoque e using(produto_cod) left join pedidos o on o.produto_codigo=c.produto_cod
  left join internos i on i.produto_codigo=c.produto_cod left join custos k using(produto_cod)
 ), foto as (
  select count(distinct filial) filiais,max(atualizado_em) atualizado from painel.estoque where (p_filial='REDE' or filial=p_filial) and (atualizado_em at time zone 'America/Campo_Grande')::date=p_data_base

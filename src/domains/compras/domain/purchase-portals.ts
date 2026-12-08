@@ -1,0 +1,42 @@
+export const purchasePortals = {
+ comprador:{title:"Portal do Comprador",description:"Negociar, repor e acompanhar compras.",links:[
+  ["Meu painel","/compras/portal/comprador","Visão resumida da verba e dos próximos passos."],
+  ["Necessidade de compras","/compras/comprador/necessidades","Estoque, giro e sugestões por produto."],
+  ["Novo pedido de compra","/compras/novo-pedido","Montar e gravar pedidos."],
+  ["Pedidos web","/compras/comprador/pedidos","Consultar pedidos registrados."],
+  ["Entregas","/compras/comprador/entregas","Acompanhar produtos pendentes."]
+ ]},
+ operador:{title:"Portal do Operador SISCOM",description:"Conferir e lançar pedidos manualmente.",links:[
+  ["Fila para revisão e vínculo","/compras/pedidos-web/gerenciar","Conferir autorização e registrar o vínculo após importação SISCOM."],
+  ["Histórico de pedidos web","/compras/pedidos-web","Consultar fichas, situações e vínculos."],
+  ["Recebimentos / NFs","/compras/recebimentos","Consultar notas de entrada."]
+ ]},
+ gerencial:{title:"S&OP e Diretoria",description:"Planejar, analisar e tomar decisões.",links:[
+  ["Dashboard gerencial","/compras/dashboard","Indicadores consolidados."],
+  ["OTB, verba e projeção 12M","/compras/otb","Planejamento e diagnóstico financeiro."],
+  ["Plano de estoque","/compras/plano-estoque","Metas de DDE."],
+  ["Estoque parado","/compras/estoque-parado","Análise de giro."],
+  ["Liquidação por lojas","/compras/liquidacao-lojas","Análise de estoque por loja."],
+  ["Liquidação por linhas","/compras/liquidacao-linhas","Análise de estoque por linha."],
+  ["Ações de liquidação","/compras/liquidacao-acoes","Registrar planos de ação."],
+  ["Gerenciar pedidos","/compras/gerenciar","Decisões operacionais."],
+  ["Despesas de compras","/compras/despesas","Simulação e registro de despesas."],
+  ["Previsão de pagamentos","/compras/previsao","Agenda de obrigações."],
+  ["Consulta SISCOM","/compras","Carteira e recebimentos."],
+  ["Atendimento ao fornecedor","/compras/atendimento","Simulações detalhadas."]
+ ]},
+ administracao:{title:"Administração de Compras",description:"Parametrizar e auditar o motor de cálculo.",links:[
+  ["Entradas manuais SISCOM","/compras/entradas-manuais","Manter fontes complementares."],
+  ["Premissas de planejamento","/compras/otb/premissas","Versionar parâmetros."],
+  ["Parâmetros de produção própria","/compras/producao-propria","Custos técnicos."],
+  ["Cobertura da referência","/compras/cobertura","Diagnóstico de fontes."],
+  ["Conferência Zacarini","/compras/conferencia-zacarini","Auditoria de aderência."]
+ ]}
+} as const
+export type PurchasePortal=keyof typeof purchasePortals
+export function isPurchasePortal(value:string):value is PurchasePortal{
+ return Object.prototype.hasOwnProperty.call(purchasePortals,value)
+}
+export function isBuyerPreviewPath(path:string){
+ return path==="/compras/portal/comprador"||path.startsWith("/compras/comprador/")
+}

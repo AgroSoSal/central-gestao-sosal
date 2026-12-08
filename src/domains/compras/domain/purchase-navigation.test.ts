@@ -3,7 +3,7 @@ import { purchaseGroups } from "./purchase-navigation"
 
 describe("navegação de compras",()=>{
  it("classifica cada rota em apenas um grupo",()=>{
-  const paths=purchaseGroups.flatMap(group=>group.links.map(([,path])=>path))
+  const paths=purchaseGroups.reduce<string[]>((all,group)=>[...all,...group.links.map(([,path])=>String(path))],[])
   expect(new Set(paths).size).toBe(paths.length)
  })
  it("mantém as rotas que gravam na operação, sem confundir filtros com inputs",()=>{

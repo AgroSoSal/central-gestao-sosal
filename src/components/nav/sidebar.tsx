@@ -14,12 +14,13 @@ import {
   Settings,
   UsersRound,
   X,
-  ChevronsRight,
+  ChevronDown,
+  Home,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
+import { MODULE_SECTORS,sectorModules,moduleHref,activeModule } from "@/domains/shared/modules"
 
-import { PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
+import { PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 
 const Icons: Record<string, React.ElementType> = {
   ShoppingCart,
@@ -40,6 +41,14 @@ export interface SidebarProps {
 export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: SidebarProps) {
   const pathname = usePathname()
   const isMobileOpen = open
+  const current=activeModule(pathname)
+  const adminActive=pathname===PURCHASE_ADMIN||pathname.startsWith("/metas-remuneracao/acessos")
+  const activeSector=adminActive?"admin":MODULE_SECTORS.find(s=>current&&s.modules.some(id=>id===current.id))?.id??null
+  const [selection,setSelection]=React.useState<{path:string;sector:string|null}>({path:pathname,sector:activeSector})
+  const expanded=selection.path===pathname?selection.sector:activeSector
+  const toggle=(id:string)=>setSelection({path:pathname,sector:expanded===id?null:id})
+  const close=()=>{if(open)onToggle?.()}
+  const navClass=(active:boolean)=>cn("flex items-center gap-2 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors",active?"bg-primary/10 text-primary font-semibold":"text-muted-foreground hover:bg-accent hover:text-foreground")
 
   return (
     <aside
@@ -71,52 +80,20 @@ export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: Side
           </Link>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 py-7">
-          <p className="mb-4 px-4 text-[10px] font-bold uppercase tracking-[.22em] text-slate-500">Workspace / Módulos</p>
-          <nav className="flex flex-col gap-1.5">
-            {MODULES.map((module) => {
-              const Icon = Icons[module.icon] || Settings
-              const available = isModuleAvailable(module)
-              const isActive = pathname === module.path || pathname.startsWith(`${module.path}/`)
-              if (!available) {
-                return (
-                  <div
-                    key={module.id}
-                    className="flex items-center gap-3 rounded-xl px-4 py-3 text-[13px] font-medium text-slate-500 opacity-50 pointer-events-none cursor-not-allowed"
-                  >
-                    <Icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <span>{module.label}</span>
-                  </div>
-                )
-              }
-              return (
-                <Link
-                  key={module.id}
-                  href={module.id==="compras"?PURCHASE_ENTRY:module.path}
-                  onClick={onToggle}
-                  className={cn(
-                    "group relative flex items-center gap-3 rounded-xl border px-4 py-3 text-[13px] font-semibold transition-all duration-300",
-                    isActive
-                      ? "border-cyan-400/25 bg-gradient-to-r from-cyan-400/15 to-blue-500/5 text-cyan-100 shadow-[inset_3px_0_#22d3ee,0_4px_25px_-15px_#0891b2]"
-                      : "border-transparent text-slate-400 hover:border-slate-700 hover:bg-[#132139] hover:text-slate-100",
-                  )}
-                  aria-current={isActive ? "page" : undefined}
-                >
-                  <Icon
-                    className={cn("h-[18px] w-[18px] transition-transform duration-300 group-hover:scale-110", isActive && "text-cyan-300")}
-                    aria-hidden="true"
-                  />
-                  <span>{module.label}</span>
-                  {isActive && <ChevronsRight size={15} className="ml-auto text-cyan-400" aria-hidden="true" />}
-                </Link>
-              )
+        <div className="flex-1 overflow-y-auto px-3 py-5">
+          <nav aria-label="Navegação por setor" className="space-y-1">
+            <Link href="/" onClick={close} aria-current={pathname==="/"? "page":undefined} className={navClass(pathname==="/")}><Home size={17}/> Início</Link>
+            <p className="px-3 pb-2 pt-5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Setores</p>
+            {MODULE_SECTORS.map(sector=>{
+              const Icon=Icons[sector.icon]??Settings,isOpen=expanded===sector.id
+              return <div key={sector.id}><button type="button" aria-expanded={isOpen} onClick={()=>toggle(sector.id)} className={cn(navClass(activeSector===sector.id),"w-full text-left")}><Icon size={17} className="shrink-0"/><span className="flex-1">{sector.title}</span><ChevronDown size={15} className={cn("shrink-0 transition-transform",isOpen&&"rotate-180")}/></button>
+              {isOpen&&<div className="ml-5 mt-1 space-y-0.5 border-l border-border pl-2">{sectorModules(sector.modules).map(m=><Link key={m.id} href={moduleHref(m)} onClick={close} aria-current={!adminActive&&current?.id===m.id?"page":undefined} className={navClass(!adminActive&&current?.id===m.id)}>{m.label}</Link>)}</div>}</div>
             })}
-            {allowUserAdmin&&<Link href="/metas-remuneracao/acessos" onClick={onToggle} aria-current={pathname==="/metas-remuneracao/acessos"?"page":undefined} className={cn("flex items-center gap-3 rounded-xl border px-4 py-3 text-[13px] font-semibold",pathname==="/metas-remuneracao/acessos"?"border-cyan-400/25 bg-cyan-400/10 text-cyan-100":"border-transparent text-slate-400 hover:bg-[#132139] hover:text-slate-100")}><UsersRound className="h-[18px] w-[18px]" aria-hidden="true"/>Usuários e Permissões</Link>}
+            <div className="mt-5 border-t border-border pt-3">
+            <button type="button" aria-expanded={expanded==="admin"} onClick={()=>toggle("admin")} className={cn(navClass(adminActive),"w-full text-left")}><Settings size={17}/><span className="flex-1">Administração</span><ChevronDown size={15} className={cn("transition-transform",expanded==="admin"&&"rotate-180")}/></button>
+            {expanded==="admin"&&<div className="ml-5 mt-1 space-y-1 border-l border-border pl-2"><Link href={PURCHASE_ADMIN} onClick={close} className={navClass(pathname===PURCHASE_ADMIN)}>Administração de compras</Link>{allowUserAdmin&&<Link href="/metas-remuneracao/acessos" onClick={close} className={navClass(pathname.startsWith("/metas-remuneracao/acessos"))}><UsersRound size={15}/> Usuários e permissões</Link>}</div>}
+            </div>
           </nav>
-          {pathname.startsWith("/compras") && <nav aria-label="Navegação de Compras" className="mt-5 space-y-4 border-t border-slate-800 pt-4">
-            <p className="px-4 text-[10px] font-bold uppercase tracking-wider text-slate-500">Compras · Master</p><Link href={PURCHASE_ADMIN} onClick={open?onToggle:undefined} className="block rounded-lg px-4 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white">Administração e auditoria</Link>
-
-          </nav>}
         </div>
 
         <div className="border-t border-[#1e3049] p-5">

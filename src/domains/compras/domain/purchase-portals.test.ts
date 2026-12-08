@@ -7,7 +7,12 @@ describe("áreas de trabalho de compras",()=>{
    "/compras/portal/comprador","/compras/comprador/necessidades","/compras/comprador/transferencias","/compras/novo-pedido","/compras/comprador/pedidos","/compras/comprador/entregas",
   ])
  })
- it("usa navegação compacta apenas na prévia comprador",()=>{
+ it("mantém a navegação do comprador em todos os seis comandos",()=>{
+  for(const [,href] of purchasePortals.comprador.links){
+   expect(isBuyerPreviewPath(href)).toBe(true)
+   expect(isBuyerPreviewPath(href+"/")).toBe(true)
+  }
+  expect(isBuyerPreviewPath("/compras/novo-pedido-antigo")).toBe(false)
   expect(isBuyerPreviewPath("/compras/portal/comprador")).toBe(true)
   expect(isBuyerPreviewPath("/compras/comprador/transferencias")).toBe(true)
   expect(isBuyerPreviewPath("/compras/comprador/pedidos/42")).toBe(true)

@@ -1,5 +1,5 @@
 export const purchasePortals = {
- comprador:{title:"Portal do Comprador",description:"Negociar, repor e acompanhar compras.",links:[
+ comprador:{title:"Portal do Comprador",description:"Planejar reposição, negociar, registrar pedidos e acompanhar entregas.",links:[
   ["Meu painel","/compras/portal/comprador","Visão resumida da verba e dos próximos passos."],
   ["Necessidade de compras","/compras/comprador/necessidades","Estoque, giro e sugestões por produto."],
   ["Sugestões de transferências","/compras/comprador/transferencias","Reaproveitar excedentes e priorizar necessidades por filial."],
@@ -24,7 +24,7 @@ export const purchasePortals = {
   ["Follow-up de entregas","/compras/follow-up","Atualizar previsões e posicionamentos."],
   ["Despesas de compras","/compras/despesas","Simulação e registro de despesas."],
   ["Previsão de pagamentos","/compras/previsao","Agenda de obrigações."],
-  ["Consulta SISCOM","/compras","Carteira e recebimentos."],
+  ["Consulta SISCOM","/compras/consulta-siscom","Carteira e recebimentos."],
   ["Atendimento ao fornecedor","/compras/atendimento","Simulações detalhadas."]
  ]},
  administracao:{title:"Administração de Compras",description:"Parametrizar e auditar o motor de cálculo.",links:[
@@ -42,3 +42,6 @@ export function isPurchasePortal(value:string):value is PurchasePortal{
 export function isBuyerPreviewPath(path:string){
  return path==="/compras/portal/comprador"||path.startsWith("/compras/comprador/")
 }
+
+export const PURCHASE_ENTRY="/compras/portal/comprador"
+export const PURCHASE_ADMIN="/compras/portal/administracao"

@@ -10,7 +10,7 @@ const money = new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL"})
 /** Versão 2.3.8: aplica a regra posterior ao rateio 90/10.
  * Não mistura o valor simulado com verba operacional homologada.
  */
-export function OtbBuyer238Panel({month, simulated}:{month:OtbMonth; simulated:boolean}) {
+export function OtbBuyer238Panel({month, simulated, compact=false}:{month:OtbMonth; simulated:boolean; compact?:boolean}) {
   const budget=useMemo(()=>{
     try {
       const [year,mon]=month.month.split("-").map(Number)
@@ -42,6 +42,14 @@ export function OtbBuyer238Panel({month, simulated}:{month:OtbMonth; simulated:b
   },[month])
   const [query, setQuery] = useState("")
   const missingMp=month.mpNeed>0&&!month.materialBuyer
+  if(compact)return <section className="erp-surface rounded-2xl p-5 sm:p-6">
+    <h2 className="text-lg font-bold">Verba indicativa do comprador · {month.month.slice(0,7).split("-").reverse().join("/")}</h2>
+    {!budget?<p role="status" className="mt-3 text-sm text-muted-foreground">Verba indisponível. Consulte o S&OP.</p>:<>
+      <p className="mt-3 text-3xl font-bold tabular-nums">{money.format(budget.buyerTotal)}</p>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{budget.lines.map(l=><div key={l.line} className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">{l.line}</p><p className="mt-2 text-sm font-bold tabular-nums">{money.format(l.buyer)}</p></div>)}</div>
+    </>}
+    <p className="mt-4 text-xs text-muted-foreground">Referência calculada pela OTB existente, antes da dedução de compromissos internos. Não é saldo disponível definitivo nem autorização financeira. {missingMp?"Matéria-prima pendente de conciliação. ":""}{budget?.protectedAboveCashCap?"Teto de caixa excedido; exige revisão.":""}</p>
+  </section>
   return <section className="erp-surface overflow-hidden rounded-[24px]" aria-label="Verba do Comprador conforme fórmulas Zacarini 2.3.8">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#25354e] p-5 sm:p-7">
       <div>

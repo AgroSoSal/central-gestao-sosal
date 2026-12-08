@@ -11,6 +11,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-review-panel"
 import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/siscom-order-link"
 import {InternalOrderPanel,type InternalOrder} from "@/components/compras/internal-order-panel"
+import {SavedOrderDecision} from "@/components/compras/saved-order-decision"
 import {ManualReleasePanel,type ManualRelease} from "@/components/compras/manual-release-panel"
 import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
@@ -142,6 +143,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
       </section>
       {!linked&&!finance?.reserva&&<QuoteReviewPanel id={quote.id} records={reviewRows} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>}
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
+      {internal?.ativo&&!linked&&!reserved&&<Suspense fallback={<LoadingState label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}
       <ManualReleasePanel id={quote.id} release={manual} available={manualAvailable} active={!!internal?.ativo} linked={!!linked} branch={quote.filial} reserved={reserved}/>
       {internal&&(releaseReady||linked)&&<SiscomOrderSheet quote={quote} internalId={internal.id} active={internal.ativo} linked={!!linked}/>}
       <FinanceOrderPanel id={quote.id} finance={finance} active={!!internal?.ativo} linked={!!linked}/>

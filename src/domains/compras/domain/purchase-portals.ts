@@ -20,6 +20,7 @@ export const purchasePortals = {
   ["Liquidação por linhas","/compras/liquidacao-linhas","Análise de estoque por linha."],
   ["Ações de liquidação","/compras/liquidacao-acoes","Registrar planos de ação."],
   ["Gerenciar pedidos","/compras/gerenciar","Decisões operacionais."],
+  ["Follow-up de entregas","/compras/follow-up","Atualizar previsões e posicionamentos."],
   ["Despesas de compras","/compras/despesas","Simulação e registro de despesas."],
   ["Previsão de pagamentos","/compras/previsao","Agenda de obrigações."],
   ["Consulta SISCOM","/compras","Carteira e recebimentos."],

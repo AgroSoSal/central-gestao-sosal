@@ -16,9 +16,9 @@ const moduleIcons: Record<string, typeof Building> = {
 }
 
 const shortcuts = [
-  { label: "Novo pedido de compra", href: "/compras/novo-pedido?filial=REDE", icon: Plus },
-  { label: "Gerenciar pedidos", href: "/compras/gerenciar", icon: ClipboardList },
-  { label: "Acompanhar entregas", href: "/compras/follow-up", icon: Truck },
+  { label: "Portal do comprador", href: "/compras/portal/comprador", icon: Plus },
+  { label: "Operador SISCOM", href: "/compras/portal/operador", icon: ClipboardList },
+  { label: "Gestão de compras", href: "/compras/portal/gerencial", icon: Truck },
 ]
 
 const sectors = [
@@ -82,7 +82,7 @@ export default function Home() {
                     return (
                       <li key={module.id}>
                         {isModuleAvailable(module) ? (
-                          <Link href={module.path} className={moduleLink + " hover:bg-accent"}>
+                          <Link href={module.id==="compras"?"/compras/portal":module.path} className={moduleLink + " hover:bg-accent"}>
                             {content}
                             <ArrowRight size={14} className="ml-auto shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                           </Link>

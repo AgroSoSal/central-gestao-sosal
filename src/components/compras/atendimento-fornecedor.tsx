@@ -31,7 +31,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string> }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -52,7 +52,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={}}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -67,8 +67,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [rateioLoading,setRateioLoading] = useState(false)
   const [rateioError,setRateioError] = useState("")
   const [branchRows,setBranchRows] = useState<BranchMetric[]>([])
-  const [quantities,setQuantities]=useState<Record<string,string>>({})
-  const [costs,setCosts]=useState<Record<string,string>>({})
+  const [quantities,setQuantities]=useState<Record<string,string>>(()=>initialQuantities)
+  const [costs,setCosts]=useState<Record<string,string>>(()=>Object.fromEntries(products.filter(p=>initialQuantities[p.produto_cod]).map(p=>[p.produto_cod,String(p.ultimo_custo??"")])))
   const [discount,setDiscount]=useState("0")
   // Entrada da Zacarini 2.3.7: H15=7, H16=1, H17=90, H18=30.
   const [paymentTerms,setPaymentTerms]=useState("")
@@ -101,7 +101,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     product: AttendanceProduct
     meta?: AttendanceDdeMeta
     projectedCost?: AttendanceProjectedCost
-  }[]>([])
+  }[]>(()=>products.filter(p=>initialQuantities[p.produto_cod]).map(product=>({
+    product,meta:ddeMetas.find(r=>r.produto_codigo===product.produto_cod),
+    projectedCost:projectedCosts.find(r=>r.code===product.produto_cod&&r.group===product.grupo_subgrupo),
+  })))
   const catalog = useMemo(() => {
     if (!orderEntry) return products
     const current = new Map(products.map(product => [product.produto_cod, product]))

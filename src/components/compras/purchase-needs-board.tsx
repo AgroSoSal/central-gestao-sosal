@@ -1,8 +1,9 @@
 "use client"
+import {suggestTransfers,transferSummary} from "@/domains/compras/domain/transfer-suggestions"
 import {Fragment,useMemo,useState} from "react"
 import Link from "next/link"
 import {useRouter} from "next/navigation"
-import {AlertTriangle,PackageSearch,ShoppingCart,Clock,Filter,RefreshCw,Search,ArrowRight,ChevronDown,ChevronRight,MapPin} from "lucide-react"
+import {AlertTriangle,PackageSearch,ShoppingCart,Clock,Filter,RefreshCw,Search,ArrowRight,ChevronDown,ChevronRight,MapPin,ArrowLeftRight} from "lucide-react"
 import {branchDetails,isNeed,needSummary,type NeedRow,type NeedPriority,type NeedBranchDetail} from "@/domains/compras/domain/purchase-needs"
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const number=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
@@ -47,6 +48,8 @@ export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excl
  const scoped=useMemo(()=>baseFilter.filter(r=>(!group||r.product.grupo_subgrupo===group)&&(!supplier||r.product.fornecedor===supplier)),[baseFilter,group,supplier])
  const totals=useMemo(()=>needSummary(scoped),[scoped])
  const localCount=scoped.filter(localRupture).length
+ const transfers=useMemo(()=>transferSummary(suggestTransfers(rows).filter(x=>branch==="REDE"||x.destination===branch)),[rows,branch])
+ const transferAvailable=rows.some(r=>r.target!==null&&r.product.curvas_filiais!==undefined)
  const filtered=useMemo(()=>{
   const list=scoped.filter(r=>priority==="todos"?true:priority==="necessidade"?isNeed(r):priority==="ruptura_filial"?localRupture(r):r.priority===priority)
   if(sort==="valor")list.sort((a,b)=>(b.estimate??-1)-(a.estimate??-1))
@@ -73,6 +76,7 @@ export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excl
    {card("Acompanhar pedidos",number.format(totals.acompanhar),"Necessidade já coberta","acompanhar","text-violet-600 dark:text-violet-300",Clock)}
    {card("Investimento estimado",money.format(totals.estimate),totals.count+" SKUs · "+totals.withoutCost+" sem custo","necessidade","text-foreground",ShoppingCart)}
   </div>
+  <Link href={"/compras/comprador/transferencias?destino="+branch} className="erp-surface group flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 p-5 transition hover:border-primary"><div className="flex items-center gap-4"><span className="rounded-xl bg-primary/10 p-3 text-primary"><ArrowLeftRight size={24}/></span><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Oportunidades de transferência · {branch==="REDE"?"Rede":branch}</p><div className="mt-1 flex flex-wrap items-baseline gap-2"><strong className="text-2xl tabular-nums text-primary">{transferAvailable?number.format(transfers.skus):"—"}</strong><span className="text-sm font-semibold">produtos com sugestão</span></div><p className="mt-1 text-xs text-muted-foreground">{transferAvailable?transfers.movements+" movimentos sugeridos · "+money.format(transfers.value)+" em estoque reaproveitável"+(transfers.missingCost?" · "+transfers.missingCost+" SKUs sem custo":""):"Curvas ou metas indisponíveis."} · Carteira completa do escopo, independente dos filtros abaixo.</p></div></div><span className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Ver sugestões de transferências <ArrowRight size={16}/></span></Link>
   <section className="erp-surface rounded-xl border p-4">
    <div className="mb-3 flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-sm font-bold"><Filter size={16}/> Filtros da carteira</h2><button className="text-xs font-semibold text-primary underline" onClick={()=>{setSearch("");setLine("");setGroup("");setSupplier("");setAbc("");setPriority("necessidade");setSort("priority");setPage(0)}}>Limpar filtros</button></div>
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">

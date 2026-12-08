@@ -57,6 +57,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const inFlight=useRef(false)
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
+  const [savedOrder,setSavedOrder]=useState<number|null>(null)
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
@@ -297,7 +298,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
   async function saveDraft(operational=false) {
-    if (!orderEntry || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
+    if (!orderEntry || savedOrder!==null || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
     if(operational&&(!singleSupplier||!["CIF","FOB"].includes(frete)||!chegadaEstimada||forecast?.status!=="projetado"||amount<=0||(branch==="REDE"&&allocation.some(a=>!a.parts||a.parts.reduce((s,v)=>s+v,0)!==a.qty)))){setNotice("Confira fornecedor, frete, chegada, condição de pagamento e rateio da rede.");return}
     const client=createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
@@ -331,8 +332,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
         const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
         if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
+        setSavedOrder(saved.pedido_id)
         setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
-        router.push("/compras/atendimento/rascunho/"+saved.cotacao_id)
         return
       }
       const {data,error}=await client.rpc("fn_compras_salvar_cotacao_rascunho",{
@@ -450,6 +451,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   },[branch,activeCode])
   const itemHistory = history?.code === activeCode ? history : null
 
+  if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
+    <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">O pedido foi registrado no sistema web. A autorização financeira e o lançamento manual no SISCOM continuam separados.</p>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+  </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
@@ -699,7 +704,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </div>
         <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM.</div>
       </>}
-      {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p><Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
+      {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
       {!orderEntry && <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>}
     </div>
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">

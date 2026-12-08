@@ -1,4 +1,5 @@
 "use client"
+import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -30,7 +31,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -51,13 +52,14 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
   const [savedOrder,setSavedOrder]=useState<number|null>(null)
+  const [savedQuote,setSavedQuote]=useState<number|null>(null)
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
@@ -235,6 +237,26 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     })):!testMode&&otbReference?.state==="referencia"&&otbReference.complete?testLines.map(line=>({linha:String(line),valor:lineSpent(line),saldo:referenceRows.find(r=>r.month===referenceMonth&&r.line===line)?.balance??null})):null,
     quantidadeOrfa,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
   })
+  // A análise usa o saldo calculado pela mesma regra do portal do comprador.
+  // O calendário semanal não inclui os pedidos web internos não vinculados.
+  // Nesse caso K24 fica pendente, em vez de tratar o caixa como livre.
+  const otherInternalCommitments=decisionReference?.lines.some(l=>l.committed>0)??false
+  const autoDecision=simulatePurchaseDecision({
+    tipo:"Mercadoria",valor:amount,
+    diasPMP:forecast?.paymentDays.length?forecast.paymentDays.reduce((sum,d)=>sum+d,0)/forecast.paymentDays.length:null,
+    custoDiarioPrevisto:realDailyCost,
+    primeiroVencimento:forecast?.installments.map(p=>p.dueDate).sort()[0]??null,
+    primeiraDataLiberada:cashPreview?.firstDueMonth??null,
+    parcelas:forecast?.installments.map(p=>({vencimento:p.dueDate,valor:p.amount}))??[],
+    limitesAcumulados:otherInternalCommitments||!decisionReference?null:referenceLimits,
+    verbasPorLinha:decisionReference&&decisionReference.month===competencia?testLines.map(line=>({linha:String(line),valor:lineSpent(line),saldo:decisionReference.lines.find(r=>r.line===line)?.available??null})):null,
+    quantidadeOrfa,itensInvalidos:invalid||!prazoValido||forecast?.status==="conferir",
+  },decisionReference,[
+    ...(otherInternalCommitments?["Calendário financeiro ainda não incorpora todos os compromissos web: K24 pendente."]:[]),
+    ...(!decisionReference||decisionReference.month!==competencia?["Competência e saldo do comprador não confirmados."]:[]),
+    ...(!forecast||forecast.status!=="projetado"||forecast.conditionSource!=="fornecida"?["Condições de pagamento exigem conferência explícita."]:[]),
+    ...(branch==="REDE"?["Pedido de rede exige tratamento por filial para liberação e vínculo."]:[]),
+  ])
   async function loadManualInputsFromServer() {
     if(manualLoading)return
     setManualLoading(true)
@@ -332,6 +354,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
         const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
         if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
+        setSavedQuote(saved.cotacao_id)
         setSavedOrder(saved.pedido_id)
         setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
         return
@@ -458,7 +481,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
     <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">Pedido registrado e aguardando aprovação do responsável. Não envie ao fornecedor nem lance no SISCOM antes da liberação.</p>
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+    <p className="mt-3 text-sm font-semibold">Simulação pré-registro: {autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia nas regras calculadas":"Exige análise"} · sem autorização automática</p>
+    {savedQuote!==null&&<Link href={"/compras/atendimento/rascunho/"+savedQuote} className="mt-4 inline-block text-sm font-semibold underline">Consultar pedido e aprovação</Link>}
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);setSavedQuote(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
@@ -640,6 +665,15 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         {forecast?.installments.length?<div className="mt-4 flex flex-wrap gap-2">{forecast.installments.map(p=><div key={p.number} className="rounded-lg border border-cyan-300/20 bg-cyan-400/5 p-3 text-xs"><p className="text-slate-400">Parcela {p.number} · {p.dueDate}</p><p className="mt-1 font-bold text-cyan-200">{money.format(p.amount)}</p></div>)}</div>:null}
         {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Revise as quantidades, os custos e a classificação dos produtos antes de continuar.</div>}
         {forecast?.status==="conferir"&&<div role="alert" className="mt-4 text-xs text-amber-200">{forecast.issue}</div>}
+
+        {orderEntry&&<section aria-label="Simulação automática da OTB" className="mt-5 space-y-4 rounded-xl border border-border p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">Decisão automática · simulação OTB</h3><p className="mt-1 text-xs text-muted-foreground">Verba calculada do comprador (85%), giro e caixa por vencimento. Sem autorização nem reserva financeira.</p></div><span className="rounded-lg border px-3 py-2 text-sm font-bold">{autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia · regra não atendida":"Exige análise · dados pendentes"}</span></div>
+          {decisionReference&&<><p className="text-xs text-muted-foreground">Competência {decisionReference.month.slice(0,7)} · valores indicativos, não homologados</p><div className="overflow-x-auto"><table className="erp-table w-full min-w-[640px] text-xs"><thead><tr>{["Linha","Verba comprador","Compromissos web","Saldo indicativo","Pedido","Após pedido"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{decisionReference.lines.filter(l=>testLines.includes(l.line)).map(l=><tr key={l.line}><td className="p-2">{l.line}</td>{[l.budget,l.committed,l.available,lineSpent(l.line),l.available-lineSpent(l.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div></>}
+          <div className="grid gap-2">{autoDecision.checks.validacoes.map(c=><p key={c.celula} className="rounded-lg border p-3 text-xs"><strong>{c.celula} · {c.estado==="ok"?"Atende":c.estado==="erro"?"Não atende":c.estado==="pendente"?"Pendente":"Não se aplica"}</strong> — {c.texto}</p>)}</div>
+          <details className="text-xs"><summary className="cursor-pointer font-semibold">Cobertura estimada por produto (venda histórica de 90 dias)</summary><div className="mt-2 overflow-x-auto"><table className="erp-table w-full min-w-[520px]"><thead><tr>{["Produto","DDE atual + pedidos","DDE após compra","DDE meta"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{chosen.map(x=>{const before=x.sales!==null&&x.sales>0&&x.stock!==null&&x.pending!==null?(x.stock+x.pending)/x.sales:null;return <tr key={x.p.produto_cod}><td className="p-2">{x.p.produto_cod}</td><td className="p-2">{before===null?"—":qtyFmt.format(before)}</td><td className="p-2">{before===null||!x.sales?"—":qtyFmt.format(before+x.qty/x.sales)}</td><td className="p-2">{x.target??"—"}</td></tr>})}</tbody></table></div><p className="mt-2 text-muted-foreground">Indicador consultivo; não cria uma regra adicional de bloqueio sem homologação.</p></details>
+          {autoDecision.warnings.length>0&&<div className="space-y-1 text-xs text-amber-500">{autoDecision.warnings.map(w=><p key={w}>{w}</p>)}</div>}
+          <p className="text-xs text-muted-foreground">A aprovação real permanece manual. A simulação não impede registrar o pedido.</p>
+        </section>}
         {!orderEntry && <section className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/[.06] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h3 className="text-sm font-bold text-amber-100">Conferência financeira com premissas manuais</h3><p className="mt-1 text-[11px] text-slate-300">Use apenas para simular condições diferentes dos dados reais do Supabase.</p></div>

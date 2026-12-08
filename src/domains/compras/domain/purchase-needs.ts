@@ -1,7 +1,7 @@
 import {suggestedPurchaseQuantity} from "./purchase-zacarini-237"
 import {classifyOtbSubgroup237} from "./otb-subgroup-kind-237"
 import type {AttendanceProduct} from "@/components/compras/atendimento-fornecedor"
-export type NeedProduct=AttendanceProduct&{pedido_segurado:number|string|null;pedido_interno:number|string|null;detalhe_filiais?:unknown}
+export type NeedProduct=AttendanceProduct&{pedido_segurado:number|string|null;pedido_interno:number|string|null;detalhe_filiais?:unknown;curvas_filiais?:unknown}
 export type NeedSource={base:string;filial:string;estoque_atualizado:string;estoque_filiais:number;abc_filiais:number;pedidos_base:string;pedidos_atualizado:string;itens:NeedProduct[]}
 export type NeedPriority="ruptura"|"critica"|"reposicao"|"acompanhar"|"pendente"|"adequado"
 export type NeedRow={product:NeedProduct;target:number|null;stock:number|null;incoming:number|null;internal:number|null;held:number|null;daily:number|null;dde:number|null;ddeIncoming:number|null;quantity:number|null;cost:number|null;estimate:number|null;priority:NeedPriority;abc:"A"|"B"|"C"|"—";reason:string}

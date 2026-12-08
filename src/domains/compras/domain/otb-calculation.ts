@@ -6,6 +6,8 @@
  * Fórmulas de referência: OTB!S:AO, AV:AX, B21:D31 e O26:W30.
  */
 
+import { isSupportedBuyerShare } from "./purchase-budget-policy"
+
 export type OtbTriple<T> = readonly [T, T, T]
 export type OtbKind = "S" | "P" | "M" | "N"
 
@@ -168,7 +170,7 @@ export function calculateOtb(input: OtbInput): OtbResult {
   if(input.mpRecorded!==undefined) requireTriple(input.mpRecorded, "MP já gravada", 0)
   if(input.mpTiedSales!==undefined) requireTriple(input.mpTiedSales, "MP venda casada aprovada", 0)
   requireNumber(input.buyerShare, "parcela do comprador", 0, 1)
-  if (Math.abs(input.buyerShare - 0.9) > 1e-9) throw new RangeError("OTB: regra de OTB!R24 (90% comprador / 10% diretoria) violada.")
+  if (!isSupportedBuyerShare(input.buyerShare)) throw new RangeError("OTB: proporção inválida (85% vigente; 90% apenas para regressão histórica).")
   if (!Array.isArray(input.subgroups)) throw new RangeError("OTB: subgrupos não disponíveis.")
   if(input.materialBuyer){
     const mp=input.materialBuyer

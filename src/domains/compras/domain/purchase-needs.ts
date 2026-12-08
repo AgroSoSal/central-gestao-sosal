@@ -2,14 +2,14 @@ import {suggestedPurchaseQuantity} from "./purchase-zacarini-237"
 import {classifyOtbSubgroup237} from "./otb-subgroup-kind-237"
 import type {AttendanceProduct} from "@/components/compras/atendimento-fornecedor"
 export type NeedProduct=AttendanceProduct&{pedido_segurado:number|string|null;pedido_interno:number|string|null}
-export type NeedSource={base:string;filial:string;estoque_atualizado:string;estoque_filiais:number;abc_filiais:number;itens:NeedProduct[]}
+export type NeedSource={base:string;filial:string;estoque_atualizado:string;estoque_filiais:number;abc_filiais:number;pedidos_base:string;pedidos_atualizado:string;itens:NeedProduct[]}
 export type NeedPriority="ruptura"|"critica"|"reposicao"|"acompanhar"|"pendente"|"adequado"
 export type NeedRow={product:NeedProduct;target:number|null;stock:number|null;incoming:number|null;internal:number|null;held:number|null;daily:number|null;dde:number|null;ddeIncoming:number|null;quantity:number|null;cost:number|null;estimate:number|null;priority:NeedPriority;abc:"A"|"B"|"C"|"—";reason:string}
 const num=(v:unknown):number|null=>typeof v==="number"||typeof v==="string"&&v.trim()!==""?Number.isFinite(Number(v))?Number(v):null:null
 export function readNeedSource(raw:unknown,error:unknown,base:string,branch:string):NeedSource|null{
  if(error||!raw||typeof raw!=="object"||Array.isArray(raw))return null
  const r=raw as Partial<NeedSource>,expected=branch==="REDE"?6:1
- if(r.base!==base||r.filial!==branch||r.estoque_filiais!==expected||r.abc_filiais!==expected||typeof r.estoque_atualizado!=="string"||!Array.isArray(r.itens)||r.itens.length>15000)return null
+ if(r.base!==base||r.filial!==branch||r.estoque_filiais!==expected||r.abc_filiais!==expected||r.pedidos_base!==base||typeof r.pedidos_atualizado!=="string"||typeof r.estoque_atualizado!=="string"||!Array.isArray(r.itens)||r.itens.length>15000)return null
  const codes=new Set<string>()
  for(const p of r.itens){
   if(!p||typeof p.produto_cod!=="string"||!p.produto_cod||codes.has(p.produto_cod)||!Number.isInteger(p.linha)||p.linha!<1||p.linha!>4||typeof p.grupo_subgrupo!=="string")return null

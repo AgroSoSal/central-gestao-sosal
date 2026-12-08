@@ -18,12 +18,13 @@ import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/comp
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 
 export type PurchaseWorkspaceParams = { busca?: string; filial?: string; conferirOtb?: string; novo?: string }
-type WorkspaceMode = "order" | "consultation" | "expenses"
+type WorkspaceMode = "order" | "consultation" | "expenses" | "need"
 const filiais = ["REDE","BDS","CG","RIO","CX","PG","AN"] as const
 const nomes = ["Rede consolidada","Bandeirantes","Campo Grande","Rio Verde","Coxim","Pedro Gomes","Anastácio"]
 
 const headings: Record<WorkspaceMode, string> = {
   order: "Novo pedido de compra",
+  need: "Necessidade de compras",
   consultation: "Consulta de produtos e fornecedores",
   expenses: "Despesas de compras",
 }
@@ -82,7 +83,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     ? await supabase.rpc("fn_compras_atendimento_catalogo", { p_busca: busca, p_filial: filial, p_limite: 40 })
     : { data: [], error: null }
   const products = (data ?? []) as AttendanceProduct[]
-  const draftsResult = await supabase.rpc("fn_compras_listar_cotacoes_rascunho",{p_limite:10})
+  const draftsResult = mode==="need"?{data:[],error:null}:await supabase.rpc("fn_compras_listar_cotacoes_rascunho",{p_limite:10})
   const drafts = draftsResult.error ? [] : (draftsResult.data??[]) as PurchaseDraft[]
 
 
@@ -108,6 +109,11 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
     metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14 · estimativa de CMV e carteira identificada"}})
   }
+  if(mode==="need")return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
+    <header className="erp-surface rounded-xl p-5"><h1 className="text-2xl font-bold">Necessidade de compras</h1><p className="mt-2 text-sm text-muted-foreground">Pesquise por produto, marca ou fornecedor para consultar a necessidade de reposição.</p>
+    <Form action="/compras/comprador/necessidades" scroll={false} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">Busca<input name="busca" className="erp-field mt-1 w-full px-3" defaultValue={busca} minLength={2} maxLength={60} required placeholder="Produto, código, marca ou fornecedor"/></label><label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-1 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Consultar</button></Form></header>
+    {error?<p role="alert">Catálogo indisponível. Tente novamente.</p>:busca.length>=2?<AtendimentoFornecedor needOnly key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={[]} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} strictPlan={strictPlan}/>:<p className="erp-surface rounded-xl p-4 text-sm">Digite pelo menos dois caracteres para consultar produtos.</p>}
+  </main>
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null

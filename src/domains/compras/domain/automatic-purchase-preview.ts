@@ -1,0 +1,44 @@
+import {calculateBuyerBudget238} from "./otb-buyer-budget-238"
+import {PURCHASE_BUYER_SHARE} from "./purchase-budget-policy"
+import type {OtbMonth} from "./otb-calculation"
+import {validarAtendimento,type AtendimentoInput} from "./purchase-attendance-validation"
+export type BuyerCommitment={competencia:string;linha:number;valor:number|string}
+export type BuyerDecisionReference={month:string;cashCap:number;lines:{line:number;budget:number;committed:number;available:number}[];coverageComplete:boolean;protectedAboveCashCap:boolean;warnings:string[];authorizesPurchases:false}
+const cents=(n:number)=>Math.round(n*100)
+export function buyerBudgetForMonth238(month:OtbMonth){
+ const [year,mon]=month.month.split("-").map(Number)
+ const lines=month.lines.map(l=>({line:l.line,availableAfterExcess:l.freeBalance}))
+ const subgroups=month.subgroups.map(s=>({line:s.line,name:s.name,kind:s.kind,need:s.need,openingStock:s.openingStock,forecastCost:s.forecastCost}))
+ if(month.materialBuyer){
+  const m=month.materialBuyer,matching=lines.find(l=>l.line===m.line)
+  if(matching)matching.availableAfterExcess+=m.freeBalance
+  else lines.push({line:m.line,availableAfterExcess:m.freeBalance})
+  subgroups.push({line:m.line,name:m.name,kind:"S",need:m.need,openingStock:m.openingStock,forecastCost:m.forecastCost})
+ }
+ return calculateBuyerBudget238({month:month.month,cashCap:month.cashCap,daysInMonth:new Date(Date.UTC(year,mon,0)).getUTCDate(),share:PURCHASE_BUYER_SHARE,subgroups,lines})
+}
+/** Only indicative: never persist an authorization from this result. */
+export function buyerDecisionReference(month:OtbMonth,commitments:BuyerCommitment[]|null,coverageComplete:boolean,warnings:string[]=[]):BuyerDecisionReference|null{
+ try{
+  if(!commitments||commitments.some(x=>x.competencia!==month.month||!Number.isInteger(x.linha)||x.linha<1||x.linha>4||x.valor===null||String(x.valor).trim()===""||!Number.isFinite(Number(x.valor))||Number(x.valor)<0))return null
+  const b=buyerBudgetForMonth238(month)
+  const lines=b.lines.map(l=>{
+   const line=Number(l.line.replace(/^Linha /,"")),committed=commitments.filter(c=>c.linha===line).reduce((sum,c)=>sum+cents(Number(c.valor)),0)/100
+   return {line,budget:cents(l.buyer)/100,committed,available:(cents(l.buyer)-cents(committed))/100}
+  })
+  if(lines.length!==4||new Set(lines.map(l=>l.line)).size!==4||lines.some(l=>!Number.isInteger(l.line)||l.line<1||l.line>4))return null
+  return {month:month.month,cashCap:month.cashCap,lines,coverageComplete:coverageComplete&&(month.mpNeed===0||!!month.materialBuyer),protectedAboveCashCap:b.protectedAboveCashCap,warnings:[...warnings],authorizesPurchases:false}
+ }catch{return null}
+}
+export function simulatePurchaseDecision(input:AtendimentoInput,reference:BuyerDecisionReference|null,extraWarnings:string[]=[]){
+ const warnings=[...extraWarnings]
+ if(!reference)warnings.push("Verba automática ou compromissos indisponíveis.")
+ else{
+  if(!reference.coverageComplete)warnings.push("Cobertura OTB parcial: resultado não pode fundamentar liberação.")
+  if(reference.protectedAboveCashCap)warnings.push("Proteção DDE supera o teto financeiro.")
+  warnings.push(...reference.warnings)
+ }
+ const checks=validarAtendimento(input)
+ const state=checks.validacoes.some(c=>c.estado==="erro")?"bloquearia":!checks.podeGravar||warnings.length>0?"analise_pendente":"passaria"
+ return {state,checks,warnings:[...new Set(warnings)],authorizesPurchases:false as const}
+}

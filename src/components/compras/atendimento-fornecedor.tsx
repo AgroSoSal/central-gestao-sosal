@@ -30,7 +30,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[] }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -51,7 +51,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -451,6 +451,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   },[branch,activeCode])
   const itemHistory = history?.code === activeCode ? history : null
 
+  if(needOnly)return <section className="erp-surface overflow-hidden rounded-xl border">
+    <div className="p-4"><h2 className="font-bold">Necessidade de reposição · resultados da busca</h2><p className="mt-1 text-xs text-muted-foreground">Sugestões atuais do motor de atendimento, com vendas médias de 90 dias. São estimativas, não autorização. Fonte ausente não vira zero.</p></div>
+    <div className="overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-sm"><thead><tr>{["Produto / fornecedor","Estoque","Em pedido","Venda/dia","DDE alvo","Sugestão","Ação"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{entries.filter(x=>x.isMerchandise).sort((a,b)=>(b.suggest??-1)-(a.suggest??-1)).map(x=><tr key={x.p.produto_cod}><td className="p-3"><strong>{x.p.produto_cod} · {x.p.descricao}</strong><p className="text-xs text-muted-foreground">{x.p.fornecedor??"Fornecedor a confirmar"}</p></td>{[x.stock,x.pending,x.sales,x.target,x.suggest].map((v,i)=><td key={i} className="p-3 tabular-nums">{v===null?"—":qtyFmt.format(v)}</td>)}<td className="p-3"><Link className="font-semibold underline" href={"/compras/novo-pedido?"+new URLSearchParams({filial:branch,busca:x.p.produto_cod})}>Montar pedido</Link></td></tr>)}</tbody></table></div>
+    {!entries.some(x=>x.isMerchandise)&&<p className="p-4 text-sm text-muted-foreground">Nenhuma mercadoria encontrada.</p>}
+  </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
     <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">O pedido foi registrado no sistema web. A autorização financeira e o lançamento manual no SISCOM continuam separados.</p>
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>

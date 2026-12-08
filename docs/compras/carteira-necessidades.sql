@@ -59,11 +59,23 @@ begin
 ), local_detalhe as (
  select v.produto_cod,jsonb_agg(jsonb_build_array(f.codigo,case when lf.atual then case when e.produto_cod is null then 0 else e.qtd end end,coalesce(o.pendente,0),coalesce(o.segurado,0),case when i.produto_codigo is null then 0 else i.qtd end,case when lf.atual then coalesce(a.qtd,0) end) order by f.ordem) filiais
  from vendas v cross join filiais f join local_fontes lf on lf.codigo=f.codigo left join local_estoque e on e.produto_cod=v.produto_cod and e.filial=f.codigo left join local_abc a on a.produto_cod=v.produto_cod and a.filial=f.codigo left join local_pedidos o on o.produto_codigo=v.produto_cod and o.filial=f.codigo left join local_internos i on i.produto_codigo=v.produto_cod and i.filial=f.codigo group by 1
+), curva_margem as (
+ select a.produto_cod,f.codigo filial,sum(a.venda_90d-a.custo_90d) margem
+ from painel.mv_abc_janelas a join filiais f on f.nome=a.loja
+ where a.data_fim=p_data_base-1
+ group by 1,2 having sum(a.qtde_90d)>0 and count(*) filter(where a.venda_90d is null or a.custo_90d is null)=0 and sum(a.venda_90d-a.custo_90d)>0
+), curva_acum as (
+ select m.*,sum(margem) over(partition by filial) total,
+ sum(margem) over(partition by filial order by margem desc range between unbounded preceding and current row) acumulado
+ from curva_margem m
+), curvas_locais as (
+ select a.produto_cod,jsonb_object_agg(a.filial,case when a.acumulado/nullif(a.total,0)<=0.8 then 'A' when a.acumulado/nullif(a.total,0)<=0.95 then 'B' else 'C' end) curvas
+ from curva_acum a join vendas v using(produto_cod) group by 1
 ), itens as (
  select c.*,case when e.produto_cod is null then 0 else e.qtd end estoque_qtde,coalesce(o.pendente,0) pedido_pendente_qtde,
  coalesce(o.segurado,0) pedido_segurado,coalesce(i.qtd,0) pedido_interno,
- ld.filiais detalhe_filiais,v.qtd venda_qtde_90d,v.venda venda_valor_90d,v.custo cmv_90d,k.ultimo_custo,v.venda/nullif(v.qtd,0) preco_venda_medio
- from catalogo c join vendas v using(produto_cod) join local_detalhe ld using(produto_cod) left join estoque e using(produto_cod) left join pedidos o on o.produto_codigo=c.produto_cod
+ ld.filiais detalhe_filiais,coalesce(cl.curvas,'{}'::jsonb) curvas_filiais,v.qtd venda_qtde_90d,v.venda venda_valor_90d,v.custo cmv_90d,k.ultimo_custo,v.venda/nullif(v.qtd,0) preco_venda_medio
+ from catalogo c join vendas v using(produto_cod) join local_detalhe ld using(produto_cod) left join curvas_locais cl using(produto_cod) left join estoque e using(produto_cod) left join pedidos o on o.produto_codigo=c.produto_cod
  left join internos i on i.produto_codigo=c.produto_cod left join custos k using(produto_cod)
 ), foto as (
  select count(distinct filial) filiais,max(atualizado_em) atualizado from painel.estoque where (p_filial='REDE' or filial=p_filial) and (atualizado_em at time zone 'America/Campo_Grande')::date=p_data_base

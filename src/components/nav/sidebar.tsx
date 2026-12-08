@@ -19,7 +19,7 @@ import {
 import { cn } from "@/lib/utils"
 import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
 
-import { purchasePortals } from "@/domains/compras/domain/purchase-portals"
+import { PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 
 const Icons: Record<string, React.ElementType> = {
   ShoppingCart,
@@ -92,7 +92,7 @@ export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: Side
               return (
                 <Link
                   key={module.id}
-                  href={module.id==="compras"?"/compras/portal":module.path}
+                  href={module.id==="compras"?PURCHASE_ENTRY:module.path}
                   onClick={onToggle}
                   className={cn(
                     "group relative flex items-center gap-3 rounded-xl border px-4 py-3 text-[13px] font-semibold transition-all duration-300",
@@ -114,7 +114,7 @@ export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: Side
             {allowUserAdmin&&<Link href="/metas-remuneracao/acessos" onClick={onToggle} aria-current={pathname==="/metas-remuneracao/acessos"?"page":undefined} className={cn("flex items-center gap-3 rounded-xl border px-4 py-3 text-[13px] font-semibold",pathname==="/metas-remuneracao/acessos"?"border-cyan-400/25 bg-cyan-400/10 text-cyan-100":"border-transparent text-slate-400 hover:bg-[#132139] hover:text-slate-100")}><UsersRound className="h-[18px] w-[18px]" aria-hidden="true"/>Usuários e Permissões</Link>}
           </nav>
           {pathname.startsWith("/compras") && <nav aria-label="Navegação de Compras" className="mt-5 space-y-4 border-t border-slate-800 pt-4">
-            <p className="px-4 text-[10px] font-bold uppercase tracking-wider text-slate-500">Ambientes de compras</p>{Object.entries(purchasePortals).map(([key,portal])=><Link key={key} href={"/compras/portal/"+key} onClick={open?onToggle:undefined} className="block rounded-lg px-4 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white">{portal.title}</Link>)}
+            <p className="px-4 text-[10px] font-bold uppercase tracking-wider text-slate-500">Compras · Master</p><Link href={PURCHASE_ADMIN} onClick={open?onToggle:undefined} className="block rounded-lg px-4 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white">Administração e auditoria</Link>
 
           </nav>}
         </div>

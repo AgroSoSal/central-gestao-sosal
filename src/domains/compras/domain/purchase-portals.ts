@@ -2,6 +2,7 @@ export const purchasePortals = {
  comprador:{title:"Portal do Comprador",description:"Negociar, repor e acompanhar compras.",links:[
   ["Meu painel","/compras/portal/comprador","Visão resumida da verba e dos próximos passos."],
   ["Necessidade de compras","/compras/comprador/necessidades","Estoque, giro e sugestões por produto."],
+  ["Sugestões de transferências","/compras/comprador/transferencias","Reaproveitar excedentes e priorizar necessidades por filial."],
   ["Novo pedido de compra","/compras/novo-pedido","Montar e gravar pedidos."],
   ["Pedidos web","/compras/comprador/pedidos","Consultar pedidos registrados."],
   ["Entregas","/compras/comprador/entregas","Acompanhar produtos pendentes."]

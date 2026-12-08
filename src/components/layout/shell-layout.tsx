@@ -3,11 +3,15 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
+import Image from "next/image"
+import { LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck, Plus } from "lucide-react"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { isBuyerPreviewPath,purchasePortals } from "@/domains/compras/domain/purchase-portals"
 import { Sidebar, MobileBackdrop } from "@/components/nav/sidebar"
 import { Header } from "@/components/nav/header"
 import { cn } from "@/lib/utils"
+
+const buyerCommandIcons = [LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck] as const
 
 export interface ShellLayoutProps {
   children: React.ReactNode
@@ -30,7 +34,41 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
   }
   if(isBuyerPreviewPath(pathname)){
     return <div className="erp-workspace min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b bg-background px-4 py-3 sm:px-7"><div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-muted-foreground">Só Sal · Prévia Master</p><p className="font-bold">Comprador</p></div><ComprasSair/></div><nav aria-label="Portal do comprador" className="mx-auto mt-3 flex max-w-[1240px] gap-2 overflow-x-auto">{purchasePortals.comprador.links.map(([label,href])=><Link key={href} href={href} aria-current={pathname===href?"page":undefined} className={cn("shrink-0 rounded-lg px-3 py-2 text-xs font-semibold",pathname===href?"bg-primary text-primary-foreground":"hover:bg-muted")}>{label}</Link>)}</nav></header>
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 shadow-sm backdrop-blur-xl">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-7">
+          <div className="flex min-h-[65px] items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+              <div className="flex h-11 w-[76px] shrink-0 items-center justify-center rounded-lg bg-white px-1.5 py-0.5">
+                <Image src="/brand/sosal-logo.png" alt="Só Sal" width={200} height={200} className="h-full w-full object-contain" />
+              </div>
+              <div className="border-l border-border pl-3 sm:pl-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">Compras · Prévia Master</p>
+                <p className="text-base font-bold tracking-tight text-foreground">Portal do Comprador</p>
+              </div>
+            </div>
+            <ComprasSair/>
+          </div>
+          <div className="border-t border-border/70 pb-3 pt-2.5">
+            <nav aria-label="Comandos do comprador" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
+              {purchasePortals.comprador.links.map(([label,href,description],index)=>{
+                const Icon=buyerCommandIcons[index] ?? FileText
+                const active=pathname===href||pathname.startsWith(href+"/")
+                const primaryAction=index===2
+                return <Link key={href} href={href} title={description} aria-current={active?"page":undefined}
+                  className={cn("group relative flex min-h-[76px] min-w-[126px] flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:min-w-[148px]",
+                    active?"border-primary bg-primary text-primary-foreground shadow-sm":"border-transparent text-foreground hover:border-border hover:bg-background hover:shadow-sm",
+                    !active&&primaryAction&&"border-primary/20 bg-primary/[.045]")}>
+                  <span className={cn("relative flex size-9 items-center justify-center rounded-lg transition-transform motion-safe:group-hover:-translate-y-0.5",active?"bg-white/15 text-primary-foreground":"bg-primary/10 text-primary")}>
+                    <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
+                    {primaryAction&&<span className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full ring-2",active?"bg-primary-foreground text-primary ring-primary":"bg-primary text-primary-foreground ring-background")}><Plus size={11} strokeWidth={2.5} aria-hidden="true"/></span>}
+                  </span>
+                  <span className="whitespace-nowrap text-[11px] font-semibold leading-4 sm:text-xs">{label}</span>
+                </Link>
+              })}
+            </nav>
+          </div>
+        </div>
+      </header>
       <div className="px-4 py-6 sm:px-7">{children}</div>
     </div>
   }

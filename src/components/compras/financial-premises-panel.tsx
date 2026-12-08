@@ -1,0 +1,12 @@
+import type {FinancialPremises} from "@/domains/compras/domain/financial-premises-observed"
+const currency=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
+const number=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2})
+function fmt(value:number|null,unit:"percent"|"money"|"days"){return value===null?"—":unit==="percent"?number.format(value*100)+"%":unit==="money"?currency.format(value):number.format(value)+" dias"}
+export function FinancialPremisesPanel({data}:{data:FinancialPremises}){
+ return <section className="erp-surface mx-auto mb-5 max-w-[1600px] space-y-4 rounded-2xl p-5" aria-label="Premissas financeiras automáticas">
+  <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Premissas financeiras · cálculo automático</h2><p className="mt-2 text-sm text-muted-foreground">Referência Zacarini 2.3.14 preservada. Histórico {data.start??"indisponível"} até {data.end??"—"} (fim exclusivo) · carteira atual {data.base}.</p></div><span className="rounded-lg border px-3 py-2 text-xs font-bold">Somente simulação · sem homologação</span></div>
+  <div className="overflow-x-auto"><table className="erp-table w-full min-w-[790px] text-sm"><thead><tr>{["Premissa","Referência","Observado","Usado no cenário","Fonte / critério"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{data.rows.map(r=><tr key={r.code}><td className="p-3 font-semibold">{r.label}</td><td className="p-3 tabular-nums">{fmt(r.reference,r.unit)}</td><td className="p-3 tabular-nums">{fmt(r.observed,r.unit)}{r.coverage!==null&&r.unit==="days"&&<p className="text-xs text-muted-foreground">{number.format(r.coverage*100)}% do valor</p>}</td><td className="p-3 font-semibold tabular-nums">{fmt(r.effective,r.unit)}<p className="mt-1 text-xs text-muted-foreground">{r.policy==="politica"?"Política":r.policy==="conservadora"?"Automática conservadora":r.policy==="pendente"?"Fonte a completar":"Referência"}</p></td><td className="max-w-[360px] p-3 text-xs text-muted-foreground">{r.source}</td></tr>)}</tbody></table></div>
+  <details className="text-xs"><summary className="cursor-pointer font-semibold">Ressalvas e critérios de cálculo</summary>{data.warnings.map(w=><p className="mt-2 text-muted-foreground" key={w}>{w}</p>)}</details>
+  <p className="text-xs text-muted-foreground">Os parâmetros observados não são limites manuais. O teto de compras continua calculado pela Projeção 12M e pela OTB. Nenhum parâmetro histórico é sobrescrito no banco.</p>
+ </section>
+}

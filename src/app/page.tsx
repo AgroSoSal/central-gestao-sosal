@@ -1,105 +1,16 @@
 import Link from "next/link"
-import {
-  ArrowRight, BarChart, Building, CreditCard,
-  Package, Plus, Settings, ShoppingCart, Store,
-} from "lucide-react"
-import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
-
-const moduleIcons: Record<string, typeof Building> = {
-  ShoppingCart,
-  Package,
-  CreditCard,
-  Store,
-  BarChart,
-  Building,
-  Settings,
-}
-
-const shortcuts = [
-  { label: "Portal do comprador", href: "/compras/portal/comprador", icon: Plus },
-  { label: "Administração de compras", href: "/compras/portal/administracao", icon: Settings },
-]
-
-const sectors = [
-  { id: "operacoes", title: "Operações e Suprimentos", icon: Package, modules: ["compras", "estoque"] },
-  { id: "financeiro", title: "Financeiro", icon: CreditCard, modules: ["financeiro", "inadimplencia"] },
-  { id: "comercial", title: "Comercial", icon: Store, modules: ["comercial", "comissoes", "metas-remuneracao"] },
-  { id: "gestao", title: "Planejamento e Gestão", icon: BarChart, modules: ["sop", "diretoria", "qualidade", "administracao"] },
-]
-
-const unassignedModules = MODULES.filter(module => !sectors.some(sector => sector.modules.includes(module.id)))
-
-const moduleLink = "group flex min-h-12 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary"
-
-export default function Home() {
-  return (
-    <div className="mx-auto w-full max-w-[1320px] space-y-7 py-5 sm:py-8">
-      <header className="rounded-2xl bg-primary px-5 py-6 text-primary-foreground sm:px-7">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-          <div>
-            <p className="mb-1.5 text-xs font-medium opacity-85">Central de Gestão Só Sal</p>
-            <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[34px]">Visão geral</h1>
-          </div>
-          <nav aria-label="Atalhos de Compras">
-            <ul className="flex flex-wrap gap-2">
-              {shortcuts.map(({ label, href, icon: Icon }, index) => (
-                <li key={href}>
-                  <Link href={href} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white " + (index === 0 ? "bg-background text-foreground hover:bg-muted" : "border border-current text-primary-foreground hover:opacity-85")}>
-                    <Icon size={15} aria-hidden="true" />
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-      </header>
-
-      <section aria-labelledby="home-sectors">
-        <h2 id="home-sectors" className="mb-3 text-sm font-semibold text-muted-foreground">Setores</h2>
-        <div className="grid gap-4 sm:grid-cols-2 min-[1320px]:grid-cols-4">
-          {[...sectors, { id: "outros", title: "Outros módulos", icon: Building, modules: unassignedModules.map(module => module.id) }].map(sector => {
-            const modules = MODULES.filter(module => sector.modules.includes(module.id))
-            if (!modules.length) return null
-            const SectorIcon = sector.icon
-
-            return (
-              <nav key={sector.id} aria-labelledby={sector.id} className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
-                <div className="flex min-h-[88px] items-center gap-3 border-b border-border bg-primary/[.045] px-4 py-4">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                    <SectorIcon size={19} aria-hidden="true" />
-                  </span>
-                  <h3 id={sector.id} className="text-[15px] font-semibold leading-snug tracking-tight">{sector.title}</h3>
-                </div>
-                <ul className="space-y-0.5 px-2.5 py-2.5">
-                  {modules.map(module => {
-                    const Icon = moduleIcons[module.icon] ?? Building
-                    const content = <>
-                      <Icon size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span>{module.label}</span>
-                    </>
-                    return (
-                      <li key={module.id}>
-                        {isModuleAvailable(module) ? (
-                          <Link href={module.id==="compras"?"/compras/portal/comprador":module.path} className={moduleLink + " hover:bg-accent"}>
-                            {content}
-                            <ArrowRight size={14} className="ml-auto shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                          </Link>
-                        ) : (
-                          <div className={moduleLink + " text-muted-foreground"}>
-                            {content}
-                            <span className="ml-auto shrink-0 text-[11px]">{module.status === "em-breve" ? "Em breve" : "Em desenvolvimento"}</span>
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </nav>
-            )
-          })}
-        </div>
-      </section>
-    </div>
-  )
+import {ArrowRight,BarChart,Building,CreditCard,Package,Settings,ShoppingCart,Store} from "lucide-react"
+import {MODULE_SECTORS,sectorModules,moduleHref} from "@/domains/shared/modules"
+const icons={ShoppingCart,Package,CreditCard,Store,BarChart,Building,Settings}
+export default function Home(){
+ return <main className="mx-auto max-w-[1180px] space-y-6 py-3 sm:py-7">
+ <header className="border-b border-border pb-5"><p className="text-xs font-semibold uppercase tracking-widest text-primary">Central de Gestão Só Sal</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Áreas de trabalho</h1><p className="mt-2 text-sm text-muted-foreground">Selecione o setor e acesse as ferramentas da sua rotina.</p></header>
+ <section aria-label="Setores da empresa" className="grid gap-4 sm:grid-cols-2">{MODULE_SECTORS.map(sector=>{
+ const Icon=icons[sector.icon],modules=sectorModules(sector.modules)
+ return <section key={sector.id} className="erp-surface overflow-hidden rounded-2xl border border-border">
+ <div className="flex items-start gap-3 border-b border-border bg-muted/30 p-5"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon size={22}/></span><div><h2 className="font-bold">{sector.title}</h2><p className="mt-1 text-xs text-muted-foreground">{sector.description}</p></div></div>
+ <div className="divide-y divide-border px-5">{modules.map(m=><Link key={m.id} href={moduleHref(m)} className="group flex min-h-12 items-center justify-between gap-3 py-3 text-sm font-medium hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{m.label}<ArrowRight size={16} className="text-muted-foreground transition-transform group-hover:translate-x-1"/></Link>)}</div>
+ </section>})}</section>
+ <p className="text-xs text-muted-foreground">As ferramentas de administração e permissões ficam no menu lateral, separadas da operação.</p>
+ </main>
 }

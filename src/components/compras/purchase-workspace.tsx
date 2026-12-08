@@ -147,11 +147,6 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     const suppliers = await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
     const branchName = nomes[filiais.indexOf(filial)]
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-sm font-bold text-muted-foreground">Só Sal · Entrada de pedidos</span>
-        <ComprasSair />
-      </div>
-
       <header className="erp-surface rounded-3xl border border-cyan-300/20 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Store size={16} /> {branchName}</p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Novo pedido de compra</h1>

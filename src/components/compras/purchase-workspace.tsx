@@ -1,3 +1,4 @@
+import {buyerDecisionReference,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
 import Link from "next/link"
 import Form from "next/form"
@@ -117,6 +118,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
+  let decisionReference:BuyerDecisionReference|null=null
   if ((novo && busca.length >= 2) || (params.conferirOtb === "1" && products.length > 0)) {
     try{
       const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
@@ -128,6 +130,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
           otbReference.complete=false
           otbReference.warnings.push("Compromissos internos indisponíveis: saldo indicativo incompleto.")
         }else{
+          decisionReference=buyerDecisionReference(snapshot.automaticReference.result.months[0],rows.filter(r=>r.competencia===competencia),otbReference.complete)
           otbReference.rows=otbReference.rows.map(r=>{const committed=rows.filter(x=>x.competencia===r.month&&x.linha===r.line).reduce((s,x)=>s+Number(x.valor),0);return {...r,recorded:r.recorded+committed,balance:r.balance-committed}})
           otbReference.warnings.push("Saldo indicativo deduz pedidos internos ainda não vinculados ao SISCOM. Não representa reserva financeira oficial.")
         }
@@ -180,7 +183,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
           busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
       </>} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
-        competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
+        competencia={competencia} userId={user.id} otbReference={otbReference} decisionReference={decisionReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>
   }
 

@@ -23,3 +23,14 @@ export const MODULES: Module[] = [
 ]
 
 export const isModuleAvailable = (module: Module) => module.status === "disponível"
+
+/** A mesma organização alimenta o menu e a página inicial. */
+export const MODULE_SECTORS = [
+ {id:"operacoes",title:"Operações e Suprimentos",icon:"Package",description:"Compras, reposição e controle de estoque.",modules:["compras","estoque"]},
+ {id:"financeiro",title:"Financeiro",icon:"CreditCard",description:"Acompanhamento financeiro e inadimplência.",modules:["financeiro","inadimplencia"]},
+ {id:"comercial",title:"Comercial",icon:"Store",description:"Vendas, comissões e metas.",modules:["comercial","comissoes","metas-remuneracao"]},
+ {id:"gestao",title:"Planejamento e Gestão",icon:"BarChart",description:"S&OP, diretoria e qualidade dos dados.",modules:["sop","diretoria","qualidade"]},
+] as const
+export function sectorModules(ids:readonly string[]){return MODULES.filter(m=>ids.includes(m.id)&&isModuleAvailable(m))}
+export function moduleHref(module:Module){return module.id==="compras"?"/compras/portal/comprador":module.path}
+export function activeModule(path:string){return MODULES.filter(m=>isModuleAvailable(m)&&(path===m.path||path.startsWith(m.path+"/"))).sort((a,b)=>b.path.length-a.path.length)[0]}

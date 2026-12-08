@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest"
-import { isBuyerPreviewPath,isPurchasePortal,purchasePortals } from "./purchase-portals"
+import { isBuyerPreviewPath,isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "./purchase-portals"
 
 describe("áreas de trabalho de compras",()=>{
  it("mantém exatamente as seis funções do comprador",()=>{
@@ -17,5 +17,15 @@ describe("áreas de trabalho de compras",()=>{
   expect(isPurchasePortal("comprador")).toBe(true)
   expect(isPurchasePortal("master")).toBe(false)
   expect(isPurchasePortal("__proto__")).toBe(false)
+ })
+})
+
+describe("entrada oficial de compras",()=>{
+ it("direciona a operação ao comprador e mantém administração separada",()=>{
+  expect(PURCHASE_ENTRY).toBe("/compras/portal/comprador")
+  expect(PURCHASE_ADMIN).toBe("/compras/portal/administracao")
+  expect(purchasePortals.comprador.links.some(([,href])=>String(href)===PURCHASE_ADMIN)).toBe(false)
+  expect(isBuyerPreviewPath(PURCHASE_ADMIN)).toBe(false)
+  expect(purchasePortals.gerencial.links.some(([,href])=>String(href)==="/compras/consulta-siscom")).toBe(true)
  })
 })

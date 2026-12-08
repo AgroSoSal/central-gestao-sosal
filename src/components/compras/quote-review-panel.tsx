@@ -19,6 +19,6 @@ export function QuoteReviewPanel({id,records,enabled}:{id:number;records:QuoteRe
  {state.status!=="idle"&&<p role="status" className={state.status==="success"?"text-emerald-200":"text-rose-200"}>{state.message}</p>}
  {records.length>0&&<details className="rounded-lg border border-slate-700 p-3"><summary className="cursor-pointer font-semibold text-sm">Histórico de revisão</summary><div className="mt-3 space-y-2">{records.map(r=><p key={r.id} className="text-xs text-slate-300"><strong>{labels[r.estado]??r.estado}</strong> · {new Date(r.registrado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})} · {r.motivo}</p>)}</div></details>}
  </>}
- <p className="rounded-lg border border-amber-400/20 p-3 text-xs text-amber-200">A emissão definitiva depende da homologação financeira, da reserva atômica de verba e do procedimento oficial de emissão SISCOM. Nenhuma dessas etapas é simulada como aprovada.</p>
+ <p className="rounded-lg border border-amber-400/20 p-3 text-xs text-amber-200">A revisão comercial não é aprovação financeira. Antes de emitir no SISCOM, registre aprovação expressa do responsável ou confira reserva financeira vigente.</p>
  </section>
 }

@@ -84,9 +84,9 @@ describe("Verba Comprador Zacarini 2.3.8 – resultados das fórmulas fornecidas
     expect(out.authorizesPurchases).toBe(false)
     expect(out.cashCutFactor).toBe(0)
   })
-  it("não troca 90% por rótulo obsoleto 85% nem aceita linhas sem dados",()=>{
+  it("rejeita proporções não reconhecidas e linhas sem dados",()=>{
     const input=setup(workbook[0])
-    expect(()=>calculateBuyerBudget238({...input,share:0.85})).toThrow(/90%/)
+    expect(()=>calculateBuyerBudget238({...input,share:0.8})).toThrow(/85%/)
     expect(()=>calculateBuyerBudget238({...input,lines:input.lines.slice(0,1)})).toThrow(/não informado/)
   })
 })
@@ -184,4 +184,11 @@ describe("Zacarini 2.3.8 – paridade de rateio por subgrupo e por linha",()=>{
     expect(budget.subgroups.find(s=>s.name==="DDE igual a 29,99")!.isProtected).toBe(true)
     expect(budget.subgroups.filter(s=>s.kind!=="S").every(s=>s.buyer===0)).toBe(true)
   })
+})
+
+it("aplica a política vigente 85% sobre a necessidade",()=>{
+ const result=calculateBuyerBudget238({month:"2026-12-01",cashCap:1000,daysInMonth:31,share:0.85,subgroups:[{line:"Linha 1",name:"Teste",kind:"S",need:1000,openingStock:1000,forecastCost:310}],lines:[{line:"Linha 1",availableAfterExcess:1000}]})
+ expect(result.desired).toBeCloseTo(850,2)
+ expect(result.buyerTotal).toBeCloseTo(850,2)
+ expect(result.authorizesPurchases).toBe(false)
 })

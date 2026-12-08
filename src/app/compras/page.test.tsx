@@ -37,7 +37,7 @@ describe("consulta principal de compras", () => {
     expect(callLog.methods).toEqual(["fn_listar_pedidos_compra_conciliados","fn_compras_dashboard_pedidos_qualidade_237"])
     expect(screen.getByRole("link",{name:"Consultar pedidos web"})).toHaveAttribute("href","/compras/pedidos-web")
     expect(screen.getByRole("link",{name:"Revisão e vínculo SISCOM"})).toHaveAttribute("href","/compras/pedidos-web/gerenciar")
-    expect(screen.getAllByRole("heading",{name:"Operacional · lançamentos",exact:true}).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("heading",{name:"Operacional · lançamentos"}).length).toBeGreaterThan(0)
     expect(screen.getByRole("heading",{name:/Pendências operacionais/i})).toBeInTheDocument()
   })
 })

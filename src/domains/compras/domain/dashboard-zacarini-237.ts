@@ -12,6 +12,7 @@ export type DashboardReferenceRow = {
   unidade: string
   origem_aba: string
   origem_celula: string
+  origem_calculo?: string
   versao: string
   situacao: "referencia" | "homologado"
 }
@@ -67,7 +68,7 @@ export function dashboardReference(rows: readonly DashboardReferenceRow[], codig
   const valor = row.valor === null || row.valor === "" ? NaN : Number(row.valor)
   if (!Number.isFinite(valor) || !row.origem_aba.trim() || !/^[A-Z]{1,3}[1-9]\d*$/.test(row.origem_celula) ||
       (row.situacao !== "referencia" && row.situacao !== "homologado")) return absent
-  return { valor, estado: row.situacao, origem: `${row.origem_aba}!${row.origem_celula} · Zacarini ${row.versao}` }
+  return { valor, estado: row.situacao, origem: row.origem_calculo ?? `${row.origem_aba}!${row.origem_celula} · Zacarini ${row.versao}` }
 }
 
 /** Percentual de uma meta que ainda pode ser apenas referência do planejamento.

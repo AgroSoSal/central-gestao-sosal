@@ -20,7 +20,15 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
  ])
  const source=readNeedSource(raw.data,raw.error,base,branch)
  if(!source)return {state:"unavailable" as const,reason:"Estoque, giro ou carteira de pedidos indisponível/desatualizado. Não é possível calcular reposição segura."}
- const plan=buildStockPlan2314(interpretOtbStockPosition(position.data,position.error),interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,base))
+ const stock=interpretOtbStockPosition(position.data,position.error)
+ const projection=interpretOtbAbcProjection(abc.data,abc.error)
+ const orderSource=interpretOtbOrderSource238(orders.data,orders.error,base)
+ const unavailable=[...(stock.status!=="conectado"?["posição de estoque por subgrupo"]:[]),...(projection.state!=="conectado"?["projeção ABC"]:[]),...(orderSource.state!=="conectado"?["carteira por subgrupo"]:[])]
+ if(unavailable.length){
+  console.warn("[compras/necessidades] fontes indisponíveis", {base,branch,position:position.error?.code,abc:abc.error?.code,orders:orders.error?.code})
+  return {state:"unavailable" as const,reason:"Não foi possível carregar "+unavailable.join(", ")+". Atualize a consulta. Não há cálculo válido de necessidade ou transferência nesta execução."}
+ }
+ const plan=buildStockPlan2314(stock,projection,orderSource)
  const strict=stockPlanMonths2314.some(m=>m===month)
  const legacy=new Map<string,number>()
  if(!strict){
@@ -33,5 +41,6 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
   if(plan.state!=="referencia"||!p.grupo_subgrupo||p.linha===null)return null
   return strict?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,month)?.days??null:legacy.get(p.grupo_subgrupo)??null
  })
+ if(result.rows.length>0&&result.rows.every(r=>r.target===null))return {state:"unavailable" as const,reason:"Metas de DDE indisponíveis para a competência selecionada. Não é possível calcular reposição ou transferências."}
  return {state:"ready" as const,...result,source,month,warnings:plan.state==="referencia"?[...(plan.unmappedItems>0?["Carteira de compras com itens sem classificação por subgrupo: metas sugeridas são parciais."]:[]),...(plan.partialProductionCosts>0?["Custos de produção própria incompletos; matéria-prima e produção não entram nas sugestões de revenda."]:[])]:["Plano de estoque indisponível; metas não presumidas."]}
 }

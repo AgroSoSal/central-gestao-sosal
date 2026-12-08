@@ -19,11 +19,7 @@ import {
 import { cn } from "@/lib/utils"
 import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
 
-const purchaseGroups = [
-  { label: "Operação", links: [["Pedidos de compra","/compras"],["Gerenciar pedidos","/compras/gerenciar"],["Follow-up de entregas","/compras/follow-up"],["Recebimentos / NFs","/compras/recebimentos"],["Atendimento fornecedor","/compras/atendimento"]] },
-  { label: "Planejamento", links: [["Dashboard","/compras/dashboard"],["OTB / verba comprador","/compras/otb"],["Previsão de pagamentos","/compras/previsao"],["Plano de estoque","/compras/plano-estoque"],["Produção própria","/compras/producao-propria"]] },
-  { label: "Giro e liquidação", links: [["Estoque parado","/compras/estoque-parado"],["Liquidação por lojas","/compras/liquidacao-lojas"],["Liquidação por linhas","/compras/liquidacao-linhas"],["Ações de liquidação","/compras/liquidacao-acoes"]] },
-] as const
+import { purchaseGroups } from "@/domains/compras/domain/purchase-navigation"
 
 const Icons: Record<string, React.ElementType> = {
   ShoppingCart,
@@ -119,7 +115,7 @@ export function Sidebar({ open = false, onToggle, allowUserAdmin = false }: Side
           </nav>
           {pathname.startsWith("/compras") && <nav aria-label="Navegação de Compras" className="mt-5 space-y-4 border-t border-slate-800 pt-4">
             {purchaseGroups.map(group => <section key={group.label}><p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{group.label}</p>{group.links.map(([label,href]) => <Link key={href} href={href} onClick={open ? onToggle : undefined} aria-current={pathname === href ? "page" : undefined} className={cn("block rounded-lg px-4 py-2 text-xs transition-colors", pathname === href ? "bg-cyan-400/10 font-semibold text-cyan-200" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>{label}</Link>)}</section>)}
-            <details className="px-4 text-xs text-slate-400"><summary className="cursor-pointer py-2 font-semibold">Conferência e configuração</summary><div className="space-y-2 py-2">{[["Cobertura da referência","/compras/cobertura"],["Conferência de pedidos","/compras/conferencia-zacarini"],["Entradas manuais","/compras/entradas-manuais"],["Premissas de planejamento","/compras/otb/premissas"]].map(([label,href])=><Link key={href} href={href} className="block py-1 hover:text-cyan-200" onClick={open ? onToggle : undefined}>{label}</Link>)}</div></details>
+
           </nav>}
         </div>
 

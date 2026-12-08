@@ -182,10 +182,8 @@ export async function ComprasContent({ searchParams }: Props) {
     )
   }
 
-  const [quality,operacionais]=await Promise.all([supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237"),supabase.rpc("fn_gestao_pedidos_operacionais_listar",{p_limite:100})])
+  const quality=await supabase.rpc("fn_compras_dashboard_pedidos_qualidade_237")
   const networkQuality = purchaseQuality(quality.error ? null : quality.data)
-  const internos=operacionais.error?null:Array.isArray(operacionais.data)?operacionais.data as {id:number;cotacao_id:number;filial:string;competencia:string;total:number|string;fornecedor:string;itens:number;estado:string;pedido_siscom:string|null;registrado_em:string}[]:null
-  const situacoes:Record<string,string>={REGISTRADO:"Gravado · comprometido na OTB",RESERVA_FINANCEIRA:"Verba reservada",VINCULADO_SISCOM:"Vinculado ao SISCOM",CANCELADO:"Cancelado",DEVOLVIDO:"Devolvido"}
   const rows = (data ?? []) as PurchaseItem[]
   const summary = rows[0]
   const items = rows.filter((row) => row.pedido !== null)
@@ -207,7 +205,7 @@ export async function ComprasContent({ searchParams }: Props) {
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <ShoppingCart size={20} aria-hidden="true" />
             </span>
-            <h1 id="compras-title" className="text-2xl font-semibold tracking-tight sm:text-[28px]">Pedidos de compra</h1>
+            <h1 id="compras-title" className="text-2xl font-semibold tracking-tight sm:text-[28px]">Consulta de pedidos SISCOM</h1>
           </div>
           <Link href={newOrderHref} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <Plus size={17} aria-hidden="true" /> Novo pedido
@@ -215,14 +213,14 @@ export async function ComprasContent({ searchParams }: Props) {
         </header>
         <div className="grid gap-y-3 border-t border-border bg-muted/35 px-4 py-3 sm:px-6 lg:grid-cols-[max-content_minmax(0,1fr)] lg:gap-x-6">
           <nav aria-labelledby="compras-operacao">
-            <h2 id="compras-operacao" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Operação</h2>
+            <h2 id="compras-operacao" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Operacional · lançamentos</h2>
             <div className="flex flex-wrap gap-0.5">
               <Link href={manageHref} className={workspaceLink}><ClipboardList size={15} aria-hidden="true" /> Gerenciar pedidos</Link>
               <Link href={followUpHref} className={workspaceLink}><Truck size={15} aria-hidden="true" /> Acompanhar entregas</Link>
             </div>
           </nav>
           <nav aria-labelledby="compras-planejamento" className="lg:border-l lg:border-border lg:pl-5">
-            <h2 id="compras-planejamento" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Indicadores e planejamento</h2>
+            <h2 id="compras-planejamento" className="mb-1 px-2 text-xs font-semibold text-muted-foreground">Gerencial · consultas</h2>
             <div className="flex flex-wrap gap-0.5">
               {[
                 { href: "/compras/dashboard", label: "Dashboard", icon: ChartNoAxesCombined },
@@ -238,17 +236,8 @@ export async function ComprasContent({ searchParams }: Props) {
       </section>
 
       <div className="grid items-start gap-2 md:grid-cols-3">
-        <details className="group min-w-0 rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
-          <summary className={disclosureClass}>
-            Pedidos internos
-            <span className="ml-auto text-xs font-normal text-muted-foreground">{internos === null ? "Indisponível" : internos.length === 100 ? "100 recentes" : whole.format(internos.length)}</span>
-            <ChevronDown size={15} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <div className="border-t border-border p-4">
-            <p className="text-xs text-muted-foreground">Até 100 registros internos. Reserva, situação e vínculo com o SISCOM ficam no detalhe do pedido.</p>
-            {internos===null?<p className="mt-4 text-sm text-amber-200">Consulta indisponível.</p>:internos.length===0?<p className="mt-4 text-sm text-slate-400">Nenhum pedido interno gravado.</p>:<div className="mt-4 overflow-x-auto"><table className="erp-table w-full min-w-[800px] text-xs"><thead><tr>{["Pedido interno","Filial","Fornecedor","Itens","Valor","Situação","SISCOM","Registrado em"].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{internos.map(i=><tr key={i.id}><td className="p-3"><Link className="font-bold text-cyan-300 underline" href={`/compras/atendimento/rascunho/${i.cotacao_id}`}>#{i.id}</Link></td><td className="p-3">{i.filial}</td><td className="p-3">{i.fornecedor}</td><td className="p-3">{i.itens}</td><td className="p-3 tabular-nums">{brl.format(Number(i.total))}</td><td className="p-3">{situacoes[i.estado]??i.estado}</td><td className="p-3">{i.pedido_siscom??"—"}</td><td className="p-3">{dateTimeBR(i.registrado_em)}</td></tr>)}</tbody></table></div>}
-          </div>
-        </details>
+        <div className="rounded-xl border border-border bg-card p-4 text-card-foreground"><h2 className="text-sm font-semibold">Pedidos internos</h2><p className="mt-2 text-xs text-muted-foreground">Consulte os pedidos web em sua tela exclusiva.</p><Link href="/compras/pedidos-web" className="mt-3 inline-block text-sm font-semibold underline">Consultar pedidos web</Link></div>
+
         <details className="group min-w-0 rounded-xl border border-border bg-card text-card-foreground md:open:col-span-3">
           <summary className={disclosureClass}>
             Pendências da rede
@@ -269,18 +258,22 @@ export async function ComprasContent({ searchParams }: Props) {
               <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Operação</h2>
               {[
                 { href: "/compras/despesas", label: "Despesas de compras" },
-                { href: "/compras/recebimentos", label: "Notas fiscais de entrada" },
+                { href: "/compras/liquidacao-acoes", label: "Ações de liquidação" },
+                { href: "/compras/producao-propria", label: "Parâmetros de produção própria" },
+                { href: "/compras/otb/premissas", label: "Premissas de planejamento" },
                 { href: "/compras/entradas-manuais", label: "Entradas manuais SISCOM" },
               ].map(tool => <Link key={tool.href} href={tool.href} className={toolLink}>{tool.label}</Link>)}
             </section>
             <section aria-label="Planejamento">
-              <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Consultas e planejamento</h2>
+              <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Gerencial · consultas</h2>
               {[
                 { href: "/compras/atendimento", label: "Consulta de produtos e fornecedores" },
                 { href: "/compras/estoque-parado", label: "Estoque parado" },
                 { href: "/compras/liquidacao-lojas", label: "Liquidação por loja" },
                 { href: "/compras/liquidacao-linhas", label: "Liquidação por linha" },
-                { href: "/compras/producao-propria", label: "Produção própria" },
+                { href: "/compras/recebimentos", label: "Notas fiscais de entrada" },
+                { href: "/compras/cobertura", label: "Cobertura da referência" },
+                { href: "/compras/conferencia-zacarini", label: "Conferência de pedidos" },
               ].map(tool => <Link key={tool.href} href={tool.href} className={toolLink}>{tool.label}</Link>)}
             </section>
           </div>

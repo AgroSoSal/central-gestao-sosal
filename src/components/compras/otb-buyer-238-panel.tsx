@@ -1,11 +1,10 @@
 "use client"
 
-import { PURCHASE_BUYER_SHARE } from "@/domains/compras/domain/purchase-budget-policy"
 
 import { useMemo, useState } from "react"
 import { ShieldAlert, Layers3 } from "lucide-react"
 import type { OtbMonth } from "@/domains/compras/domain/otb-calculation"
-import { calculateBuyerBudget238 } from "@/domains/compras/domain/otb-buyer-budget-238"
+import { buyerBudgetForMonth238 } from "@/domains/compras/domain/automatic-purchase-preview"
 
 const money = new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL"})
 
@@ -15,31 +14,7 @@ const money = new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL"})
 export function OtbBuyer238Panel({month, simulated, compact=false}:{month:OtbMonth; simulated:boolean; compact?:boolean}) {
   const budget=useMemo(()=>{
     try {
-      const [year,mon]=month.month.split("-").map(Number)
-      const days=new Date(Date.UTC(year,mon,0)).getUTCDate()
-      const lineBalances=month.lines.map(line=>({
-        line:line.line,availableAfterExcess:line.freeBalance,
-      }))
-      const subgroupRows=month.subgroups.map(s=>({
-        line:s.line,name:s.name,kind:s.kind,need:s.need,
-        openingStock:s.openingStock,forecastCost:s.forecastCost,
-      }))
-      if(month.materialBuyer){
-        const material=month.materialBuyer
-        // Verba Comprador!D/H/L12 = OTB!I/L/O17 inclui S173 de MP.
-        const matching=lineBalances.find(row=>row.line===material.line)
-        if(matching)matching.availableAfterExcess+=material.freeBalance
-        else lineBalances.push({line:material.line,availableAfterExcess:material.freeBalance})
-        subgroupRows.push({
-          line:material.line,name:material.name,kind:"S",
-          need:material.need,openingStock:material.openingStock,
-          forecastCost:material.forecastCost,
-        })
-      }
-      return calculateBuyerBudget238({
-        month:month.month,cashCap:month.cashCap,daysInMonth:days,share:PURCHASE_BUYER_SHARE,
-        subgroups:subgroupRows,lines:lineBalances,
-      })
+      return buyerBudgetForMonth238(month)
     } catch { return null }
   },[month])
   const [query, setQuery] = useState("")

@@ -97,7 +97,7 @@ describe("OTB de três meses segundo Gestão Zacarini", () => {
   })
 
   it("recusa entradas incompletas e proporções erradas", () => {
-    expect(() => calculateOtb(scenario({ buyerShare: 0.85 }))).toThrow(/90%/)
+    expect(() => calculateOtb(scenario({ buyerShare: 0.8 }))).toThrow(/85%/)
     expect(() => calculateOtb(scenario({ cashCaps: [Number.NaN, 100, 100] }))).toThrow()
     expect(() => calculateOtb(scenario({ subgroups: [row({ curveAShare: 1.5 })] }))).toThrow()
     expect(() => calculateOtb(scenario({ months: [months[1], months[0], months[2]] }))).toThrow()
@@ -136,4 +136,11 @@ describe("Zacarini 2.3.8: matéria-prima na Verba Comprador",()=>{
         forecastCost:[10,Number.NaN,30]},
     }))).toThrow(/MP/)
   })
+})
+
+it("aplica a política vigente 85/15 sem alterar o total liberado",()=>{
+ const m=calculateOtb(scenario({buyerShare:0.85,cashCaps:[1000,1000,1000],subgroups:[row({forecastCost:[1000,0,0]})]})).months[0]
+ expect(m.releasedTotal).toBe(1000)
+ expect(m.buyerBudget).toBeCloseTo(850,2)
+ expect(m.directorReserve).toBeCloseTo(150,2)
 })

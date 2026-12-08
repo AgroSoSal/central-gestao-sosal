@@ -5,7 +5,7 @@ export const purchasePortals = {
   ["Sugestões de transferências","/compras/comprador/transferencias","Reaproveitar excedentes e priorizar necessidades por filial."],
   ["Novo pedido de compra","/compras/novo-pedido","Montar e gravar pedidos."],
   ["Pedidos web","/compras/comprador/pedidos","Consultar pedidos registrados."],
-  ["Entregas","/compras/comprador/entregas","Acompanhar produtos pendentes."]
+  ["Follow-up de compras","/compras/comprador/entregas","Atualizar previsões, acompanhar recebimentos e fornecedores."]
  ]},
  operador:{title:"Portal do Operador SISCOM",description:"Conferir e lançar pedidos manualmente.",links:[
   ["Fila para revisão e vínculo","/compras/pedidos-web/gerenciar","Conferir autorização e registrar o vínculo após importação SISCOM."],

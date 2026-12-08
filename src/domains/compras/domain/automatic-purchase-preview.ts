@@ -38,7 +38,10 @@ export function simulatePurchaseDecision(input:AtendimentoInput,reference:BuyerD
   if(reference.protectedAboveCashCap)warnings.push("Proteção DDE supera o teto financeiro.")
   warnings.push(...reference.warnings)
  }
- const checks=validarAtendimento(input)
+ const proposed=input.verbasPorLinha
+ const validLines=!!reference&&!!proposed?.length&&new Set(proposed.map(l=>l.linha)).size===proposed.length&&proposed.every(l=>/^[1-4]$/.test(l.linha)&&Number.isFinite(l.valor)&&l.valor>=0)&&proposed.reduce((sum,l)=>sum+cents(l.valor),0)===cents(input.valor)
+ if(!validLines)warnings.push("Distribuição do valor do pedido por linha não conciliada.")
+ const checks=validarAtendimento({...input,verbasPorLinha:validLines&&proposed&&reference?proposed.map(l=>({...l,saldo:reference.lines.find(r=>String(r.line)===l.linha)?.available??null})):null})
  const state=checks.validacoes.some(c=>c.estado==="erro")?"bloquearia":!checks.podeGravar||warnings.length>0?"analise_pendente":"passaria"
  return {state,checks,warnings:[...new Set(warnings)],authorizesPurchases:false as const}
 }

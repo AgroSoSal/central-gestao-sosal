@@ -50,7 +50,7 @@ begin
 ), cobertura as (
  select count(distinct loja) lojas from painel.mv_abc_janelas where data_fim=p_data_base-1 and (p_filial='REDE' or loja=case p_filial when 'BDS' then 'Bandeirantes' when 'CG' then 'Campo Grande' when 'RIO' then 'Rio Verde' when 'CX' then 'Coxim' when 'PG' then 'Pedro Gomes' when 'AN' then 'Anastácio' end)
 )
-select jsonb_build_object('base',p_data_base,'filial',p_filial,'estoque_atualizado',foto.atualizado,'estoque_filiais',foto.filiais,'abc_filiais',cobertura.lojas,
+select jsonb_build_object('base',p_data_base,'filial',p_filial,'estoque_atualizado',foto.atualizado,'estoque_filiais',foto.filiais,'abc_filiais',cobertura.lojas,'pedidos_atualizado',(select max(ultima_atualizacao) from painel.alex_pedidos_em_aberto_estado),'pedidos_base',(select max((ultima_atualizacao at time zone 'America/Campo_Grande')::date) from painel.alex_pedidos_em_aberto_estado),
  'itens',coalesce((select jsonb_agg(to_jsonb(itens) order by produto_cod) from itens),'[]'::jsonb)) into resultado from foto cross join cobertura;
  return resultado;
 end $$;

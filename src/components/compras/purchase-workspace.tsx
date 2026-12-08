@@ -1,3 +1,5 @@
+import {loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
+import {readSelection,isNeed} from "@/domains/compras/domain/purchase-needs"
 import {buyerDecisionReference,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
 import Link from "next/link"
@@ -18,7 +20,7 @@ import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 
-export type PurchaseWorkspaceParams = { busca?: string; filial?: string; conferirOtb?: string; novo?: string }
+export type PurchaseWorkspaceParams = { busca?: string; filial?: string; conferirOtb?: string; novo?: string; selecionados?: string }
 type WorkspaceMode = "order" | "consultation" | "expenses" | "need"
 const filiais = ["REDE","BDS","CG","RIO","CX","PG","AN"] as const
 const nomes = ["Rede consolidada","Bandeirantes","Campo Grande","Rio Verde","Coxim","Pedro Gomes","Anastácio"]
@@ -80,19 +82,21 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
         draftsUnavailable={!!draftsResult.error} budget={expenseBudget} budgetUnavailable={!!budgetResult.error || !expenseBudget} />
     </main>
   }
-  const { data, error } = busca.length >= 2
+  const mesPlano=new Date(baseDate+"T00:00:00Z")
+  mesPlano.setUTCDate(1)
+  mesPlano.setUTCMonth(mesPlano.getUTCMonth()+1)
+  const competencia=mesPlano.toISOString().slice(0,7)+"-01"
+  const selection=novo?readSelection(params.selecionados):[]
+  const needSeed=selection.length?await loadPurchaseNeeds(supabase,filial,baseDate,competencia,selection):null
+  const seededRows=needSeed?.state==="ready"?needSeed.rows.filter(r=>selection.includes(r.product.produto_cod)&&isNeed(r)&&r.cost!==null&&!!r.product.fornecedor&&r.quantity!==null&&r.quantity<=100000000):[]
+  const seedValid=selection.length>0&&seededRows.length===selection.length&&new Set(seededRows.map(r=>r.product.fornecedor)).size===1
+  const initialQuantities:Record<string,string>=seedValid?Object.fromEntries(seededRows.map(r=>[r.product.produto_cod,String(r.quantity)])):{}
+  const { data, error } = seedValid?{data:seededRows.map(r=>r.product),error:null}:busca.length >= 2
     ? await supabase.rpc("fn_compras_atendimento_catalogo", { p_busca: busca, p_filial: filial, p_limite: 40 })
     : { data: [], error: null }
   const products = (data ?? []) as AttendanceProduct[]
   const draftsResult = mode==="need"?{data:[],error:null}:await supabase.rpc("fn_compras_listar_cotacoes_rascunho",{p_limite:10})
   const drafts = draftsResult.error ? [] : (draftsResult.data??[]) as PurchaseDraft[]
-
-
-  // A versão 2.3.7 seleciona a competência do primeiro mês da OTB.
-  const mesPlano=new Date(baseDate+"T00:00:00Z")
-  mesPlano.setUTCDate(1)
-  mesPlano.setUTCMonth(mesPlano.getUTCMonth()+1)
-  const competencia=mesPlano.toISOString().slice(0,7)+"-01"
   const metasResult=products.length>0?await supabase.rpc("fn_compras_dde_plano_237",{
     p_codigos:products.map(p=>p.produto_cod),p_mes:competencia,
   }):{data:[],error:null}
@@ -110,6 +114,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
     metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14 · estimativa de CMV e carteira identificada"}})
   }
+  if(seedValid)metas=seededRows.map(r=>({produto_codigo:r.product.produto_cod,grupo_subgrupo:r.product.grupo_subgrupo,competencia,dde_meta:r.target,origem:"Carteira de necessidades · Plano de Estoque"}))
   if(mode==="need")return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
     <header className="erp-surface rounded-xl p-5"><h1 className="text-2xl font-bold">Necessidade de compras</h1><p className="mt-2 text-sm text-muted-foreground">Pesquise por produto, marca ou fornecedor para consultar a necessidade de reposição.</p>
     <Form action="/compras/comprador/necessidades" scroll={false} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">Busca<input name="busca" className="erp-field mt-1 w-full px-3" defaultValue={busca} minLength={2} maxLength={60} required placeholder="Produto, código, marca ou fornecedor"/></label><label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-1 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Consultar</button></Form></header>
@@ -119,7 +124,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
   let decisionReference:BuyerDecisionReference|null=null
-  if ((novo && busca.length >= 2) || (params.conferirOtb === "1" && products.length > 0)) {
+  if ((novo && (busca.length >= 2||seedValid)) || (params.conferirOtb === "1" && products.length > 0)) {
     try{
       const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
       otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)
@@ -166,7 +171,8 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
 
 
 
-      <AtendimentoFornecedor key={filial} orderEntry suppliers={suppliers.data ?? []} catalogSearch={<>
+      {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
+      <AtendimentoFornecedor key={filial} orderEntry initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
         <Form action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="filial" value={filial} />
           <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">

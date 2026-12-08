@@ -1,3 +1,4 @@
+import { PURCHASE_BUYER_SHARE } from "./purchase-budget-policy"
 /**
  * Bancada local de testes da OTB Zacarini 2.3.7.
  *
@@ -75,7 +76,7 @@ export function buildOtbTestSimulation({ baseDate, preview, cashCaps, mpNeeds }:
 
   const result = calculateOtb({
     source: origin === "exemplo" ? "Exemplo local — teste OTB 2.3.7" : "Prévia Supabase — teste OTB 2.3.7",
-    baseDate, months, cashCaps, mpNeeds, buyerShare: 0.9, subgroups,
+    baseDate, months, cashCaps, mpNeeds, buyerShare: PURCHASE_BUYER_SHARE, subgroups,
   })
   return { origin, result, excludedGroups: sameMonths ? preview.rows.length - usable.length : 0,
     assumedCurveAGroups, authorizesPurchases: false }

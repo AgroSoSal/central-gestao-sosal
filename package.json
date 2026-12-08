@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "vitest run src/domains/compras/domain/automatic-purchase-preview.test.ts src/domains/compras/domain/financial-premises-observed.test.ts src/domains/compras/domain/purchase-needs.test.ts",
+    "prebuild": "vitest run src/domains/compras/domain/automatic-purchase-preview.test.ts src/domains/compras/domain/financial-premises-observed.test.ts src/domains/compras/domain/purchase-needs.test.ts src/domains/compras/domain/transfer-suggestions.test.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

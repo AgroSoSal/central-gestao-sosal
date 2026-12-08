@@ -4,14 +4,21 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck, Plus } from "lucide-react"
+import { LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight } from "lucide-react"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { isBuyerPreviewPath,purchasePortals } from "@/domains/compras/domain/purchase-portals"
 import { Sidebar, MobileBackdrop } from "@/components/nav/sidebar"
 import { Header } from "@/components/nav/header"
 import { cn } from "@/lib/utils"
 
-const buyerCommandIcons = [LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck] as const
+const buyerCommandIcons:Record<string,typeof LayoutDashboard> = {
+  "/compras/portal/comprador":LayoutDashboard,
+  "/compras/comprador/necessidades":ClipboardCheck,
+  "/compras/comprador/transferencias":ArrowLeftRight,
+  "/compras/novo-pedido":ShoppingCart,
+  "/compras/comprador/pedidos":FileText,
+  "/compras/comprador/entregas":Truck,
+}
 
 export interface ShellLayoutProps {
   children: React.ReactNode
@@ -35,7 +42,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
   if(isBuyerPreviewPath(pathname)){
     return <div className="erp-workspace min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 shadow-sm backdrop-blur-xl">
-        <div className="mx-auto max-w-[1240px] px-4 sm:px-7">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-7">
           <div className="flex min-h-[65px] items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3 sm:gap-4">
               <div className="flex h-11 w-[76px] shrink-0 items-center justify-center rounded-lg bg-white px-1.5 py-0.5">
@@ -50,10 +57,10 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
           </div>
           <div className="border-t border-border/70 pb-3 pt-2.5">
             <nav aria-label="Comandos do comprador" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
-              {purchasePortals.comprador.links.map(([label,href,description],index)=>{
-                const Icon=buyerCommandIcons[index] ?? FileText
+              {purchasePortals.comprador.links.map(([label,href,description])=>{
+                const Icon=buyerCommandIcons[href] ?? FileText
                 const active=pathname===href||pathname.startsWith(href+"/")
-                const primaryAction=index===2
+                const primaryAction=href==="/compras/novo-pedido"
                 return <Link key={href} href={href} title={description} aria-current={active?"page":undefined}
                   className={cn("group relative flex min-h-[76px] min-w-[126px] flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:min-w-[148px]",
                     active?"border-primary bg-primary text-primary-foreground shadow-sm":"border-transparent text-foreground hover:border-border hover:bg-background hover:shadow-sm",

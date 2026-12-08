@@ -62,7 +62,7 @@ export function Header({ mobileOpen, onToggleMobile }: HeaderProps) {
             return (
               <Link
                 key={m.id}
-                href={m.path}
+                href={m.id==="compras"?"/compras/portal":m.path}
                 className={cn(
                   "flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
                   isActive ? "bg-cyan-400/10 text-cyan-300" : "text-slate-400 hover:bg-slate-800 hover:text-slate-200",

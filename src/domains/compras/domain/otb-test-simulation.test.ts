@@ -16,8 +16,8 @@ describe("OTB — simulação de teste sem homologação", () => {
     ])
     expect(simulation.result.months[0].mpReleased).toBe(15_000)
     expect(simulation.result.months[0].releasedTotal).toBeLessThanOrEqual(120_000)
-    expect(simulation.result.months[0].buyerBudget).toBeCloseTo(simulation.result.months[0].releasedTotal * 0.9)
-    expect(simulation.result.months[0].directorReserve).toBeCloseTo(simulation.result.months[0].releasedTotal * 0.1)
+    expect(simulation.result.months[0].buyerBudget).toBeCloseTo(simulation.result.months[0].releasedTotal * 0.85)
+    expect(simulation.result.months[0].directorReserve).toBeCloseTo(simulation.result.months[0].releasedTotal * 0.15)
     expect(simulation.result.months[0].subgroups.some(group => group.name.includes("Exemplo"))).toBe(true)
   })
 

@@ -1,0 +1,58 @@
+create or replace function public.fn_compras_carteira_necessidades(p_filial text,p_data_base date,p_codigos text[] default null)
+returns jsonb language plpgsql stable security definer set search_path to '' set statement_timeout to '12s' set lock_timeout to '2s' as $$
+declare resultado jsonb;
+begin
+ if (select auth.uid()) is null or not exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='master' and p.ativo) then raise exception 'Master ativo obrigatório' using errcode='42501'; end if;
+ if p_filial is null or p_filial not in ('REDE','BDS','CG','RIO','CX','PG','AN') or p_data_base is null or p_data_base<>(now() at time zone 'America/Campo_Grande')::date or (p_codigos is not null and (cardinality(p_codigos) not between 1 and 40 or exists(select 1 from unnest(p_codigos) c where c is null or length(c) not between 1 and 60))) then raise exception 'Parâmetros inválidos' using errcode='22023'; end if;
+ with catalogo as materialized (
+ select p.produto_cod,p.descricao,p.marca,p.fornecedor,p.grupo_subgrupo,p.linha
+ from painel.produtos p where p.linha between 1 and 4 and p.grupo_subgrupo is not null
+ and not exists(select 1 from public.otb_classificacao_complementar_produto c where c.produto_cod=p.produto_cod and c.categoria='fora_otb')
+ and (p_codigos is null or p.produto_cod=any(p_codigos))
+), vendas as (
+ select a.produto_cod,sum(a.qtde_90d) qtd,sum(a.venda_90d) venda,sum(a.custo_90d) custo
+ from painel.mv_abc_janelas a join catalogo c using(produto_cod)
+ where a.data_fim=p_data_base-1 and (p_filial='REDE' or a.loja=case p_filial when 'BDS' then 'Bandeirantes' when 'CG' then 'Campo Grande' when 'RIO' then 'Rio Verde' when 'CX' then 'Coxim' when 'PG' then 'Pedro Gomes' when 'AN' then 'Anastácio' end)
+ group by a.produto_cod having sum(a.qtde_90d)>0
+), estoque as (
+ select e.produto_cod,case when count(*) filter(where e.qtde is null)>0 then null else sum(e.qtde) end qtd
+ from painel.estoque e join vendas v using(produto_cod) where p_filial='REDE' or e.filial=p_filial group by e.produto_cod
+), pedidos as (
+ select o.produto_codigo,sum(o.quantidade_pendente) filter(where coalesce(d.decisao,o.decisao,'Aprovado') not in ('Segurar','Cancelar')) pendente,
+ sum(o.quantidade_pendente) filter(where coalesce(d.decisao,o.decisao,'Aprovado')='Segurar') segurado
+ from painel.alex_pedidos_em_aberto o join vendas v on v.produto_cod=o.produto_codigo
+ left join public.compras_pedido_decisoes d on d.loja=o.loja and d.pedido=o.pedido and d.produto_codigo=o.produto_codigo
+ where (p_filial='REDE' or o.filial_nf=p_filial) and o.quantidade_pendente>0 group by o.produto_codigo
+), internos as (
+ select x.produto_codigo,sum(case when p_filial='REDE' or i.filial=p_filial then x.quantidade
+ when i.filial='REDE' and jsonb_typeof(x.rateio_filiais)='array' and jsonb_array_length(x.rateio_filiais)=6 then
+ case when (x.rateio_filiais->>(array_position(array['BDS','CG','RIO','CX','PG','AN']::text[],p_filial)-1)) ~ '^[0-9]+$' then (x.rateio_filiais->>(array_position(array['BDS','CG','RIO','CX','PG','AN']::text[],p_filial)-1))::numeric else 0 end else 0 end) qtd
+ from painel.gestao_pedido_interno i join public.compras_cotacao_rascunhos q on q.id=i.cotacao_id
+ cross join lateral jsonb_to_recordset(q.itens) x(produto_codigo text,quantidade numeric,rateio_filiais jsonb)
+ join vendas v on v.produto_cod=x.produto_codigo
+ where exists(select 1 from painel.gestao_pedido_revisoes r where r.id=i.revisao_id and r.estado='AGUARDANDO_VERBA' and r.id=(select max(r2.id) from painel.gestao_pedido_revisoes r2 where r2.cotacao_id=i.cotacao_id))
+ and not exists(select 1 from painel.gestao_cotacao_pedido_siscom l where l.cotacao_id=i.cotacao_id)
+ and (p_filial='REDE' or i.filial in (p_filial,'REDE'))
+ group by x.produto_codigo
+), ultima_compra as (
+ select c.produto_cod,max(c.data) dia from painel.compras c join vendas v using(produto_cod) where c.tipo='cpa' and c.dev=false and c.operacao='COMPRA DE MERCADORIA' group by c.produto_cod
+), custos as (
+ select c.produto_cod,sum(c.valor)/nullif(sum(c.qtde),0) ultimo_custo from painel.compras c join ultima_compra u on u.produto_cod=c.produto_cod and u.dia=c.data
+ where c.tipo='cpa' and c.dev=false and c.operacao='COMPRA DE MERCADORIA' group by c.produto_cod
+), itens as (
+ select c.*,case when e.produto_cod is null then 0 else e.qtd end estoque_qtde,coalesce(o.pendente,0) pedido_pendente_qtde,
+ coalesce(o.segurado,0) pedido_segurado,coalesce(i.qtd,0) pedido_interno,
+ v.qtd venda_qtde_90d,v.venda venda_valor_90d,v.custo cmv_90d,k.ultimo_custo,v.venda/nullif(v.qtd,0) preco_venda_medio
+ from catalogo c join vendas v using(produto_cod) left join estoque e using(produto_cod) left join pedidos o on o.produto_codigo=c.produto_cod
+ left join internos i on i.produto_codigo=c.produto_cod left join custos k using(produto_cod)
+), foto as (
+ select count(distinct filial) filiais,max(atualizado_em) atualizado from painel.estoque where (p_filial='REDE' or filial=p_filial) and (atualizado_em at time zone 'America/Campo_Grande')::date=p_data_base
+), cobertura as (
+ select count(distinct loja) lojas from painel.mv_abc_janelas where data_fim=p_data_base-1 and (p_filial='REDE' or loja=case p_filial when 'BDS' then 'Bandeirantes' when 'CG' then 'Campo Grande' when 'RIO' then 'Rio Verde' when 'CX' then 'Coxim' when 'PG' then 'Pedro Gomes' when 'AN' then 'Anastácio' end)
+)
+select jsonb_build_object('base',p_data_base,'filial',p_filial,'estoque_atualizado',foto.atualizado,'estoque_filiais',foto.filiais,'abc_filiais',cobertura.lojas,
+ 'itens',coalesce((select jsonb_agg(to_jsonb(itens) order by produto_cod) from itens),'[]'::jsonb)) into resultado from foto cross join cobertura;
+ return resultado;
+end $$;
+revoke all on function public.fn_compras_carteira_necessidades(text,date,text[]) from public,anon,authenticated;
+grant execute on function public.fn_compras_carteira_necessidades(text,date,text[]) to authenticated;

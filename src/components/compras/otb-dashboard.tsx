@@ -199,7 +199,7 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
         <div className="max-w-3xl">
           <p className="text-[10px] font-bold uppercase tracking-[.17em] text-amber-300">Modo teste · planilha Zacarini 2.3.7</p>
           <h2 className="mt-2 text-xl font-bold text-white">Teste os cálculos sem atualizar o banco</h2>
-          <p className="mt-2 text-xs leading-6 text-slate-300">Simule as verbas dos próximos três meses, a prioridade da matéria-prima, a curva A e a divisão comprador 90% / diretoria 10%. Os subgrupos com prévia completa no Supabase entram no cálculo; se nenhum estiver pronto, usamos dados de exemplo identificados.</p>
+          <p className="mt-2 text-xs leading-6 text-slate-300">Simule as verbas dos próximos três meses, a prioridade da matéria-prima, a curva A e a divisão comprador 85% / diretoria 15%. Os subgrupos com prévia completa no Supabase entram no cálculo; se nenhum estiver pronto, usamos dados de exemplo identificados.</p>
         </div>
         <button type="button" onClick={() => { setTestActive(active => !active); setMonthIndex(0) }}
           className="inline-flex h-11 items-center rounded-xl bg-amber-400 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-300">
@@ -578,20 +578,20 @@ export function OtbDashboard({ email, purchaseSource, historicalSource, stockPos
         </article>
         <article className="erp-surface rounded-[24px] p-6">
           <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-cyan-300"><SlidersHorizontal size={14} /> Governança de orçamento</p>
-          <h2 className="mt-2 text-lg font-bold">Distribuição 90% / 10%</h2>
-          <div className="mt-6 flex h-3 overflow-hidden rounded-full bg-[#24334c]"><div className="bg-cyan-400" style={{ width: `${month.releasedTotal > 0 ? month.buyerBudget / month.releasedTotal * 100 : 90}%` }} /><div className="flex-1 bg-violet-400" /></div>
+          <h2 className="mt-2 text-lg font-bold">Distribuição 85% / 15%</h2>
+          <div className="mt-6 flex h-3 overflow-hidden rounded-full bg-[#24334c]"><div className="bg-cyan-400" style={{ width: `${month.releasedTotal > 0 ? month.buyerBudget / month.releasedTotal * 100 : 85}%` }} /><div className="flex-1 bg-violet-400" /></div>
           <dl className="mt-6 grid grid-cols-2 gap-3">
-            <div><dt className="text-xs text-slate-400">Comprador · 90%</dt><dd className="mt-2 text-xl font-bold text-cyan-200 tabular-nums">{money.format(month.buyerBudget)}</dd></div>
-            <div><dt className="text-xs text-slate-400">Diretoria · 10%</dt><dd className="mt-2 text-xl font-bold text-violet-200 tabular-nums">{money.format(month.directorReserve)}</dd></div>
+            <div><dt className="text-xs text-slate-400">Comprador · 85%</dt><dd className="mt-2 text-xl font-bold text-cyan-200 tabular-nums">{money.format(month.buyerBudget)}</dd></div>
+            <div><dt className="text-xs text-slate-400">Diretoria · 15%</dt><dd className="mt-2 text-xl font-bold text-violet-200 tabular-nums">{money.format(month.directorReserve)}</dd></div>
           </dl>
           <p className="mt-5 text-xs text-slate-500">Inclui a matéria-prima liberada no rateio global. Esta divisão não aumenta o limite mensal e não é a verba final após os cortes do comprador (caixa, DDE e limites por linha).</p>
         </article>
       </section>
 
       <section className="erp-surface overflow-hidden rounded-[24px]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#25354e] p-5 sm:p-7"><div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-cyan-300"><Layers3 size={14} /> Visão gerencial</p><h2 className="mt-2 text-xl font-bold">Orçamento por linha</h2><p className="mt-1 text-xs text-slate-400">O saldo da linha já considera excesso; não confundir com o saldo bruto do subgrupo.</p>{month.mpReleased > 0 && <p className="mt-2 text-xs text-amber-200">A matéria-prima não está distribuída por linha nesta tabela, embora componha o rateio global de 90/10. Não use a soma das linhas como verba total aprovada.</p>}</div><Status value={month.cashStatus} simulated={testActive || indicativeActive} /></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#25354e] p-5 sm:p-7"><div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-cyan-300"><Layers3 size={14} /> Visão gerencial</p><h2 className="mt-2 text-xl font-bold">Orçamento por linha</h2><p className="mt-1 text-xs text-slate-400">O saldo da linha já considera excesso; não confundir com o saldo bruto do subgrupo.</p>{month.mpReleased > 0 && <p className="mt-2 text-xs text-amber-200">A matéria-prima não está distribuída por linha nesta tabela, embora componha o rateio global de 85/15. Não use a soma das linhas como verba total aprovada.</p>}</div><Status value={month.cashStatus} simulated={testActive || indicativeActive} /></div>
         <div className="overflow-x-auto"><table className="erp-table w-full min-w-[900px] text-left text-xs">
-          <thead className="bg-[#121e30] text-[10px] uppercase tracking-wide text-slate-400"><tr><th className="px-5 py-4">Linha</th><th className="px-5 py-4 text-right">Liberado</th><th className="px-5 py-4 text-right">Comprador 90%</th><th className="px-5 py-4 text-right">Diretoria 10%</th><th className="px-5 py-4 text-right">Já gravado</th><th className="px-5 py-4 text-right">Excesso</th><th className="px-5 py-4 text-right">Saldo livre</th></tr></thead>
+          <thead className="bg-[#121e30] text-[10px] uppercase tracking-wide text-slate-400"><tr><th className="px-5 py-4">Linha</th><th className="px-5 py-4 text-right">Liberado</th><th className="px-5 py-4 text-right">Comprador 85%</th><th className="px-5 py-4 text-right">Diretoria 15%</th><th className="px-5 py-4 text-right">Já gravado</th><th className="px-5 py-4 text-right">Excesso</th><th className="px-5 py-4 text-right">Saldo livre</th></tr></thead>
           <tbody className="divide-y divide-[#1c2b40]">{month.lines.map((line) => <tr key={line.line}><td className="px-5 py-4 font-semibold text-cyan-200">{line.line}</td><td className="px-5 py-4 text-right tabular-nums">{money.format(line.released)}</td><td className="px-5 py-4 text-right tabular-nums">{money.format(line.buyerBudget)}</td><td className="px-5 py-4 text-right tabular-nums">{money.format(line.directorReserve)}</td><td className="px-5 py-4 text-right tabular-nums">{money.format(line.recorded)}</td><td className="px-5 py-4 text-right tabular-nums">{money.format(line.excess)}</td><td className="px-5 py-4 text-right tabular-nums"><Balance value={line.freeBalance} /></td></tr>)}
             {!month.lines.length && <tr><td colSpan={7} className="px-6 py-8 text-center text-slate-400">Nenhuma linha de mercadorias neste cenário.</td></tr>}
           </tbody>

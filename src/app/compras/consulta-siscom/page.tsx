@@ -112,6 +112,8 @@ export async function ComprasContent({ searchParams }: Props) {
   // Confere a identidade com Supabase Auth; não confia em metadados editáveis do navegador.
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return <ComprasLogin configured />
+  const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
+  if(authz)return <p role="alert" className="erp-surface rounded-xl p-5">Consulta administrativa restrita ao Master ativo.</p>
 
   const params = await searchParams
   const busca = first(params.busca).trim().slice(0, 90)

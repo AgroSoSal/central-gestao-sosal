@@ -1,3 +1,4 @@
+import { PURCHASE_BUYER_SHARE } from "./purchase-budget-policy"
 import {existingOrderReserve2314,type OrderReserve2314} from "./otb-existing-order-reserve-2314"
 import type {OtbDeliveryCalendar238} from "./otb-manual-calendar-238"
 import { calculateOtb, type OtbResult, type OtbSubgroupInput, type OtbTriple } from "./otb-calculation"
@@ -314,7 +315,7 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       source:"OTB_SOSAL_PREVIA_AUTOMATICA_NAO_HOMOLOGADA_238",
       baseDate,months:otbMonths,cashCaps:caps.cashCaps,mpNeeds:mpTriple,
       mpRecorded,mpTiedSales,
-      buyerShare:0.9,subgroups:merchandise,
+      buyerShare:PURCHASE_BUYER_SHARE,subgroups:merchandise,
       materialBuyer:{
         line:"Linha 1",name:mp.name,openingStock:initialMpOpening,
         forecastCost:[mpCostForForecastIndex(1),mpCostForForecastIndex(2),mpCostForForecastIndex(3)],

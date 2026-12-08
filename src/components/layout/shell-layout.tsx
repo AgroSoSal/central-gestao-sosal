@@ -34,11 +34,6 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
     setMobileOpen((prev) => !prev)
   }, [])
 
-  // A entrada de pedidos é um espaço operacional sem menu global ou atalhos.
-  // Isto não altera a autorização do usuário para outras rotas.
-  if (pathname === "/compras/novo-pedido" || pathname === "/compras/novo-pedido/") {
-    return <div className="min-h-screen bg-background erp-workspace px-4 py-6 sm:px-6 lg:px-9 lg:py-8">{children}</div>
-  }
   if(isBuyerPreviewPath(pathname)){
     return <div className="erp-workspace min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 shadow-sm backdrop-blur-xl">

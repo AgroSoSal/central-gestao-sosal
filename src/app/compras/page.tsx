@@ -125,7 +125,7 @@ export async function ComprasContent({ searchParams }: Props) {
   const followUpHref = purchaseFilteredHref("/compras/follow-up", filters)
   const forecastHref = purchaseFilteredHref("/compras/previsao", filters)
   const branchCodes: Record<string,string> = {"SO SAL":"BDS","CAMPO GRANDE":"CG","RIO VERDE":"RIO","COXIM":"CX","PEDRO GOMES":"PG","ANASTACIO":"AN"}
-  const newOrderHref = "/compras/atendimento?" + new URLSearchParams({novo:"1",filial:branchCodes[loja]??"REDE"})
+  const newOrderHref = "/compras/novo-pedido?" + new URLSearchParams({filial:branchCodes[loja]??"REDE"})
 
   // A função PostgreSQL exige JWT válido e profile Master ativo, devolvendo apenas leitura.
   // A nova RPC devolve a conciliação calculada em contexto completo, nunca
@@ -269,14 +269,15 @@ export async function ComprasContent({ searchParams }: Props) {
             <section aria-label="Operação">
               <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Operação</h2>
               {[
-                { href: "/compras/atendimento", label: "Atendimento ao fornecedor" },
+                { href: "/compras/despesas", label: "Despesas de compras" },
                 { href: "/compras/recebimentos", label: "Notas fiscais de entrada" },
                 { href: "/compras/entradas-manuais", label: "Entradas manuais SISCOM" },
               ].map(tool => <Link key={tool.href} href={tool.href} className={toolLink}>{tool.label}</Link>)}
             </section>
             <section aria-label="Planejamento">
-              <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Planejamento</h2>
+              <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Consultas e planejamento</h2>
               {[
+                { href: "/compras/atendimento", label: "Consulta de produtos e fornecedores" },
                 { href: "/compras/estoque-parado", label: "Estoque parado" },
                 { href: "/compras/liquidacao-lojas", label: "Liquidação por loja" },
                 { href: "/compras/liquidacao-linhas", label: "Liquidação por linha" },

@@ -1,13 +1,15 @@
 /**
  * Gestão Zacarini 2.3.8 – aba "Verba Comprador", linhas 5:16 e 20:145.
  *
- * Observação: há rótulos "85%" antigos na pasta, porém as fórmulas
- * E20/I20/M20 aplicam OTB!R24 = 0,90. Não transformar rótulo em regra.
+ * Política Só Sal vigente: 85% comprador / 15% diretoria, confirmada em 08/12/2026.
+ * A proporção histórica 90/10 é preservada exclusivamente para regressão de planilhas antigas.
  * A verba do comprador é calculada após a trava financeira, com proteção
  * de subgrupo com DDE inicial inferior a 30 dias e limite por linha.
  *
  * Apenas cálculo de referência. Não produz aprovação, nem cria compras.
  */
+import { isSupportedBuyerShare } from "./purchase-budget-policy"
+
 export type Buyer238Subgroup = {
   line: string
   name: string
@@ -72,7 +74,7 @@ export function calculateBuyerBudget238(input: Buyer238Input): Buyer238Result {
     throw new RangeError("Número de dias inválido.")
   }
   finite(input.share, "OTB!R24", 0)
-  if (Math.abs(input.share-0.9)>1e-9) throw new RangeError("A fonte OTB!R24 da versão 2.3.8 é 90%, apesar dos rótulos desatualizados de 85%.")
+  if (!isSupportedBuyerShare(input.share)) throw new RangeError("Proporção inválida: 85% vigente; 90% apenas para regressão histórica.")
   const buckets = new Map<string, {
     desired:number; protected:number; afterCashCut:number;
     availableAfterExcess:number; buyer:number; allocatedToSubgroups:number;

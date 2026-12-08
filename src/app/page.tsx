@@ -1,7 +1,7 @@
 import Link from "next/link"
 import {
-  ArrowRight, BarChart, Building, ClipboardList, CreditCard,
-  Package, Plus, Settings, ShoppingCart, Store, Truck,
+  ArrowRight, BarChart, Building, CreditCard,
+  Package, Plus, Settings, ShoppingCart, Store,
 } from "lucide-react"
 import { MODULES, isModuleAvailable } from "@/domains/shared/modules"
 
@@ -17,8 +17,7 @@ const moduleIcons: Record<string, typeof Building> = {
 
 const shortcuts = [
   { label: "Portal do comprador", href: "/compras/portal/comprador", icon: Plus },
-  { label: "Operador SISCOM", href: "/compras/portal/operador", icon: ClipboardList },
-  { label: "Gestão de compras", href: "/compras/portal/gerencial", icon: Truck },
+  { label: "Administração de compras", href: "/compras/portal/administracao", icon: Settings },
 ]
 
 const sectors = [
@@ -82,7 +81,7 @@ export default function Home() {
                     return (
                       <li key={module.id}>
                         {isModuleAvailable(module) ? (
-                          <Link href={module.id==="compras"?"/compras/portal":module.path} className={moduleLink + " hover:bg-accent"}>
+                          <Link href={module.id==="compras"?"/compras/portal/comprador":module.path} className={moduleLink + " hover:bg-accent"}>
                             {content}
                             <ArrowRight size={14} className="ml-auto shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                           </Link>

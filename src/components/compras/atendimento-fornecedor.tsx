@@ -59,7 +59,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
   const [savedOrder,setSavedOrder]=useState<number|null>(null)
-  const [savedQuote,setSavedQuote]=useState<number|null>(null)
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
@@ -357,7 +356,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
         const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
         if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
-        setSavedQuote(saved.cotacao_id)
         setSavedOrder(saved.pedido_id)
         setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
         return
@@ -485,8 +483,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
     <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">Pedido registrado e aguardando aprovação do responsável. Não envie ao fornecedor nem lance no SISCOM antes da liberação.</p>
     <p className="mt-3 text-sm font-semibold">Simulação pré-registro: {autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia nas regras calculadas":"Exige análise"} · sem autorização automática</p>
-    {savedQuote!==null&&<Link href={"/compras/atendimento/rascunho/"+savedQuote} className="mt-4 inline-block text-sm font-semibold underline">Consultar pedido e aprovação</Link>}
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);setSavedQuote(null);router.refresh()}}>Criar outro pedido</button>
+    <Link href={"/compras/comprador/pedidos/"+savedOrder} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação do pedido</Link>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">

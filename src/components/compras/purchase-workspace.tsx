@@ -40,7 +40,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   if (authError || !user) return <ComprasLogin configured />
 
   const { error: authz } = await supabase.rpc("fn_listar_decisoes_compra", { p_chaves: [] })
-  if (authz) return <main className="mx-auto max-w-3xl p-8 text-slate-100"><div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-7"><AlertTriangle /> <h1 className="mt-4 text-xl font-bold">Acesso restrito ao Master ativo</h1><p className="mt-2 text-sm">Não foi possível validar suas permissões no banco.</p></div><Link href="/compras" className="mt-5 inline-block text-cyan-300 underline">Voltar a Compras</Link></main>
+  if (authz) return <main className="mx-auto max-w-3xl p-8 text-slate-100"><div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-7"><AlertTriangle /> <h1 className="mt-4 text-xl font-bold">Acesso restrito ao Master ativo</h1><p className="mt-2 text-sm">Não foi possível validar suas permissões no banco.</p></div>{mode==="order"?<div className="mt-5"><ComprasSair/></div>:<Link href="/compras" className="mt-5 inline-block text-cyan-300 underline">Voltar a Compras</Link>}</main>
 
   const params = await searchParams
   const novo = mode === "order"
@@ -133,12 +133,10 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     const suppliers = await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
     const branchName = nomes[filiais.indexOf(filial)]
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
-      <nav className="flex items-center justify-between gap-4" aria-label="Compras">
-        <Link href="/compras" className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-300">
-          <ArrowLeft size={16} /> Voltar a Compras
-        </Link>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm font-bold text-muted-foreground">Só Sal · Entrada de pedidos</span>
         <ComprasSair />
-      </nav>
+      </div>
 
       <header className="erp-surface rounded-3xl border border-cyan-300/20 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Store size={16} /> {branchName}</p>
@@ -175,7 +173,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
         {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Catálogo indisponível. Tente buscar novamente.</p> :
           busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
       </>} products={products} branch={filial} baseDate={baseDate}
-        drafts={drafts} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
+        drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>
   }

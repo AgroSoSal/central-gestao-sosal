@@ -308,7 +308,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const rateio=allocation.find(a=>a.code===p.produto_cod)
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
-            fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
+            data_pedido: baseDate, finalidade: "Estoque", fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
             informacoes_fiscais: taxNotes, parcelas: numeroParcelas, primeira: primeiraParcela,
             intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
@@ -457,7 +457,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {!entries.some(x=>x.isMerchandise)&&<p className="p-4 text-sm text-muted-foreground">Nenhuma mercadoria encontrada.</p>}
   </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
-    <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">O pedido foi registrado no sistema web. A autorização financeira e o lançamento manual no SISCOM continuam separados.</p>
+    <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">Pedido registrado e aguardando aprovação do responsável. Não envie ao fornecedor nem lance no SISCOM antes da liberação.</p>
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
@@ -672,7 +672,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             {!testFinancialInputsValid&&<p role="alert" className="mt-3 text-xs text-amber-200">Revise as premissas: o custo diário deve ser positivo, e os saldos e a data precisam ser válidos.</p>}
           </div>}
         </section>}
-        <details open={!orderEntry} className="mt-5 rounded-xl border border-white/10 p-5">
+        {!orderEntry&&<details open className="mt-5 rounded-xl border border-white/10 p-5">
           <summary className="cursor-pointer text-sm font-bold">Verificação de giro, caixa e verba</summary>
           {otbReference&&<div className="my-4 rounded-xl border border-slate-700 p-4"><h3 className="font-bold">Saldo por linha · referência OTB</h3>{otbReference.state==="indisponivel"?<p className="mt-2 text-xs text-amber-200">{otbReference.reason}</p>:<><p className="mt-2 text-xs text-amber-200">{otbReference.complete?"Cálculo automático compartilhado da OTB.":"Cobertura parcial; consulte os avisos antes de usar o saldo."} Valores do primeiro mês menos o pedido atual; venda casada não é presumida.</p><div className="mt-3 overflow-x-auto"><table className="erp-table w-full min-w-[680px] text-xs"><thead><tr>{["Linha","Saldo bruto","Gravado","Excesso","Saldo antes","Pedido atual","Saldo depois"].map(t=><th key={t} className="p-2 text-left">{t}</th>)}</tr></thead><tbody>{referenceRows.filter(r=>r.month===referenceMonth).map(r=><tr key={r.line}><td className="p-2">{r.line}</td>{[r.released+r.tiedSales,r.recorded,r.excess,r.balance,lineSpent(r.line),r.balance-lineSpent(r.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div><details className="mt-3 text-xs text-slate-400"><summary>Saldo dos três meses e limitações</summary>{referenceRows.map(r=><p key={r.month+"-"+r.line}>{r.month.slice(0,7)} · Linha {r.line}: {money.format(r.balance)}</p>)}{otbReference.warnings.map((w,i)=><p key={i}>{w}</p>)}</details></>}</div>}
          <p className="mt-1 text-[11px] leading-5 text-slate-400">K22 usa CMV projetado por SKU (AD63). K23 usa o primeiro mês com vencimento na projeção; K24 usa limite semanal calculado de 26 semanas. Parcelas fora desse horizonte ficam pendentes. Nenhuma conferência autoriza emissão. {testMode?"Resultados abaixo calculados somente com premissas de TESTE.":null}</p>
@@ -688,8 +688,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 conferencia.decisao==="pode_gravar"?"✔ REGRAS K22–K26 ATENDIDAS — PODE GRAVAR":conferencia.decisao==="sem_itens"?"Digite as quantidades":"✖ REVISAR ANTES DE GRAVAR"}
             </span>
           </div>
-        </details>
-        {mensagens&&<div className="mt-5 space-y-3 rounded-xl border border-cyan-300/20 bg-[#081e2f] p-4">
+        </details>}
+        {!orderEntry&&mensagens&&<div className="mt-5 space-y-3 rounded-xl border border-cyan-300/20 bg-[#081e2f] p-4">
           <h3 className="text-sm font-bold text-cyan-200">Mensagens do pedido · AO6 / AW6 / AW8</h3>
           <p className="text-[11px] text-amber-200">Textos da negociação conforme os itens e as condições informados; o envio permanece sob controle do comprador.</p>
           <div className="flex flex-wrap gap-2">
@@ -703,11 +703,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {!orderEntry && <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
           </label>}
-          <p className="basis-full text-xs leading-5 text-slate-400">{orderEntry ? "Gravar pedido interno compromete o saldo de planejamento da OTB. O lançamento no SISCOM continua separado." : "Simulação sem gravação. Para salvar um rascunho ou pedido interno, abra Novo pedido de compra."}</p>
+          <p className="basis-full text-xs leading-5 text-slate-400">{orderEntry ? "Registrar encaminha o pedido à análise do responsável. A previsão OTB não aprova a compra nem impede o registro." : "Simulação sem gravação. Para salvar um rascunho ou pedido interno, abra Novo pedido de compra."}</p>
           {!orderEntry&&notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           {orderEntry && <p className="text-[11px] text-slate-400">Salvar rascunho não grava um pedido interno nem atualiza o SISCOM.</p>}
         </div>
-        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM.</div>
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> {orderEntry?"Registro interno não é aprovação financeira. Aguarde a liberação expressa do responsável antes de emitir ou enviar ao fornecedor.":"As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM."}</div>
       </>}
       {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
       {!orderEntry && <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>}
@@ -715,7 +715,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Gravar pedido interno"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Registrar para aprovação"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>}
   </fieldset>

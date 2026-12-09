@@ -1,10 +1,10 @@
 import {redirect} from "next/navigation"
 import {Suspense,type ReactNode} from "react"
 export {ComprasContent} from "./consulta-siscom/page"
-import {LoadingState} from "@/components/shared/mascot-loader"
+import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 type Query=Record<string,string|string[]|undefined>
 export default function Page({searchParams}:{searchParams:Promise<Query>}){
- return <Suspense fallback={<LoadingState label="Abrindo portal do comprador..."/>}><Entry searchParams={searchParams}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Abrindo portal do comprador..."/>}><Entry searchParams={searchParams}/></Suspense>
 }
 async function Entry({searchParams}:{searchParams:Promise<Query>}):Promise<ReactNode>{
  const query=await searchParams

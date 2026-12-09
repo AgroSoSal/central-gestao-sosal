@@ -8,11 +8,11 @@ import { googleMetaMonth, type GoogleMetaRow } from "@/domains/compras/domain/go
 import type { DashboardReferenceRow } from "@/domains/compras/domain/dashboard-zacarini-237"
 import { OtbPremissasForm, type ExistingPremise } from "@/components/compras/otb-premissas-form"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 export default function OtbPremissasPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  return <Suspense fallback={<LoadingState label="Validando acesso ao planejamento..." />}><PremissasContent searchParams={searchParams} /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Validando acesso ao planejamento..." />}><PremissasContent searchParams={searchParams} /></Suspense>
 }
 
 async function PremissasContent({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {

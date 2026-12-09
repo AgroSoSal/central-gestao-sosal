@@ -2,12 +2,12 @@ import Link from "next/link"
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { SiscomOrderSheet } from "@/components/compras/siscom-order-sheet"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { ComponentProps } from "react"
 export function WebOrderDetail({params,buyerPreview=false}:{params:Promise<{id:string}>;buyerPreview?:boolean}){
- return <Suspense fallback={<LoadingState label="Consultando pedido web..."/>}><Content params={params} buyerPreview={buyerPreview}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Consultando pedido web..."/>}><Content params={params} buyerPreview={buyerPreview}/></Suspense>
 }
 async function Content({params,buyerPreview}:{params:Promise<{id:string}>;buyerPreview:boolean}){
  await connection()

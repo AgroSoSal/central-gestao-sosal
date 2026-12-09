@@ -1,14 +1,14 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import {loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
 import {readSelection,isNeed} from "@/domains/compras/domain/purchase-needs"
 import {buyerDecisionReference,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
 import Link from "next/link"
-import Form from "next/form"
 import { connection } from "next/server"
 import { Suspense } from "react"
 import { AlertTriangle, ArrowLeft, Search, Store } from "lucide-react"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { AtendimentoFornecedor, type AttendanceProduct, type PurchaseDraft, type AttendanceDdeMeta } from "@/components/compras/atendimento-fornecedor"
 import { AtendimentoDespesas, type ExpenseCatalogEntry, type ExpenseDraft238 } from "@/components/compras/atendimento-despesas"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
@@ -33,7 +33,7 @@ const headings: Record<WorkspaceMode, string> = {
 }
 
 export function PurchaseWorkspace({ searchParams, mode }: { searchParams: Promise<PurchaseWorkspaceParams>; mode: WorkspaceMode }) {
-  return <Suspense fallback={<LoadingState label={`Preparando: ${headings[mode]}…`} />}><Content searchParams={searchParams} mode={mode} /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label={`Preparando: ${headings[mode]}…`} />}><Content searchParams={searchParams} mode={mode} /></Suspense>
 }
 
 async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseWorkspaceParams>; mode: WorkspaceMode }) {
@@ -72,10 +72,10 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
         <p className="text-sm font-semibold text-cyan-300">Operação · Despesas</p>
         <h1 className="mt-2 text-3xl font-bold">Despesas de compras</h1>
         <p className="mt-2 text-sm text-muted-foreground">Simule despesas e salve seus rascunhos aqui, sem abrir um pedido de mercadorias.</p>
-        <Form action="/compras/despesas" className="mt-4 flex flex-wrap items-end gap-3">
+        <PurchaseQueryForm action="/compras/despesas" className="mt-4 flex flex-wrap items-end gap-3">
           <label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-2 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label>
           <button type="submit" className="min-h-10 rounded-lg border px-4 text-sm font-semibold">Trocar filial</button>
-        </Form>
+        </PurchaseQueryForm>
       </header>
       <AtendimentoDespesas key={filial} branch={filial} catalog={(catalogResult.data ?? []) as ExpenseCatalogEntry[]}
         unavailable={!!catalogResult.error} drafts={(draftsResult.data ?? []) as ExpenseDraft238[]}
@@ -117,7 +117,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   if(seedValid)metas=seededRows.map(r=>({produto_codigo:r.product.produto_cod,grupo_subgrupo:r.product.grupo_subgrupo,competencia,dde_meta:r.target,origem:"Carteira de necessidades · Plano de Estoque"}))
   if(mode==="need")return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
     <header className="erp-surface rounded-xl p-5"><h1 className="text-2xl font-bold">Necessidade de compras</h1><p className="mt-2 text-sm text-muted-foreground">Pesquise por produto, marca ou fornecedor para consultar a necessidade de reposição.</p>
-    <Form action="/compras/comprador/necessidades" scroll={false} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">Busca<input name="busca" className="erp-field mt-1 w-full px-3" defaultValue={busca} minLength={2} maxLength={60} required placeholder="Produto, código, marca ou fornecedor"/></label><label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-1 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Consultar</button></Form></header>
+    <PurchaseQueryForm action="/compras/comprador/necessidades" scroll={false} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">Busca<input name="busca" className="erp-field mt-1 w-full px-3" defaultValue={busca} minLength={2} maxLength={60} required placeholder="Produto, código, marca ou fornecedor"/></label><label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-1 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Consultar</button></PurchaseQueryForm></header>
     {error?<p role="alert">Catálogo indisponível. Tente novamente.</p>:busca.length>=2?<AtendimentoFornecedor needOnly key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={[]} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} strictPlan={strictPlan}/>:<p className="erp-surface rounded-xl p-4 text-sm">Digite pelo menos dois caracteres para consultar produtos.</p>}
   </main>
   const projectedCostResult=products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
@@ -168,7 +168,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
 
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
       <AtendimentoFornecedor key={filial} orderEntry initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
-        <Form action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
+        <PurchaseQueryForm action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="filial" value={filial} />
           <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">
             Buscar no catálogo
@@ -179,7 +179,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
             </div>
           </label>
           <button type="submit" className="h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 text-sm font-bold text-white">Buscar produtos</button>
-        </Form>
+        </PurchaseQueryForm>
         {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Catálogo indisponível. Tente buscar novamente.</p> :
           busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
       </>} products={products} branch={filial} baseDate={baseDate}
@@ -198,7 +198,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
       <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Consulta de produtos e fornecedores</h1>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">Consulte estoque, pedidos pendentes, giro e último custo. Quantidades e condições inseridas aqui servem apenas para simular; esta tela não salva pedidos nem rascunhos.</p>
       <Link href={"/compras/novo-pedido?" + new URLSearchParams({filial, ...(busca.length >= 2 ? {busca} : {})})} className="mt-3 inline-flex text-sm font-semibold text-cyan-300 underline">Ir para Novo pedido</Link>
-      <form method="get" action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
+      <PurchaseQueryForm action="/compras/atendimento" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="min-w-[240px] flex-1 text-xs font-semibold text-slate-300">Buscar código, produto, marca ou fornecedor
           <div className="relative mt-2"><Search size={17} className="absolute left-3 top-3 text-cyan-400"/><input name="busca" required minLength={2} maxLength={60} defaultValue={busca} placeholder="Ex.: MSD, 100101, semente..." className="erp-field w-full pl-10 pr-3"/></div>
         </label>
@@ -208,7 +208,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
           </select>
         </label>
         <button type="submit" className="h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 text-xs font-bold text-white">Buscar produtos</button>
-      </form>
+      </PurchaseQueryForm>
     </section>
     {error ? <div role="alert" className="rounded-xl border border-amber-400/25 bg-amber-400/10 p-5 text-amber-100">Consulta indisponível. Confira a RPC de Atendimento Fornecedor e a permissão Master; não foram presumidos dados ausentes.</div>
       : busca.length < 2 ? <div className="erp-surface rounded-xl p-7 text-sm text-slate-300">Digite pelo menos dois caracteres para consultar o catálogo. Nenhuma busca integral é executada automaticamente.</div>

@@ -3,11 +3,11 @@ import { connection } from "next/server"
 import Link from "next/link"
 import { ComprasLogin } from "@/components/compras/compras-auth"
 import { ManualSiscomInputs } from "@/components/compras/siscom-manual-inputs"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 export default function EntradasManuaisPage() {
-  return <Suspense fallback={<LoadingState label="Conferindo acesso à preparação SISCOM..." />}><EntradasManuaisContent /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Conferindo acesso à preparação SISCOM..." />}><EntradasManuaisContent /></Suspense>
 }
 
 export async function EntradasManuaisContent() {

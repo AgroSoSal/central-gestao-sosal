@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { Suspense } from "react"
 import { connection } from "next/server"
@@ -6,7 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { BranchFilterSelect } from "@/components/compras/branch-filter-select"
 import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 
 type SearchParams = Record<string,string | string[] | undefined>
 type Props = { searchParams: Promise<SearchParams> }
@@ -67,7 +68,7 @@ function url(filters:{busca:string;loja:string;inicio:string;fim:string},page:nu
 }
 
 export default function Page({searchParams}:Props){
-  return <Suspense fallback={<LoadingState label="Carregando notas fiscais de entrada…"/>}>
+  return <Suspense fallback={<PurchasePageLoading label="Carregando notas fiscais de entrada…"/>}>
     <ReceiptsContent searchParams={searchParams}/>
   </Suspense>
 }
@@ -121,13 +122,13 @@ export async function ReceiptsContent({searchParams}:Props){
 
     <section className="erp-surface rounded-2xl border border-slate-700/60 p-5 sm:p-6">
       <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300"><Search size={15}/> Filtrar notas</h2>
-      <form method="get" action="/compras/recebimentos" role="search" className="mt-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_150px_150px_auto]">
+      <PurchaseQueryForm action="/compras/recebimentos" role="search" className="mt-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_150px_150px_auto]">
         <div><label htmlFor="nf-busca" className="mb-2 block text-xs font-semibold text-slate-300">NF, produto ou fornecedor</label><input id="nf-busca" name="busca" type="search" maxLength={90} defaultValue={busca} placeholder="NF, SKU ou fornecedor" className="erp-field px-3 text-xs"/></div>
         <div><label htmlFor="loja" className="mb-2 block text-xs font-semibold text-slate-300">Filial</label><BranchFilterSelect branches={branches} selectedBranch={loja}/></div>
         <div><label htmlFor="nf-inicio" className="mb-2 block text-xs font-semibold text-slate-300">Início</label><input id="nf-inicio" name="inicio" type="date" defaultValue={inicio} className="erp-field px-3 text-xs"/></div>
         <div><label htmlFor="nf-fim" className="mb-2 block text-xs font-semibold text-slate-300">Fim</label><input id="nf-fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-xs"/></div>
         <FilterSubmitButton/>
-      </form>
+      </PurchaseQueryForm>
     </section>
 
     {(error||!report)&&<section role="alert" className="rounded-xl border border-amber-300/25 bg-amber-400/10 p-6 text-sm text-amber-100">

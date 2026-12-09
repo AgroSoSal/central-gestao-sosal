@@ -3,7 +3,7 @@ import { Suspense } from "react"
 import { connection } from "next/server"
 import { ArrowLeft, GitCompareArrows, ShieldAlert, Database, Scale } from "lucide-react"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 type Amount = number | string | null
@@ -86,7 +86,7 @@ function Metric({ label, value, sub }: { label: string; value: string; sub: stri
 }
 
 export default function ZacariniComparisonPage() {
-  return <Suspense fallback={<LoadingState label="Conferindo a carteira de pedidos..." />}>
+  return <Suspense fallback={<PurchasePageLoading label="Conferindo a carteira de pedidos..." />}>
     <ComparisonContent />
   </Suspense>
 }

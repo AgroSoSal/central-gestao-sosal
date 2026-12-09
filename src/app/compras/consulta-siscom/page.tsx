@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -10,7 +11,7 @@ import { AnimatedMetricValue } from "@/components/compras/animated-metric-value"
 import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PurchaseStatus } from "@/components/compras/purchase-status"
 import { purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { purchaseQuality } from "@/domains/compras/domain/purchase-cash-exposure"
 import {PurchaseQualityPanel} from "@/components/compras/purchase-cash-exposure-panel"
 
@@ -96,7 +97,7 @@ function pageHref(values: { busca: string; loja: string; inicio: string; fim: st
 
 export default function ComprasPage({ searchParams }: Props) {
   return (
-    <Suspense fallback={<LoadingState label="Consultando os pedidos..." />}>
+    <Suspense fallback={<PurchasePageLoading label="Consultando os pedidos..." />}>
       <ComprasContent searchParams={searchParams} />
     </Suspense>
   )
@@ -288,7 +289,7 @@ export async function ComprasContent({ searchParams }: Props) {
             <h2 id="consulta-pedidos" className="text-lg font-semibold">Consulta SISCOM</h2>
             <p className="text-xs text-muted-foreground">NFs até {dateBR(summary?.ultima_entrada ?? null)}</p>
           </div>
-          <form action="/compras/consulta-siscom" method="get" role="search" className="mt-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
+          <PurchaseQueryForm action="/compras/consulta-siscom" role="search" className="mt-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
             <div>
               <label htmlFor="busca" className="mb-2 block text-xs font-semibold text-slate-300">Buscar</label>
               <div className="relative">
@@ -309,7 +310,7 @@ export async function ComprasContent({ searchParams }: Props) {
               <input id="fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-[13px]" />
             </div>
             <FilterSubmitButton />
-          </form>
+          </PurchaseQueryForm>
           {(busca || loja || inicio || fim) && (
             <div className="mt-2 flex justify-end"><Link href="/compras/consulta-siscom" className="text-xs font-medium text-muted-foreground underline">Limpar filtros</Link></div>
           )}

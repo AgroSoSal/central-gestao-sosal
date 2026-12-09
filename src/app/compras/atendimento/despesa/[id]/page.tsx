@@ -6,7 +6,7 @@ import { connection } from "next/server"
 import { Suspense } from "react"
 import { ArrowLeft, ReceiptText, ShieldAlert } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 type ExpenseItem = {
@@ -49,7 +49,7 @@ function isExpenseDraft(value:unknown,id:number):value is ExpenseDraft {
       Number.isFinite(Number(item.valor_unitario))&&Number(item.valor_unitario)>=0)
 }
 export default function Page({params}:{params:Promise<{id:string}>}){
-  return <Suspense fallback={<LoadingState label="Conferindo rascunho de despesas..."/>}>
+  return <Suspense fallback={<PurchasePageLoading label="Conferindo rascunho de despesas..."/>}>
     <ExpenseContent params={params}/>
   </Suspense>
 }

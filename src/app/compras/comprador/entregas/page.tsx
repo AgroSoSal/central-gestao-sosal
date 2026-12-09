@@ -2,11 +2,11 @@ import {Suspense} from "react"
 import {connection} from "next/server"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {ComprasLogin} from "@/components/compras/compras-auth"
-import {LoadingState} from "@/components/shared/mascot-loader"
+import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {DeliveryBoard} from "@/components/compras/delivery-board"
 import {readDeliverySource} from "@/domains/compras/domain/delivery-followup"
 type Params={busca?:string;loja?:string}
-export default function Page({searchParams}:{searchParams:Promise<Params>}){return <Suspense fallback={<LoadingState label="Carregando carteira de follow-up..."/>}><Content searchParams={searchParams}/></Suspense>}
+export default function Page({searchParams}:{searchParams:Promise<Params>}){return <Suspense fallback={<PurchasePageLoading label="Carregando carteira de follow-up..."/>}><Content searchParams={searchParams}/></Suspense>}
 async function Content({searchParams}:{searchParams:Promise<Params>}){
  await connection()
  const supabase=await createSupabaseServerClient()

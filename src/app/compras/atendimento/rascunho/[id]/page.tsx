@@ -6,7 +6,7 @@ import { Suspense } from "react"
 import { connection } from "next/server"
 import { ArrowLeft, ClipboardList, ShieldAlert, BadgeCheck } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-review-panel"
 import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/siscom-order-link"
@@ -65,7 +65,7 @@ function isQuote(value:unknown,id:number):value is StoredQuote {
 }
 
 export default function SavedQuotePage({params}:{params:Promise<{id:string}>}) {
-  return <Suspense fallback={<LoadingState label="Conferindo cotação do fornecedor..."/>}>
+  return <Suspense fallback={<PurchasePageLoading label="Conferindo cotação do fornecedor..."/>}>
     <QuoteContent params={params}/>
   </Suspense>
 }
@@ -143,7 +143,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
       </section>
       {!linked&&!finance?.reserva&&<QuoteReviewPanel id={quote.id} records={reviewRows} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>}
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
-      {internal?.ativo&&!linked&&!reserved&&<Suspense fallback={<LoadingState label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}
+      {internal?.ativo&&!linked&&!reserved&&<Suspense fallback={<PurchasePageLoading label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}
       <ManualReleasePanel id={quote.id} release={manual} available={manualAvailable} active={!!internal?.ativo} linked={!!linked} branch={quote.filial} reserved={reserved}/>
       {internal&&(releaseReady||linked)&&<SiscomOrderSheet quote={quote} internalId={internal.id} active={internal.ativo} linked={!!linked}/>}
       <FinanceOrderPanel id={quote.id} finance={finance} active={!!internal?.ativo} linked={!!linked}/>

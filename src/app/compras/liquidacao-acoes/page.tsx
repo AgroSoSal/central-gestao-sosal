@@ -3,7 +3,7 @@ import { Suspense } from "react"
 import { connection } from "next/server"
 import { ArrowLeft, ListTodo, ShieldAlert } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { LiquidationActionManager238,type LiquidationAction238 } from "@/components/compras/liquidation-action-manager-238"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
@@ -26,7 +26,7 @@ function href(branch:string,sku:string,page:number){
  return "/compras/liquidacao-acoes?"+p.toString()
 }
 export default function Page({searchParams}:{searchParams:Promise<SearchParams>}){
- return <Suspense fallback={<LoadingState label="Consultando planos de liquidação..."/>}>
+ return <Suspense fallback={<PurchasePageLoading label="Consultando planos de liquidação..."/>}>
    <ActionsContent searchParams={searchParams}/>
  </Suspense>
 }

@@ -1,14 +1,17 @@
+import Link from "next/link"
+import {AlertTriangle,PackageSearch,ShoppingCart,ArrowLeftRight} from "lucide-react"
+import {PurchaseRefreshButton} from "@/components/compras/purchase-loading"
 import {Suspense} from "react"
 import {connection} from "next/server"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {ComprasLogin} from "@/components/compras/compras-auth"
-import {LoadingState} from "@/components/shared/mascot-loader"
+import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {NeedBranchPicker,PurchaseNeedsBoard} from "@/components/compras/purchase-needs-board"
 import {suggestTransfers,transferSummary} from "@/domains/compras/domain/transfer-suggestions"
 import {loadPurchaseNeeds,needDates} from "@/domains/compras/server/load-purchase-needs"
 import type {PurchaseWorkspaceParams} from "@/components/compras/purchase-workspace"
 export default function Page({searchParams}:{searchParams:Promise<PurchaseWorkspaceParams>}){
- return <Suspense fallback={<LoadingState label="Calculando carteira de reposição de todos os produtos..."/>}><Content searchParams={searchParams}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Calculando carteira de reposição de todos os produtos..."/>}><Content searchParams={searchParams}/></Suspense>
 }
 async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspaceParams>}){
  await connection()
@@ -21,7 +24,32 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  const p=await searchParams,branch=["REDE","BDS","CG","RIO","CX","PG","AN"].find(b=>b===p.filial)??"REDE"
  const {base,month}=needDates()
  const [data,network]=await Promise.all([loadPurchaseNeeds(client,branch,base,month),branch==="REDE"?Promise.resolve(null):loadPurchaseNeeds(client,"REDE",base,month).catch(()=>null)])
- if(data.state!=="ready")return <main className="mx-auto max-w-5xl space-y-4"><section className="erp-surface rounded-xl border p-5"><h1 className="text-2xl font-bold">Necessidade de compras</h1><div className="mt-4"><NeedBranchPicker branch={branch}/></div><p role="alert" className="mt-4 text-sm text-amber-600 dark:text-amber-200">{data.reason}</p></section></main>
+ if(data.state!=="ready")return <main className="mx-auto max-w-[1440px] space-y-4">
+  <header className="erp-surface rounded-2xl border p-5">
+   <div className="flex flex-wrap items-start justify-between gap-3">
+    <div><p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento de compras · carteira de reposição</p>
+    <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Necessidade de compras</h1>
+    <p className="mt-2 text-sm text-muted-foreground">A rede consolidada é consultada na abertura. Use o filtro apenas para ver uma filial.</p></div>
+    <div className="flex flex-wrap gap-2"><Link href="/compras/dashboard" className="inline-flex items-center rounded-lg border px-3 py-2 text-sm font-semibold text-primary">Ver gráficos de Compras</Link><PurchaseRefreshButton label="Atualizar consulta" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/></div>
+   </div><div className="mt-4 max-w-sm"><NeedBranchPicker branch={branch}/></div>
+  </header>
+  <div role="alert" className="flex gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-foreground">
+   <AlertTriangle className="size-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden/>
+   <div><strong>Reposição não calculada</strong><p className="mt-1">{data.reason}</p><p className="mt-1 text-muted-foreground">Valores indisponíveis não significam estoque ou necessidade zero.</p></div>
+  </div>
+  <section aria-labelledby="need-source-title" className="erp-surface rounded-xl border p-5">
+   <h2 id="need-source-title" className="text-base font-bold">Situação das fontes</h2>
+   <p className="mt-1 text-xs text-muted-foreground">Data-base da consulta: {base.split("-").reverse().join("/")}</p>
+   <ul className="mt-4 grid gap-3 sm:grid-cols-3">{data.coverage.map(item=><li key={item.label} className="rounded-lg border p-3">
+    <p className="text-sm font-semibold">{item.label}</p><p className={`mt-1 text-sm ${item.current?"text-foreground":"text-muted-foreground"}`}>{item.status}</p></li>)}</ul>
+  </section>
+  <section aria-labelledby="need-waiting-metrics" className="erp-surface rounded-xl border p-5">
+   <h2 id="need-waiting-metrics" className="text-base font-bold">Indicadores de compras</h2>
+   <ul className="mt-4 grid gap-3 sm:grid-cols-3">{[{label:"Produtos em ruptura",icon:PackageSearch},{label:"Necessidade de reposição",icon:ShoppingCart},{label:"Oportunidades de transferência",icon:ArrowLeftRight}].map(({label,icon:Icon})=><li key={label} className="rounded-lg border p-3">
+    <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0 text-primary" aria-hidden/>{label}</p>
+    <p className="mt-1 text-xs text-muted-foreground">Aguardando uma base válida</p></li>)}</ul>
+  </section>
+ </main>
  const source=branch==="REDE"?data:network
  const transfers=source?.state==="ready"&&source.rows.some(r=>r.target!==null&&r.product.curvas_filiais!==undefined)?transferSummary(suggestTransfers(source.rows).filter(x=>branch==="REDE"||x.destination===branch)):null
  return <PurchaseNeedsBoard key={branch} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>

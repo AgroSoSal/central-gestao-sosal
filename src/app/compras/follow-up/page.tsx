@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { Suspense } from "react"
 import { connection } from "next/server"
@@ -8,7 +9,7 @@ import { BranchFilterSelect } from "@/components/compras/branch-filter-select"
 import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { FollowUpTable, type FollowUpRecord } from "@/components/compras/follow-up-table"
 import type { ManagementPurchaseItem } from "@/components/compras/management-table"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { decisionKey } from "@/domains/compras/domain/purchase-decisions"
 import { hasOutstandingDelivery, purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
 
@@ -34,7 +35,7 @@ function pageHref(filters: { busca: string; loja: string; inicio: string; fim: s
 }
 
 export default function FollowUpPage({ searchParams }: Props) {
-  return <Suspense fallback={<LoadingState label="Organizando entregas para acompanhamento…" />}><FollowUpContent searchParams={searchParams} /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Organizando entregas para acompanhamento…" />}><FollowUpContent searchParams={searchParams} /></Suspense>
 }
 
 export async function FollowUpContent({ searchParams }: Props) {
@@ -87,7 +88,7 @@ export async function FollowUpContent({ searchParams }: Props) {
 
     <section className="grid gap-4 sm:grid-cols-3" aria-label="Indicadores do lote"><div className="erp-surface rounded-2xl p-5"><p className="text-xs uppercase tracking-wider text-slate-400">Em acompanhamento</p><p className="mt-3 text-3xl font-bold text-cyan-200">{rows.length}</p><p className="mt-1 text-xs text-slate-500">Itens do lote, incluindo parciais</p></div><div className="erp-surface rounded-2xl p-5"><p className="text-xs uppercase tracking-wider text-slate-400">Saldo financeiro pendente</p><p className="mt-3 text-2xl font-bold text-amber-200">{money.format(sumPending)}</p><p className="mt-1 text-xs text-slate-500">Somente itens elegíveis deste lote</p></div><div className="erp-surface rounded-2xl p-5"><p className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-400"><CalendarClock size={14} /> Lote em acompanhamento</p><p className="mt-3 text-3xl font-bold text-white">{pagina} / {pages}</p><p className="mt-1 text-xs text-slate-500">50 itens pendentes por página</p></div></section>
 
-    <section className="erp-surface rounded-2xl p-5 sm:p-6"><h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.17em] text-cyan-300"><Search size={15} /> Buscar entregas</h2><form action="/compras/follow-up" method="get" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]"><div><label htmlFor="follow-busca" className="mb-2 block text-xs font-semibold text-slate-300">Buscar</label><input id="follow-busca" name="busca" type="search" maxLength={90} defaultValue={busca} placeholder="Pedido, fornecedor, produto…" className="erp-field px-3 text-xs" /></div><div><label htmlFor="loja" className="mb-2 block text-xs font-semibold text-slate-300">Filial</label><BranchFilterSelect branches={shops} selectedBranch={loja} /></div><div><label htmlFor="follow-inicio" className="mb-2 block text-xs font-semibold text-slate-300">Data inicial</label><input id="follow-inicio" name="inicio" type="date" defaultValue={inicio} className="erp-field px-3 text-xs" /></div><div><label htmlFor="follow-fim" className="mb-2 block text-xs font-semibold text-slate-300">Data final</label><input id="follow-fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-xs" /></div><FilterSubmitButton /></form><p className="mt-3 text-xs text-slate-500">A aprovação e a conciliação do saldo são conferidas no banco antes de montar cada lote. A paginação percorre somente os itens elegíveis ao Follow-up.</p></section>
+    <section className="erp-surface rounded-2xl p-5 sm:p-6"><h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.17em] text-cyan-300"><Search size={15} /> Buscar entregas</h2><PurchaseQueryForm action="/compras/follow-up" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]"><div><label htmlFor="follow-busca" className="mb-2 block text-xs font-semibold text-slate-300">Buscar</label><input id="follow-busca" name="busca" type="search" maxLength={90} defaultValue={busca} placeholder="Pedido, fornecedor, produto…" className="erp-field px-3 text-xs" /></div><div><label htmlFor="loja" className="mb-2 block text-xs font-semibold text-slate-300">Filial</label><BranchFilterSelect branches={shops} selectedBranch={loja} /></div><div><label htmlFor="follow-inicio" className="mb-2 block text-xs font-semibold text-slate-300">Data inicial</label><input id="follow-inicio" name="inicio" type="date" defaultValue={inicio} className="erp-field px-3 text-xs" /></div><div><label htmlFor="follow-fim" className="mb-2 block text-xs font-semibold text-slate-300">Data final</label><input id="follow-fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-xs" /></div><FilterSubmitButton /></PurchaseQueryForm><p className="mt-3 text-xs text-slate-500">A aprovação e a conciliação do saldo são conferidas no banco antes de montar cada lote. A paginação percorre somente os itens elegíveis ao Follow-up.</p></section>
 
     <FollowUpTable rows={rows} trackingAvailable={trackingAvailable} />
     <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3 text-xs text-slate-400"><span>Pedidos integralmente entregues saem da fila ativa, sem apagar o histórico auditado.</span><div className="flex items-center gap-2">{pagina > 1 && <Link href={pageHref(filters, pagina - 1)} className="rounded-lg border border-white/15 px-3 py-2 text-slate-200">Lote anterior</Link>}<span>{pagina} / {pages}</span>{pagina < pages && <Link href={pageHref(filters, pagina + 1)} className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-3 py-2 text-cyan-200">Próximo lote</Link>}</div></footer>

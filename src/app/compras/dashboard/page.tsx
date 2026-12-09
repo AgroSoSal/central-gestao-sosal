@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import { AlertTriangle, ArrowLeft } from "lucide-react"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { ComprasExecutiveDashboard } from "@/components/compras/compras-executive-dashboard"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { addPlanMonths, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
@@ -28,7 +28,7 @@ function currentMonth() {
 }
 
 export default function Page({ searchParams }: Props) {
-  return <Suspense fallback={<LoadingState label="Carregando Dashboard de Compras..." />}><Content searchParams={searchParams} /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Carregando Dashboard de Compras..." />}><Content searchParams={searchParams} /></Suspense>
 }
 
 async function Content({ searchParams }: Props) {

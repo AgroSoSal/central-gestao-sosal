@@ -1,6 +1,8 @@
-import {afterEach,describe,expect,it} from "vitest"
+import {afterEach,describe,expect,it,vi} from "vitest"
 import {cleanup,render,screen} from "@testing-library/react"
 import {StockLiquidationDashboard, type StockLiquidationFilters, type StockLiquidationRow} from "./stock-liquidation-dashboard"
+
+vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn(),refresh:vi.fn()})}))
 
 afterEach(cleanup)
 

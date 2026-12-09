@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -8,7 +9,7 @@ import { BranchFilterSelect } from "@/components/compras/branch-filter-select"
 import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { PaymentForecastTable, type PaymentForecastRow } from "@/components/compras/payment-forecast-table"
 import { GlobalPaymentForecast } from "@/components/compras/global-payment-forecast"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import {purchaseCashExposure} from "@/domains/compras/domain/purchase-cash-exposure"
 import {interpretOtbDeliveryCalendar238} from "@/domains/compras/domain/otb-manual-calendar-238"
 import type {ContractedMonth} from "@/domains/compras/domain/otb-bank-readiness"
@@ -65,7 +66,7 @@ function ErrorBox({ title, description }: { title: string; description: string }
 }
 
 export default function PurchaseForecastPage({ searchParams }: Props) {
-  return <Suspense fallback={<LoadingState label="Calculando parcelas e vencimentos..." />}><PurchaseForecastContent searchParams={searchParams} /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Calculando parcelas e vencimentos..." />}><PurchaseForecastContent searchParams={searchParams} /></Suspense>
 }
 
 export async function PurchaseForecastContent({ searchParams }: Props) {
@@ -147,13 +148,13 @@ export async function PurchaseForecastContent({ searchParams }: Props) {
 
     <section className="erp-surface rounded-2xl p-5 sm:p-6">
       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-cyan-300"><Filter size={15} /> Filtrar pedidos</div>
-      <form action="/compras/previsao" method="get" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
+      <PurchaseQueryForm action="/compras/previsao" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
         <div><label htmlFor="forecast-search" className="mb-2 block text-xs font-semibold text-slate-300">Buscar</label><div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-slate-500" /><input id="forecast-search" name="busca" type="search" maxLength={90} defaultValue={busca} placeholder="Pedido, fornecedor, produto..." className="erp-field pl-10 pr-3 text-xs" /></div></div>
         <div><label htmlFor="loja" className="mb-2 block text-xs font-semibold text-slate-300">Filial</label><BranchFilterSelect branches={shops} selectedBranch={loja} /></div>
         <div><label htmlFor="forecast-inicio" className="mb-2 block text-xs font-semibold text-slate-300">Data inicial</label><input id="forecast-inicio" name="inicio" type="date" defaultValue={inicio} className="erp-field px-3 text-xs" /></div>
         <div><label htmlFor="forecast-fim" className="mb-2 block text-xs font-semibold text-slate-300">Data final</label><input id="forecast-fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-xs" /></div>
         <FilterSubmitButton />
-      </form>
+      </PurchaseQueryForm>
       <p className="mt-3 text-xs text-slate-400">50 itens por lote para conferência detalhada. O consolidado financeiro considera todos os itens dos filtros, com progresso de leitura e conferência de integridade.</p>
     </section>
 

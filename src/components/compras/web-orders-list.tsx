@@ -4,7 +4,7 @@ import { connection } from "next/server"
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 
 type Order = { id:number; cotacao_id:number; filial:string; total:number|string; fornecedor:string|null; itens:number; estado:string; pedido_siscom:string|null; registrado_em:string }
 type Params = { filial?:string; situacao?:string; busca?:string }
@@ -12,7 +12,7 @@ const labels:Record<string,string>={REGISTRADO:"Aguardando aprovação",LIBERADO
 const branches=["REDE","BDS","CG","RIO","CX","PG","AN"]
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 export function WebOrdersList({searchParams,operational=false,buyerPreview=false}:{searchParams:Promise<Params>;operational?:boolean;buyerPreview?:boolean}) {
- return <Suspense fallback={<LoadingState label="Consultando pedidos web..."/>}><Content searchParams={searchParams} operational={operational} buyerPreview={buyerPreview}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Consultando pedidos web..."/>}><Content searchParams={searchParams} operational={operational} buyerPreview={buyerPreview}/></Suspense>
 }
 async function Content({searchParams,operational,buyerPreview}:{searchParams:Promise<Params>;operational:boolean;buyerPreview:boolean}) {
  await connection()

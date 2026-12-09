@@ -1,5 +1,5 @@
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 
 export default function ComprasLoading() {
-  return <LoadingState label="Carregando pedidos de compra..." />
+  return <PurchasePageLoading label="Carregando módulo de Compras…" />
 }

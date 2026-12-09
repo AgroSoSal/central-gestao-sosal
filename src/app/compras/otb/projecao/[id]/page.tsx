@@ -7,7 +7,7 @@ import { connection } from "next/server"
 import { Suspense } from "react"
 import { ArrowLeft, ShieldAlert, Database } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { validateOtb12mDraftRows, type Otb12mDraftMonth } from "@/domains/compras/domain/otb-projection-draft-12m"
 
@@ -29,7 +29,7 @@ const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const fmt=(value:number|string|null)=>value===null?"—":money.format(Number(value))
 
 export default function OtbDraftDetailPage({params}:{params:Promise<{id:string}>}) {
-  return <Suspense fallback={<LoadingState label="Consultando versão do planejamento..." />}>
+  return <Suspense fallback={<PurchasePageLoading label="Consultando versão do planejamento..." />}>
     <OtbDraftDetailContent params={params}/>
   </Suspense>
 }

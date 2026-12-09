@@ -6,7 +6,7 @@ import { Suspense } from "react"
 import { AlertTriangle, ArrowLeft } from "lucide-react"
 import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { OtbDashboard } from "@/components/compras/otb-dashboard"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { assessMonthlyPlanHorizon, type MonthlyPlan } from "@/domains/compras/domain/otb-monthly-plan"
 import {withZacarini2314} from "@/domains/compras/domain/zacarini-2314-reference"
@@ -18,7 +18,7 @@ import type { GoogleMetaRow } from "@/domains/compras/domain/google-sales-goals"
 import { buildCommercialScenarios } from "@/domains/compras/domain/commercial-scenarios-12m"
 
 export default function ComprasOtbPage() {
-  return <Suspense fallback={<LoadingState label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Autenticando acesso ao OTB..." />}><OtbContent /></Suspense>
 }
 
 export async function OtbContent() {

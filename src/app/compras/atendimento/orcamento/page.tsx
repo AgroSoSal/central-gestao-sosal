@@ -1,9 +1,10 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { ArrowLeft, ChartNoAxesCombined, ShieldAlert } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { ExpenseBudgetManager238 } from "@/components/compras/expense-budget-manager-238"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 import { compareExpenseBudget } from "@/domains/compras/domain/expense-budget-comparison-238"
@@ -23,7 +24,7 @@ function validMonth(month:string){
 }
 
 export default function Page({searchParams}:{searchParams:Promise<{mes?:string}>}){
-  return <Suspense fallback={<LoadingState label="Preparando o orçamento replanejado..."/>}>
+  return <Suspense fallback={<PurchasePageLoading label="Preparando o orçamento replanejado..."/>}>
     <BudgetContent searchParams={searchParams}/>
   </Suspense>
 }
@@ -53,13 +54,13 @@ export async function BudgetContent({searchParams}:{searchParams:Promise<{mes?:s
         Registro mensal da fonte <strong>Orc_Dados</strong> para o bloco ⑨ de despesas e investimentos. A regra é a mesma da coluna I51:I58 do Atendimento Fornecedor: filtrar ano, mês, grupo e Tipo = Replanejado, somar os itens e aplicar valor absoluto.
       </p>
       <p className="mt-2 text-xs text-slate-400">A planilha define a estrutura e a fórmula, mas não fornece dados em tempo de execução. Entradas de orçamento ficam versionadas no Supabase e não representam aprovação financeira.</p>
-      <form action="/compras/atendimento/orcamento" method="get" role="search" className="mt-6 flex flex-wrap items-end gap-3">
+      <PurchaseQueryForm action="/compras/atendimento/orcamento" role="search" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="text-xs font-semibold text-slate-200">Competência mensal
           <input type="month" name="mes" defaultValue={mes} aria-label="Competência de orçamento"
             className="erp-field mt-2 block w-52 px-3"/>
         </label>
         <button type="submit" className="h-11 rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-5 text-xs font-bold text-cyan-100">Consultar mês</button>
-      </form>
+      </PurchaseQueryForm>
     </section>
     {!snapshot?<section role="alert" className="erp-surface rounded-2xl border border-amber-300/30 p-6 text-xs leading-6 text-amber-200">
       {error?.code==="42501"?"Acesso restrito ao Master ativo.":"Fonte Replanejado indisponível ou incompatível. Nenhum valor será presumido."}

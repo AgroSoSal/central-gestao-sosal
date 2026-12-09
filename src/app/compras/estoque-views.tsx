@@ -3,7 +3,7 @@ import { connection } from "next/server"
 import { Suspense } from "react"
 import { AlertTriangle } from "lucide-react"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { StockLiquidationDashboard, type StockLiquidationFilters, type StockLiquidationRow } from "@/components/compras/stock-liquidation-dashboard"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 
@@ -28,7 +28,7 @@ export function parseStockFilters(params: SearchParams, variant: Variant): Stock
 }
 
 export function StockView({ variant, searchParams }: { variant: Variant; searchParams: Promise<SearchParams> }) {
-  return <Suspense fallback={<LoadingState label="Analisando giro e estoque..."/>}><Content variant={variant} searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PurchasePageLoading label="Analisando giro e estoque..."/>}><Content variant={variant} searchParams={searchParams}/></Suspense>
 }
 
 async function Content({ variant, searchParams }: { variant: Variant; searchParams: Promise<SearchParams> }) {

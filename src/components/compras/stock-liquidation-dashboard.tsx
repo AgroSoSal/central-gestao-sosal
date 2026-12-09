@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, AlertTriangle, Boxes, ChevronLeft, ChevronRight, Search, TrendingDown } from "lucide-react"
 import { getBranchDisplayName } from "@/domains/compras/domain/branches"
@@ -86,7 +87,7 @@ export function StockLiquidationDashboard({ variant, rows, error, filters }: {
       <strong>Indicador gerencial, não autorização financeira.</strong> O limite de {filters.dde} dias vem da referência Zacarini (60 dias originais, ajustável para análise). A lógica das colunas <code>_Base</code> e <code>_Comparavel</code> foi conferida nas fórmulas da planilha: Bandeirantes, Campo Grande, Pedro Gomes e Rio Verde compõem a comparação; Coxim utiliza o ano anterior sem compor o fator, e Anastácio usa os últimos 90 dias. A previsão respeita a prioridade do crescimento por SKU, depois subgrupo e, sem histórico, fator 1, com piso no giro recente. Estoque e vendas dependem das cargas RPA; as transferências e o orçamento não são executados automaticamente.
     </div>
     <section className="erp-surface rounded-2xl p-5 sm:p-6">
-      <form action={view.base} method="get" role="search" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_170px_130px_170px_110px_auto]">
+      <PurchaseQueryForm action={view.base} role="search" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_170px_130px_170px_110px_auto]">
         <label className="text-xs font-semibold text-slate-300">SKU, produto ou subgrupo
           <span className="relative mt-2 block"><Search size={16} className="absolute left-3 top-3 text-cyan-400"/><input name="busca" defaultValue={filters.busca} maxLength={80} className="erp-field w-full pl-9 pr-3" placeholder="Produto, código..."/></span>
         </label>
@@ -103,7 +104,7 @@ export function StockLiquidationDashboard({ variant, rows, error, filters }: {
           <input type="number" name="dde" min={1} max={365} defaultValue={filters.dde} className="erp-field mt-2 w-full px-3"/>
         </label>
         <button type="submit" className="h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 text-xs font-bold text-white">Aplicar filtros</button>
-      </form>
+      </PurchaseQueryForm>
     </section>
     {error ? <div role="alert" className="rounded-2xl border border-amber-400/35 bg-amber-400/10 p-6 text-sm text-amber-100"><AlertTriangle size={20} className="mb-2"/><strong>Consulta indisponível</strong><p className="mt-2">A posição de estoque não pôde ser consultada com segurança. Os valores não foram estimados nem substituídos por zero. {error === "42501" ? "Confirme a autorização Master ativo." : "Verifique a RPC protegida e a atualização do histórico ABC."}</p></div>
       : <>

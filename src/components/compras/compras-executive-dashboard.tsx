@@ -1,3 +1,4 @@
+import {PurchaseLinkStatus,PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { AlertTriangle, ArrowLeft, ArrowUpRight, CheckCircle2, CircleHelp } from "lucide-react"
 import { GroupedBarsChart, ProjectionChart } from "@/components/compras/dashboard-zacarini-charts"
@@ -211,19 +212,19 @@ export function ComprasExecutiveDashboard({ googleGoals, monthlyPlans, month, to
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard de Compras</h1>
           <p className="mt-1 text-sm capitalize text-muted-foreground">{dateLabel}</p>
         </div>
-        <form method="get" action="/compras/dashboard" className="flex flex-wrap items-end gap-2">
+        <PurchaseQueryForm action="/compras/dashboard" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="visao" value={view} />
           <label className="text-xs font-semibold text-muted-foreground">Competência
             <input type="month" name="mes" defaultValue={month} min="2020-01" max="2035-12" className="erp-field mt-1 block px-3 py-2" />
           </label>
           <button type="submit" className="min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Aplicar</button>
-        </form>
+        </PurchaseQueryForm>
       </div>
       <nav aria-label="Visões do dashboard" className="mt-4 flex flex-wrap gap-x-3 border-t border-border">
         {views.map(item => <Link key={item.id} href={"/compras/dashboard?" + new URLSearchParams({ mes: month, visao: item.id })}
           aria-current={view === item.id ? "page" : undefined}
-          className={"inline-flex min-h-11 items-center border-b-2 px-2 text-sm font-semibold hover:text-primary " + (view === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground")}>
-          {item.label}
+          className={"relative inline-flex min-h-11 items-center border-b-2 px-2 text-sm font-semibold hover:text-primary " + (view === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground")}>
+          {item.label}<PurchaseLinkStatus/>
         </Link>)}
       </nav>
     </header>

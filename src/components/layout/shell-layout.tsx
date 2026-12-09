@@ -9,6 +9,7 @@ import { ComprasSair } from "@/components/compras/compras-auth"
 import { isBuyerPreviewPath,purchasePortals,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 import { Sidebar, MobileBackdrop } from "@/components/nav/sidebar"
 import { Header } from "@/components/nav/header"
+import {PurchaseLinkStatus} from "@/components/compras/purchase-loading"
 import { cn } from "@/lib/utils"
 
 const buyerCommandIcons:Record<string,typeof LayoutDashboard> = {
@@ -64,7 +65,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
                     <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
                     {primaryAction&&<span className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full ring-2",active?"bg-primary-foreground text-primary ring-primary":"bg-primary text-primary-foreground ring-background")}><Plus size={11} strokeWidth={2.5} aria-hidden="true"/></span>}
                   </span>
-                  <span className="whitespace-nowrap text-[11px] font-semibold leading-4 sm:text-xs">{label}</span>
+                  <span className="whitespace-nowrap text-[11px] font-semibold leading-4 sm:text-xs">{label}</span><PurchaseLinkStatus/>
                 </Link>
               })}
             </nav>

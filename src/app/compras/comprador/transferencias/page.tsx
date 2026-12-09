@@ -3,12 +3,12 @@ import Link from "next/link"
 import {connection} from "next/server"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {ComprasLogin} from "@/components/compras/compras-auth"
-import {LoadingState} from "@/components/shared/mascot-loader"
+import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {loadPurchaseNeeds,needDates} from "@/domains/compras/server/load-purchase-needs"
 import {suggestTransfers} from "@/domains/compras/domain/transfer-suggestions"
 import {TransferSuggestionsBoard} from "@/components/compras/transfer-suggestions-board"
 export default function Page({searchParams}:{searchParams:Promise<{destino?:string}>}){
- return <Suspense fallback={<LoadingState label="Calculando oportunidades de transferências entre filiais..."/>}><Content searchParams={searchParams}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Calculando oportunidades de transferências entre filiais..."/>}><Content searchParams={searchParams}/></Suspense>
 }
 async function Content({searchParams}:{searchParams:Promise<{destino?:string}>}){
  await connection()

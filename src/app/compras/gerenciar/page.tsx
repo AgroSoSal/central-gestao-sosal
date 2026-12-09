@@ -1,3 +1,4 @@
+import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -10,7 +11,7 @@ import { ComprasLogin, ComprasSair } from "@/components/compras/compras-auth"
 import { BranchFilterSelect } from "@/components/compras/branch-filter-select"
 import { FilterSubmitButton } from "@/components/compras/filter-submit-button"
 import { ManagementTable, type ManagementTab } from "@/components/compras/management-table"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { decisionKey, type PurchaseDecisionRecord } from "@/domains/compras/domain/purchase-decisions"
 import { hasOutstandingDelivery, purchaseFilteredHref } from "@/domains/compras/domain/purchase-management"
 
@@ -76,7 +77,7 @@ function ErrorBox({ title, explanation, returnHref = "/compras" }: { title: stri
 
 export default function ManagementPage({ searchParams }: Props) {
   return (
-    <Suspense fallback={<LoadingState label="Organizando pedidos para gestão..." />}>
+    <Suspense fallback={<PurchasePageLoading label="Organizando pedidos para gestão..." />}>
       <ManagementContent searchParams={searchParams} />
     </Suspense>
   )
@@ -178,14 +179,14 @@ export async function ManagementContent({ searchParams }: Props) {
 
       <section className="erp-surface rounded-2xl p-5 sm:p-6">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.17em] text-cyan-300"><Filter size={15} /> Filtrar a fila</div>
-        <form action="/compras/gerenciar" method="get" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
+        <PurchaseQueryForm action="/compras/gerenciar" role="search" className="mt-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_185px_160px_160px_auto]">
           <input type="hidden" name="situacao" value={situacao} />
           <div><label htmlFor="gestao-busca" className="mb-2 block text-xs font-semibold text-slate-300">Buscar</label><div className="relative"><Search size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-500" /><input id="gestao-busca" name="busca" type="search" maxLength={90} defaultValue={busca} placeholder="Pedido, fornecedor, produto..." className="erp-field pl-10 pr-3 text-[13px]" /></div></div>
           <div><label htmlFor="loja" className="mb-2 block text-xs font-semibold text-slate-300">Filial</label><BranchFilterSelect branches={shops} selectedBranch={loja} /></div>
           <div><label htmlFor="gestao-inicio" className="mb-2 block text-xs font-semibold text-slate-300">Data inicial</label><input id="gestao-inicio" name="inicio" type="date" defaultValue={inicio} className="erp-field px-3 text-[13px]" /></div>
           <div><label htmlFor="gestao-fim" className="mb-2 block text-xs font-semibold text-slate-300">Data final</label><input id="gestao-fim" name="fim" type="date" defaultValue={fim} className="erp-field px-3 text-[13px]" /></div>
           <FilterSubmitButton />
-        </form>
+        </PurchaseQueryForm>
         <p className="mt-3 text-xs leading-5 text-slate-500">Somente itens com quantidade pendente positiva. Os filtros, a situação da decisão e a paginação são aplicados no Supabase antes de formar o lote. Recebimentos vêm da extração SISCOM, não de apontamentos manuais.</p>
       </section>
 

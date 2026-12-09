@@ -5,13 +5,13 @@ import { notFound,redirect } from "next/navigation"
 import { ArrowRight, ArrowLeft, ShieldCheck } from "lucide-react"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin } from "@/components/compras/compras-auth"
-import { LoadingState } from "@/components/shared/mascot-loader"
+import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 import { loadOtbSnapshot } from "@/domains/compras/server/load-otb-snapshot"
 import { OtbBuyer238Panel } from "@/components/compras/otb-buyer-238-panel"
 
 export default function Page({params}:{params:Promise<{perfil:string}>}){
- return <Suspense fallback={<LoadingState label="Carregando ambiente de trabalho..."/>}><Content params={params}/></Suspense>
+ return <Suspense fallback={<PurchasePageLoading label="Carregando ambiente de trabalho..."/>}><Content params={params}/></Suspense>
 }
 async function Content({params}:{params:Promise<{perfil:string}>}){
  await connection()
@@ -27,7 +27,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(perfil==="administracao")return <Administration/>
  return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
  <header className="erp-surface rounded-2xl p-6"><p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento e operação</p><h1 className="mt-2 text-3xl font-bold">Meu painel</h1><p className="mt-2 text-sm text-muted-foreground">Acompanhe a verba calculada e utilize os comandos acima para planejar, registrar e consultar compras.</p><p className="mt-3 text-xs text-muted-foreground">Acesso Master · rede consolidada. As aprovações financeiras automáticas permanecem em simulação.</p></header>
- <Suspense fallback={<LoadingState label="Calculando referência da verba..."/>}><BuyerSummary/></Suspense>
+ <Suspense fallback={<PurchasePageLoading label="Calculando referência da verba..."/>}><BuyerSummary/></Suspense>
  </main>
 }
 const adminSections=[

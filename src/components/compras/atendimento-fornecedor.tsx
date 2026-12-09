@@ -19,6 +19,8 @@ import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-o
 import { resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
+import { decideNewPurchaseOrder,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
+import { internalOrderLabels,internalReasonLabels } from "@/domains/compras/domain/internal-order-decision"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
 
 export type AttendanceProduct = {
@@ -34,7 +36,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -55,13 +57,23 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
-  const [savedOrder,setSavedOrder]=useState<number|null>(null)
+  const [savedOrder,setSavedOrder]=useState<Extract<Awaited<ReturnType<typeof decideNewPurchaseOrder>>,{ok:true}>|null>(null)
+  const [testResult,setTestResult]=useState("")
+  async function runInternalTest(scenario:"dentro"|"fora"){
+    if(saving||inFlight.current)return
+    inFlight.current=true;setSaving(true);setTestResult("")
+    try {
+      const out=await testNewPurchaseOrder(scenario)
+      setTestResult(out.ok?internalOrderLabels[out.status]+(out.reasons.length?". "+out.reasons.map(r=>internalReasonLabels[r]).join(" "):".")+" Nenhum pedido gravado.":out.message)
+    } catch {setTestResult("Não foi possível executar o teste. Nenhum pedido foi gravado.")}
+    finally {inFlight.current=false;setSaving(false)}
+  }
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
@@ -354,12 +366,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const payload=JSON.stringify({branch,itens,observacao:notes.trim()||null})
         if(operationRequest.current&&operationRequest.current.payload!==payload){setNotice("Existe uma tentativa anterior com outros dados. Confira a lista de pedidos antes de iniciar outra operação.");return}
         operationRequest.current??={key:crypto.randomUUID(),payload}
-        const result=await client.rpc("fn_gestao_pedido_operacional_criar",{p_requisicao:operationRequest.current.key,p_filial:branch,p_itens:itens,p_observacao:notes.trim()||null})
-        if(result.error){if(["22023","42501","23514"].includes(result.error.code))operationRequest.current=null;setNotice(result.error.code==="42501"?"Acesso restrito ao Master.":result.error.code==="22023"?"Revise os dados comerciais, classificação dos itens e rateio.":"Não foi possível confirmar a gravação. Repita sem alterar os dados para evitar duplicidade.");return}
-        const saved=result.data as {cotacao_id?:number;pedido_id?:number}|null
-        if(!saved?.cotacao_id||!saved.pedido_id){setNotice("Resposta incompleta. Consulte os pedidos internos antes de repetir.");return}
-        setSavedOrder(saved.pedido_id)
-        setNotice("Pedido interno #"+saved.pedido_id+" gravado. A autorização financeira é uma etapa separada.")
+        const result=await decideNewPurchaseOrder({request:operationRequest.current.key,branch,items:itens,notes:notes.trim()||null})
+        if(!result.ok){if(!result.retry)operationRequest.current=null;setNotice(result.message);return}
+        setSavedOrder(result)
         return
       }
       const {data,error}=await client.rpc("fn_compras_salvar_cotacao_rascunho",{
@@ -485,12 +494,23 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {!entries.some(x=>x.isMerchandise)&&<p className="p-4 text-sm text-muted-foreground">Nenhuma mercadoria encontrada.</p>}
   </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
-    <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">Pedido registrado e aguardando aprovação do responsável. Não envie ao fornecedor nem lance no SISCOM antes da liberação.</p>
-    {showFinancialDecision&&<p className="mt-3 text-sm font-semibold">Simulação pré-registro: {autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia nas regras calculadas":"Exige análise"} · sem autorização automática</p>}
-    <Link href={"/compras/comprador/pedidos/"+savedOrder} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação do pedido</Link>
+    <h2 className="text-2xl font-bold">{internalOrderLabels[savedOrder.status]}</h2>
+    <p className="mt-2 text-sm">Protocolo #{savedOrder.cotacao_id}{savedOrder.pedido_id!==null?" · Pedido interno #"+savedOrder.pedido_id:""}</p>
+    {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
+    <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
+    <Link href={"/compras/pedidos-web?busca="+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
+    {orderEntry&&allowDecisionTest&&<section aria-label="Teste da decisão automática" className="erp-surface rounded-xl border p-4">
+      <h2 className="font-semibold">Testar aprovação interna</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Exemplos fictícios do BOVICALM, no mesmo motor da decisão. Nenhum teste grava pedido.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("dentro")}>Testar aprovação</button>
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("fora")}>Testar reprovação</button>
+      </div>
+      {testResult&&<p className="mt-3 text-sm font-semibold" role="status">{testResult}</p>}
+    </section>}
     {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens selecionados</p><p className="mt-2 text-2xl font-bold text-white">{chosen.length}</p><p className="mt-1 text-[11px] text-slate-500">Quantidade total: {qtyFmt.format(units)}</p></div>
@@ -683,7 +703,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="grid gap-2">{autoDecision.checks.validacoes.map(c=><p key={c.celula} className="rounded-lg border p-3 text-xs"><strong>{c.celula} · {c.estado==="ok"?"Atende":c.estado==="erro"?"Não atende":c.estado==="pendente"?"Pendente":"Não se aplica"}</strong> — {c.texto}</p>)}</div>
           <div className="text-xs"><h4 className="font-semibold">Cobertura estimada por produto (venda histórica de 90 dias)</h4><div className="mt-2 overflow-x-auto"><table className="erp-table w-full min-w-[520px]"><thead><tr>{["Produto","DDE atual + pedidos","DDE após compra","DDE meta"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{chosen.map(x=>{const before=x.sales!==null&&x.sales>0&&x.stock!==null&&x.pending!==null?(x.stock+x.pending)/x.sales:null;return <tr key={x.p.produto_cod}><td className="p-2">{x.p.produto_cod}</td><td className="p-2">{before===null?"—":qtyFmt.format(before)}</td><td className="p-2">{before===null||!x.sales?"—":qtyFmt.format(before+x.qty/x.sales)}</td><td className="p-2">{x.target??"—"}</td></tr>})}</tbody></table></div><p className="mt-2 text-muted-foreground">Indicador consultivo; não cria uma regra adicional de bloqueio sem homologação.</p></div>
           {autoDecision.warnings.length>0&&<div className="space-y-1 text-xs text-amber-500">{autoDecision.warnings.map(w=><p key={w}>{w}</p>)}</div>}
-          <p className="text-xs text-muted-foreground">A aprovação real permanece manual. A simulação não impede registrar o pedido.</p>
+          <p className="text-xs text-muted-foreground">O servidor reavalia as fontes no registro. Aprovação interna não é autorização financeira.</p>
         </section>}
         {!orderEntry && <section className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/[.06] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -752,7 +772,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {!orderEntry&&notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           {orderEntry && <p className="text-[11px] text-slate-400">Salvar rascunho não grava um pedido interno nem atualiza o SISCOM.</p>}
         </div>
-        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> {orderEntry?"Registro interno não é aprovação financeira. Aguarde a liberação expressa do responsável antes de emitir ou enviar ao fornecedor.":"As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM."}</div>
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> {orderEntry?"A decisão é interna. Aguarde a liberação expressa do responsável antes de emitir ou enviar ao fornecedor.":"As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM."}</div>
       </>}
       {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
       {!orderEntry && <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>}
@@ -760,7 +780,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Registrar para aprovação"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Registrar e avaliar pedido"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>}
   </fieldset>

@@ -1,3 +1,4 @@
+import { NovoPedidoHeader } from "@/components/compras/novo-pedido-header"
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import {loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
@@ -148,27 +149,8 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   }
   if (novo) {
     const suppliers = await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
-    const branchName = nomes[filiais.indexOf(filial)]
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
-      <header className="erp-surface rounded-3xl border border-cyan-300/20 p-5">
-        <p className="flex items-center gap-2 text-sm font-semibold text-cyan-300"><Store size={16} /> {branchName}</p>
-        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Novo pedido de compra</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Monte o pedido de mercadorias e grave o rascunho ou pedido interno. O lançamento no SISCOM continua separado.</p>
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer font-semibold text-cyan-200">Alterar filial</summary>
-          <p className="mt-2 text-xs text-slate-400">Ao trocar de filial, a montagem atual é reiniciada. Salve um rascunho para preservar o pedido.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {filiais.filter(code => code !== filial).map(code =>
-              <Link key={code} href={"/compras/novo-pedido?" + new URLSearchParams({filial:code})}
-                className="rounded-lg border border-white/15 px-3 py-2 text-xs hover:border-cyan-300">
-                {nomes[filiais.indexOf(code)]}
-              </Link>)}
-          </div>
-        </details>
-      </header>
-
-
-
+      <NovoPedidoHeader key={filial} branch={filial} branches={filiais.map((code, i) => ({ code, name: nomes[i] }))} />
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
       <AtendimentoFornecedor key={filial} orderEntry catalogSearchSubmitted={busca.length>=2} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
         <PurchaseQueryForm action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">

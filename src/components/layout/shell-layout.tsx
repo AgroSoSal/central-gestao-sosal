@@ -37,7 +37,8 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
 
   if(isBuyerPreviewPath(pathname)){
     return <div className="erp-workspace min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 shadow-sm backdrop-blur-xl">
+      <header className={cn("border-b border-border bg-background/95 shadow-sm backdrop-blur-xl",
+        pathname !== "/compras/novo-pedido" && "sticky top-0 z-30")}>
         <div className="mx-auto max-w-[1440px] px-4 sm:px-7">
           <div className="flex min-h-[65px] items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3 sm:gap-4">

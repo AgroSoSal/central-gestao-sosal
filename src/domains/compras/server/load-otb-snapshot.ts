@@ -1,4 +1,4 @@
-import {boundedOtbQueries} from "@/domains/compras/server/bounded-otb-queries"
+import {boundedOtbQueries,prioritizedOtbQueries} from "@/domains/compras/server/bounded-otb-queries"
 import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { interpretOtbHistoricalSource, lastClosedMonthInCampoGrande } from "@/domains/compras/domain/otb-historical-source"
@@ -45,6 +45,17 @@ type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 type SnapshotOptions={view?:"buyer";signal?:AbortSignal;now?:Date}
 const skipped=()=>Promise.resolve({data:null,error:null})
 
+/** A regra fixa dispensa a leitura remota; recorte misto mantém a validação completa. */
+export function readOtbSubgroupPlansWhenNeeded(
+ months:Parameters<typeof fetchOtbSubgroupPlans>[0],
+ read:Parameters<typeof fetchOtbSubgroupPlans>[1],
+):ReturnType<typeof fetchOtbSubgroupPlans>{
+ if(months.every(month=>stockPlanMonths2314.some(fixed=>fixed===month))){
+  return Promise.resolve({state:"conectado",plans:[]})
+ }
+ return fetchOtbSubgroupPlans(months,read)
+}
+
 /** Leitura de fontes protegidas por RPC Master. O comprador não espera pelas consultas de auditoria. */
 export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}){
   const isBuyer=options.view==="buyer"
@@ -58,7 +69,7 @@ export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}
   const abc=()=>withDeadline(supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}))
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions, observedPremises, buyerSeasonal, buyerAbc] = await boundedOtbQueries([
+  const reads = [
     () => isBuyer?skipped():supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
@@ -88,7 +99,13 @@ export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}
     () => withDeadline(supabase.rpc("fn_gestao_otb_premissas_observadas",{p_data_base:todayISO})),
     () => isBuyer?seasonal():skipped(),
     () => isBuyer?abc():skipped(),
-  ] as const,isBuyer?3:2)
+  ] as const
+  // Ordem por custo observado (agenda semanal, estoque, premissas, histórico,
+  // sazonalidade, agenda mensal, ABC, carteira), mantendo três vagas no máximo.
+  const buyerPriority=[5,2,19,1,20,6,21,11] as const
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions, observedPremises, buyerSeasonal, buyerAbc] = await (isBuyer
+    ?prioritizedOtbQueries(reads,3,buyerPriority,options.signal)
+    :boundedOtbQueries(reads,2))
   options.signal?.throwIfAborted()
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
@@ -160,7 +177,7 @@ export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}
     if(stockPosition.status!=="conectado"||consignedPosition.state!=="conectado"||config.error){
       subgroupPreview={state:"indisponivel",reason:"Estoque líquido da marca consignada ou parâmetros de planejamento indisponíveis.",authorizesPurchases:false}
     }else{
-      const planSource=await fetchOtbSubgroupPlans(nextMonths,async competencia=>
+      const planSource=await readOtbSubgroupPlansWhenNeeded(nextMonths,async competencia=>
         withDeadline(supabase.rpc("fn_compras_plano_estoque_237",{
           p_busca:null,p_competencia:competencia,p_pagina:1,p_tamanho:100,
         })))

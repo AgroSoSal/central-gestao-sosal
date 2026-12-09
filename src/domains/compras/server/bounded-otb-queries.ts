@@ -9,3 +9,28 @@ export async function boundedOtbQueries<T extends readonly (()=>PromiseLike<unkn
  }
  return results as {[K in keyof T]:Awaited<ReturnType<T[K]>>}
 }
+
+/** No painel gerencial, preencher cada vaga assim que abre, sem aumentar o teto. */
+export async function prioritizedOtbQueries<T extends readonly (()=>PromiseLike<unknown>)[]>(
+ queries:T, limit:2|3, priority:readonly number[], signal?:AbortSignal,
+):Promise<{[K in keyof T]:Awaited<ReturnType<T[K]>>}>{
+ const order=[...new Set([...priority,...queries.map((_,index)=>index)])]
+ const result:unknown[]=new Array(queries.length)
+ let next=0
+ let stopped=false
+ const worker=async()=>{
+  try{
+   while(!stopped&&next<order.length){
+    signal?.throwIfAborted()
+    const index=order[next++]
+    result[index]=await queries[index]()
+   }
+  }catch(error){
+   stopped=true
+   throw error
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(limit,queries.length)},worker))
+ signal?.throwIfAborted()
+ return result as {[K in keyof T]:Awaited<ReturnType<T[K]>>}
+}

@@ -37,16 +37,20 @@ describe("cabeçalho do Novo Pedido", () => {
 
   it("não fixa o menu à frente do conteúdo no Novo Pedido", () => {
     pathname.mockReturnValue("/compras/novo-pedido")
-    render(<ShellLayout showBuyerShell><h1>Novo pedido de compra</h1></ShellLayout>)
+    render(<ShellLayout><h1>Novo pedido de compra</h1></ShellLayout>)
     expect(screen.getByRole("banner")).not.toHaveClass("sticky")
-    expect(screen.getByRole("navigation", { name: "Comandos do comprador" })).toBeVisible()
+    expect(screen.getByRole("navigation", { name: "Comandos de compras" })).toBeVisible()
   })
 
-  it("mantém o layout administrativo para o Master mesmo nas rotas operacionais", () => {
-    pathname.mockReturnValue("/compras/novo-pedido")
-    render(<ShellLayout allowUserAdmin showBuyerShell={false}><h1>Novo pedido de compra</h1></ShellLayout>)
-    expect(screen.queryByRole("navigation", { name: "Comandos do comprador" })).not.toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Novo pedido de compra" })).toBeVisible()
+  it("mantém o menu superior no painel Master e abre Meu painel no gerencial", () => {
+    pathname.mockReturnValue("/compras/portal/gerencial")
+    render(<ShellLayout allowUserAdmin purchaseManagement><h1>Painel gerencial de compras</h1></ShellLayout>)
+    const menu = screen.getByRole("navigation", { name: "Comandos de compras" })
+    expect(menu).toBeVisible()
+    const home = screen.getByRole("link", { name: "Meu painel" })
+    expect(home).toHaveAttribute("href","/compras/portal/gerencial")
+    expect(home).toHaveAttribute("aria-current","page")
+    expect(screen.getByRole("link", { name: "Novo pedido de compra" })).toBeVisible()
   })
   it("separa o Master titular e o gerencial do Master operacional", () => {
     const basic = {app_metadata:{compras_role:"comprador"}}
@@ -59,7 +63,7 @@ describe("cabeçalho do Novo Pedido", () => {
 
   it("preserva a navegação fixa nas consultas", () => {
     pathname.mockReturnValue("/compras/comprador/necessidades")
-    render(<ShellLayout showBuyerShell>Consulta</ShellLayout>)
+    render(<ShellLayout>Consulta</ShellLayout>)
     expect(screen.getByRole("banner")).toHaveClass("sticky")
   })
 })

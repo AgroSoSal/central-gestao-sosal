@@ -1,5 +1,8 @@
+import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
+import { addPlanMonths } from "@/domains/compras/domain/otb-monthly-plan"
+import type { BuyerCommitment } from "@/domains/compras/domain/automatic-purchase-preview"
 import Link from "next/link"
-import { Suspense } from "react"
+import { cache, Suspense } from "react"
 import { connection } from "next/server"
 import { notFound,redirect } from "next/navigation"
 import { ArrowRight, ArrowLeft, ShieldCheck } from "lucide-react"
@@ -45,14 +48,11 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <h1 className="mt-2 text-3xl font-bold">Painel gerencial de compras</h1>
   <p className="mt-2 text-sm text-muted-foreground">Acompanhe a projeção para a rede e os pedidos internos que ainda aguardam vínculo no SISCOM.</p>
  </header>
- <nav aria-label="Operação de compras" className="flex flex-wrap gap-2">
-  {purchasePortals.comprador.links.slice(1).map(([label,href])=><Link key={href} href={href}
-   className="rounded-lg border px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/5">{label}</Link>)}
- </nav>
  <div className="flex flex-wrap items-center justify-end gap-2">
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
+ <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} commitments={null} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart}/></Suspense>
  <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart}/></Suspense>
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
@@ -85,23 +85,40 @@ function Administration({financialAccess}:{financialAccess:boolean}){return <mai
  <p className="text-xs text-muted-foreground">As permissões existentes do banco não foram alteradas. A organização das telas não concede acesso a novos perfis.</p>
  </main>}
 type BuyerClient=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
-async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
+const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date)=>{
  const signal=AbortSignal.timeout(15_000)
  try{
   const snapshot=await loadOtbSnapshot(supabase,{view:"buyer",signal,now})
   const ref=snapshot.automaticReference
-  if(ref.state==="referencia_parcial")return <BuyerThreeMonths months={ref.result.months} start={start}/>
+  if(ref.state==="referencia_parcial")return {months:ref.result.months}
   const sourceDetail=snapshot.forecast.state==="indisponivel"?snapshot.forecast.reasons[0]:
    snapshot.subgroupPreview?.state==="indisponivel"?snapshot.subgroupPreview.reason:undefined
   const failed=snapshot.buyerSourceFailures.slice(0,3).map(f=>f.label)
   const notice=[ref.reason,sourceDetail!==ref.reason?sourceDetail:undefined,failed.length?("Consultas sem resposta válida: "+failed.join(", ")+"."):undefined].filter(Boolean).join(" ")
   console.warn("[compras/meu-painel] projeção indisponível",{base:snapshot.todayISO,reason:ref.reason,sourceDetail,sources:snapshot.buyerSourceFailures})
-  return <BuyerThreeMonths months={[]} start={start} status="unavailable" notice={notice}/>
+  return {months:[],notice}
  }catch{
   const notice=signal.aborted?"A consulta levou mais de 15 segundos. Atualize o painel para tentar novamente.":"Não foi possível consultar as fontes de planejamento. Atualize o painel para tentar novamente."
   console.warn("[compras/meu-painel] consulta não concluída",{timeout:signal.aborted})
-  return <BuyerThreeMonths months={[]} start={start} status="unavailable" notice={notice}/>
+  return {months:[],notice}
  }
+})
+async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
+ const {months,notice}=await loadBuyerReference(supabase,now)
+ return <BuyerThreeMonths months={months} start={start} status={notice?"unavailable":"ready"} notice={notice}/>
+}
+async function loadWebCommitments(supabase:BuyerClient,start:string):Promise<BuyerCommitment[]|null>{
+ try{
+  const end=addPlanMonths(start,2)
+  const {data,error}=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:start,p_fim:end}).abortSignal(AbortSignal.timeout(8_000))
+  const allowed=new Set([start,addPlanMonths(start,1),end])
+  if(error||!Array.isArray(data)||data.length>=1000||data.some(r=>!r||!allowed.has(r.competencia)))return null
+  return data
+ }catch{return null}
+}
+async function BuyerBalances({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
+ const [{months},commitments]=await Promise.all([loadBuyerReference(supabase,now),loadWebCommitments(supabase,start)])
+ return <BuyerMonthlyBalances start={start} months={months} commitments={commitments}/>
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
  try{

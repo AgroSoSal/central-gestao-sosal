@@ -19,7 +19,7 @@ function session({management=false,editableManagement=false,admin=false,master=t
   const rpc=vi.fn((name:string)=>{
     if(name==="erp_acesso_estado")return Promise.resolve({data:{master,admin_usuarios:admin},error:null})
     if(name==="fn_listar_decisoes_compra")return Promise.resolve({data:[],error:denied?{}:null})
-    if(name==="fn_compras_compromissos_tres_meses")return {abortSignal:()=>Promise.resolve({data:{
+    if(name==="fn_compras_evidencia_vencimentos")return {abortSignal:()=>Promise.resolve({data:{
       siscom_atualizado_em:"2026-12-09T14:37:02Z",rows:[
        {competencia:"2027-01-01",siscom:250,web:50},{competencia:"2027-02-01",siscom:100,web:20},{competencia:"2027-03-01",siscom:0,web:0},
       ],
@@ -103,10 +103,10 @@ describe("portais de compras",()=>{
   if(!block)throw Error("bloco de compromissos gerenciais não foi montado")
   const body=await (block.type as (props:unknown)=>Promise<ReactElement>)(block.props)
   const html=renderToStaticMarkup(body)
-  expect(rpc).toHaveBeenCalledWith("fn_compras_compromissos_tres_meses",{p_inicio:"2027-01-01"})
+  expect(rpc).toHaveBeenCalledWith("fn_compras_evidencia_vencimentos",{p_inicio:"2027-01-01"})
   expect(html.replace(/\u00a0/g," ")).toContain("R$ 300,00")
-  expect(html).toContain("Pedidos web · ainda não vinculados")
-  expect(html).toContain("não são verba disponível nem autorização de compra.")
+  expect(html).toContain("ainda não vinculados ao SISCOM")
+  expect(html).toContain("não é verba disponível nem autorização de compra.")
  })
  it("não expõe atalhos financeiros na administração operacional sem privilégio",async()=>{
   session()

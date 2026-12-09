@@ -105,7 +105,7 @@ async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
  try{
-  const { data, error }=await supabase.rpc("fn_compras_compromissos_tres_meses",{p_inicio:month}).abortSignal(AbortSignal.timeout(8_000))
+  const { data, error }=await supabase.rpc("fn_compras_evidencia_vencimentos",{p_inicio:month}).abortSignal(AbortSignal.timeout(8_000))
   return <BuyerOrderProjection start={month} data={error?null:data}/>
  }catch{
   return <BuyerOrderProjection start={month}/>

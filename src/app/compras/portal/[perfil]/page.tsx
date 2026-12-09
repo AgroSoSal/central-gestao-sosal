@@ -6,7 +6,7 @@ import { ArrowRight, ArrowLeft, ShieldCheck } from "lucide-react"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { ComprasLogin } from "@/components/compras/compras-auth"
 import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
-import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
+import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN,PURCHASE_MANAGEMENT } from "@/domains/compras/domain/purchase-portals"
 import { loadOtbSnapshot,otbBuyingWindow } from "@/domains/compras/server/load-otb-snapshot"
 import { PurchaseRefreshButton } from "@/components/compras/purchase-loading"
 import { BuyerThreeMonths } from "@/components/compras/buyer-three-months"
@@ -25,9 +25,12 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(error||!user)return <ComprasLogin configured/>
  const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
  if(authz)return <p role="alert">Acesso restrito ao Master ativo.</p>
- if(perfil==="comprador")return <BuyerOperations/>
  if(perfil==="operador")redirect(PURCHASE_ADMIN+"#operacao")
  const financialAccess=await hasPurchaseFinancialAccess(supabase,user)
+ if(perfil==="comprador"){
+  if(financialAccess)redirect(PURCHASE_MANAGEMENT)
+  return <BuyerOperations/>
+ }
  if(perfil==="administracao")return <Administration financialAccess={financialAccess}/>
  if(!financialAccess)return <main className="erp-surface mx-auto max-w-3xl rounded-2xl p-6">
   <p role="alert" className="font-semibold">Acesso restrito ao perfil gerencial de Compras.</p>
@@ -41,6 +44,10 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <h1 className="mt-2 text-3xl font-bold">Painel gerencial de compras</h1>
   <p className="mt-2 text-sm text-muted-foreground">Acompanhe a projeção para a rede e os pedidos internos que ainda aguardam vínculo no SISCOM.</p>
  </header>
+ <nav aria-label="Operação de compras" className="flex flex-wrap gap-2">
+  {purchasePortals.comprador.links.slice(1).map(([label,href])=><Link key={href} href={href}
+   className="rounded-lg border px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/5">{label}</Link>)}
+ </nav>
  <div className="flex flex-wrap items-center justify-end gap-2">
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
@@ -71,8 +78,8 @@ const adminSections=[
  {id:"parametros",title:"Parâmetros e fontes de dados",description:"Manter premissas, produção própria e entradas complementares.",links:purchasePortals.administracao.links}
 ] as const
 function Administration({financialAccess}:{financialAccess:boolean}){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
- <header className="erp-surface rounded-2xl p-6"><Link href={PURCHASE_ENTRY} className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><ArrowLeft size={15}/> Portal do comprador</Link><p className="mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><ShieldCheck size={16}/> Acesso Master</p><h1 className="mt-2 text-3xl font-bold">Administração de compras</h1><p className="mt-2 text-sm text-muted-foreground">Área reservada para auditoria, parametrização e exceções. O portal operacional não exibe estas etapas do motor de cálculo.</p></header>
- {financialAccess&&<Link href="/compras/portal/gerencial" className="erp-surface flex items-center justify-between gap-3 rounded-xl border p-5 font-bold hover:border-primary"><span>Painel gerencial de compras</span><ArrowRight size={16} aria-hidden/></Link>}
+ <header className="erp-surface rounded-2xl p-6"><Link href={PURCHASE_ENTRY} className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><ArrowLeft size={15}/> Voltar para Compras</Link><p className="mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><ShieldCheck size={16}/> Acesso Master</p><h1 className="mt-2 text-3xl font-bold">Administração de compras</h1><p className="mt-2 text-sm text-muted-foreground">Área reservada para auditoria, parametrização e exceções. O portal operacional não exibe estas etapas do motor de cálculo.</p></header>
+ {financialAccess&&<Link href={PURCHASE_MANAGEMENT} className="erp-surface flex items-center justify-between gap-3 rounded-xl border p-5 font-bold hover:border-primary"><span>Painel gerencial de compras</span><ArrowRight size={16} aria-hidden/></Link>}
  {adminSections.filter(section=>financialAccess||section.id==="operacao").map(section=><details key={section.id} id={section.id} open={section.id==="operacao"} className="erp-surface scroll-mt-6 rounded-xl border p-5"><summary className="cursor-pointer font-bold">{section.title}</summary><p className="mt-2 text-xs text-muted-foreground">{section.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{section.links.filter(([,href])=>financialAccess||href!=="/compras/despesas").map(([label,href,desc])=><Link key={href} href={href} className="rounded-xl border p-4 transition hover:border-primary"><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><ArrowRight size={16} className="shrink-0"/></div><p className="mt-2 text-xs leading-5 text-muted-foreground">{desc}</p></Link>)}</div></details>)}
  <p className="text-xs text-muted-foreground">As permissões existentes do banco não foram alteradas. A organização das telas não concede acesso a novos perfis.</p>
  </main>}

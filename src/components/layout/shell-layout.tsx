@@ -25,9 +25,10 @@ export interface ShellLayoutProps {
   children: React.ReactNode
   className?: string
   allowUserAdmin?: boolean
+  showBuyerShell?: boolean
 }
 
-export function ShellLayout({ children, className, allowUserAdmin = false }: ShellLayoutProps) {
+export function ShellLayout({ children, className, allowUserAdmin = false, showBuyerShell = false }: ShellLayoutProps) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = React.useState(false)
 
@@ -35,7 +36,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
     setMobileOpen((prev) => !prev)
   }, [])
 
-  if(isBuyerPreviewPath(pathname)){
+  if(showBuyerShell && isBuyerPreviewPath(pathname)){
     return <div className="erp-workspace min-h-screen bg-background">
       <header className={cn("border-b border-border bg-background/95 shadow-sm backdrop-blur-xl",
         pathname !== "/compras/novo-pedido" && "sticky top-0 z-30")}>
@@ -46,7 +47,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false }: She
                 <Image src="/brand/sosal-logo.png" alt="Só Sal" width={200} height={200} className="h-full w-full object-contain" />
               </div>
               <div className="border-l border-border pl-3 sm:pl-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">Compras · Acesso Master</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">Compras · Operação</p>
                 <p className="text-base font-bold tracking-tight text-foreground">Portal do Comprador</p>
               </div>
             </div>

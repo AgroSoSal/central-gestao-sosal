@@ -46,8 +46,19 @@ describe("portais de compras",()=>{
   const html=renderToStaticMarkup(view)
   expect(html).toContain("Novo pedido de compra")
   expect(html).not.toMatch(/verba|compromissos internos/i)
-  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra"])
+  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","erp_acesso_estado"])
   expect(loadSnapshot).not.toHaveBeenCalled()
+ })
+ it.each([{admin:true},{management:true}])("redireciona o atalho Meu painel para o gerencial com sessão autorizada %o",async(access)=>{
+  session(access)
+  await expect(portal("comprador")).rejects.toThrow("redirect:/compras/portal/gerencial")
+  expect(loadSnapshot).not.toHaveBeenCalled()
+ })
+ it("mantém a navegação operacional se a permissão gerencial não for comprovada",async()=>{
+  session({editableManagement:true})
+  const html=renderToStaticMarkup(await portal("comprador"))
+  expect(html).toContain("Atalhos do comprador")
+  expect(html).not.toMatch(/verba|compromissos internos/i)
  })
  it("não autoriza abrir o painel financeiro com papel editável pelo próprio usuário",async()=>{
   const rpc=session({editableManagement:true})

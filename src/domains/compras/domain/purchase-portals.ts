@@ -45,3 +45,5 @@ export function isBuyerPreviewPath(path:string){
 
 export const PURCHASE_ENTRY="/compras/portal/comprador"
 export const PURCHASE_ADMIN="/compras/portal/administracao"
+
+export const PURCHASE_MANAGEMENT="/compras/portal/gerencial"

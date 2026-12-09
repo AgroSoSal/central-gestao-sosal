@@ -1,6 +1,4 @@
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
-import { addPlanMonths } from "@/domains/compras/domain/otb-monthly-plan"
-import type { BuyerCommitment } from "@/domains/compras/domain/automatic-purchase-preview"
 import Link from "next/link"
 import { cache, Suspense } from "react"
 import { connection } from "next/server"
@@ -52,7 +50,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
- <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} commitments={null} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart}/></Suspense>
+ <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart}/></Suspense>
  <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart}/></Suspense>
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
@@ -107,24 +105,16 @@ async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;
  const {months,notice}=await loadBuyerReference(supabase,now)
  return <BuyerThreeMonths months={months} start={start} status={notice?"unavailable":"ready"} notice={notice}/>
 }
-async function loadWebCommitments(supabase:BuyerClient,start:string):Promise<BuyerCommitment[]|null>{
+const loadBuyerProjection=cache(async (supabase:BuyerClient,month:string)=>{
  try{
-  const end=addPlanMonths(start,2)
-  const {data,error}=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:start,p_fim:end}).abortSignal(AbortSignal.timeout(8_000))
-  const allowed=new Set([start,addPlanMonths(start,1),end])
-  if(error||!Array.isArray(data)||data.length>=1000||data.some(r=>!r||!allowed.has(r.competencia)))return null
-  return data
+  const {data,error}=await supabase.rpc("fn_compras_evidencia_vencimentos",{p_inicio:month}).abortSignal(AbortSignal.timeout(8_000))
+  return error?null:data
  }catch{return null}
-}
+})
 async function BuyerBalances({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
- const [{months},commitments]=await Promise.all([loadBuyerReference(supabase,now),loadWebCommitments(supabase,start)])
- return <BuyerMonthlyBalances start={start} months={months} commitments={commitments}/>
+ const [{months},projection]=await Promise.all([loadBuyerReference(supabase,now),loadBuyerProjection(supabase,start)])
+ return <BuyerMonthlyBalances start={start} months={months} projection={projection}/>
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
- try{
-  const { data, error }=await supabase.rpc("fn_compras_evidencia_vencimentos",{p_inicio:month}).abortSignal(AbortSignal.timeout(8_000))
-  return <BuyerOrderProjection start={month} data={error?null:data}/>
- }catch{
-  return <BuyerOrderProjection start={month}/>
- }
+ return <BuyerOrderProjection start={month} data={await loadBuyerProjection(supabase,month)}/>
 }

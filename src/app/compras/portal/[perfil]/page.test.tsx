@@ -95,14 +95,15 @@ describe("portais de compras",()=>{
   expect(html).toContain("Acesso restrito ao perfil gerencial de Compras.")
   expect(loadSnapshot).not.toHaveBeenCalled()
  })
- it("consulta compromissos web das três competências somente no painel gerencial",async()=>{
+ it("usa a agenda de vencimentos SISCOM e Web para os cartões gerenciais",async()=>{
   const rpc=session({admin:true})
   const page=await portal("gerencial")
   const {children:sections}=page.props as {children:ReactElement<{children?:ReactElement}>[]}
   const block=sections.at(-3)?.props.children
   if(!block)throw Error("cartões de saldo não foram montados")
   await (block.type as (props:unknown)=>Promise<ReactElement>)(block.props)
-  expect(rpc).toHaveBeenCalledWith("fn_gestao_pedido_interno_compromissos",{p_inicio:"2027-01-01",p_fim:"2027-03-01"})
+  expect(rpc).toHaveBeenCalledWith("fn_compras_evidencia_vencimentos",{p_inicio:"2027-01-01"})
+  expect(rpc.mock.calls.map(([name])=>name)).not.toContain("fn_gestao_pedido_interno_compromissos")
  })
  it("consulta a projeção SISCOM e web apenas no gerencial, usando o mesmo mês inicial",async()=>{
   const rpc=session({admin:true})

@@ -60,8 +60,7 @@ function EvidenceCell({ amount, evidence, origin, loading }: {
   </td>
 }
 
-export function BuyerOrderProjection({ start, data, loading = false }: { start: string; data?: unknown; loading?: boolean }) {
-  if (!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start)) return <p role="status">Competência de compra indisponível.</p>
+export function readBuyerOrderProjection(start: string, data: unknown) {
   const source = record(data)
   const stamp = typeof source?.siscom_atualizado_em === "string" ? new Date(source.siscom_atualizado_em) : null
   const hasSiscom = !!stamp && Number.isFinite(stamp.getTime())
@@ -75,6 +74,12 @@ export function BuyerOrderProjection({ start, data, loading = false }: { start: 
     return { key, label: monthLabel.format(new Date(key + "T12:00:00Z")), siscom, web, siscomEvidence:orderEvidence(row,"siscom"), webEvidence:orderEvidence(row,"web"),
       total: siscom === null || web === null ? null : siscom + web }
   })
+  return {months,hasSiscom,stamp}
+}
+
+export function BuyerOrderProjection({ start, data, loading = false }: { start: string; data?: unknown; loading?: boolean }) {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start)) return <p role="status">Competência de compra indisponível.</p>
+  const {months,hasSiscom,stamp} = readBuyerOrderProjection(start,data)
   const display = (value: number | null) => value === null
     ? <span className="text-xs font-normal text-muted-foreground">{loading ? "—" : "Indisponível"}</span>
     : money.format(value / 100)

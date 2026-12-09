@@ -13,6 +13,7 @@ export async function boundedOtbQueries<T extends readonly (()=>PromiseLike<unkn
 /** No painel gerencial, preencher cada vaga assim que abre, sem aumentar o teto. */
 export async function prioritizedOtbQueries<T extends readonly (()=>PromiseLike<unknown>)[]>(
  queries:T, limit:2|3, priority:readonly number[], signal?:AbortSignal,
+ onRead?:(index:number,state:"start"|"finish")=>void,
 ):Promise<{[K in keyof T]:Awaited<ReturnType<T[K]>>}>{
  const order=[...new Set([...priority,...queries.map((_,index)=>index)])]
  const result:unknown[]=new Array(queries.length)
@@ -23,7 +24,8 @@ export async function prioritizedOtbQueries<T extends readonly (()=>PromiseLike<
    while(!stopped&&next<order.length){
     signal?.throwIfAborted()
     const index=order[next++]
-    result[index]=await queries[index]()
+    onRead?.(index,"start")
+    try{result[index]=await queries[index]()}finally{onRead?.(index,"finish")}
    }
   }catch(error){
    stopped=true

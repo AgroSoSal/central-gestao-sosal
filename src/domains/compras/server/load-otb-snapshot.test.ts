@@ -20,7 +20,10 @@ describe("leitura da OTB no Meu painel",()=>{
  })
  it("vincula as consultas essenciais ao prazo e não dispara auditorias que o portal não mostra",async()=>{
   const o=mockClient(),controller=new AbortController()
-  const snapshot=await loadOtbSnapshot(o.client,{view:"buyer",now,signal:controller.signal})
+  const onRead=vi.fn()
+  const snapshot=await loadOtbSnapshot(o.client,{view:"buyer",now,signal:controller.signal,onRead})
+  expect(onRead.mock.calls.slice(0,3)).toEqual([["agenda semanal","start"],["posição de estoque","start"],["premissas observadas","start"]])
+  expect(onRead).toHaveBeenCalledWith("agenda semanal","finish")
   expect(snapshot.automaticReference.state).toBe("indisponivel")
   expect(o.requests.slice(0,3)).toEqual(["fn_compras_agenda_26s_2314","fn_otb_posicao_subgrupos","fn_gestao_otb_premissas_observadas"])
   expect(o.requests).toContain("fn_otb_carteira_subgrupos_238")

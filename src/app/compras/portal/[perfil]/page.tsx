@@ -85,19 +85,32 @@ function Administration({financialAccess}:{financialAccess:boolean}){return <mai
 type BuyerClient=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date)=>{
  const signal=AbortSignal.timeout(15_000)
+ const started=performance.now()
+ const reads=new Map<string,{start:number;end?:number}>()
+ const onRead=(source:string,state:"start"|"finish")=>{
+  if(state==="start"){reads.set(source,{start:performance.now()});return}
+  const read=reads.get(source)
+  if(read)read.end=performance.now()
+ }
+ const timings=()=>[...reads].map(([source,read])=>({
+  source,ms:Math.round((read.end??performance.now())-read.start),pending:read.end===undefined,
+ })).filter(read=>read.pending||read.ms>=500).sort((a,b)=>b.ms-a.ms)
  try{
-  const snapshot=await loadOtbSnapshot(supabase,{view:"buyer",signal,now})
+  const snapshot=await loadOtbSnapshot(supabase,{view:"buyer",signal,now,onRead})
   const ref=snapshot.automaticReference
-  if(ref.state==="referencia_parcial")return {months:ref.result.months}
+  if(ref.state==="referencia_parcial"){
+   console.info("[compras/meu-painel] consulta concluída",{ms:Math.round(performance.now()-started)})
+   return {months:ref.result.months}
+  }
   const sourceDetail=snapshot.forecast.state==="indisponivel"?snapshot.forecast.reasons[0]:
    snapshot.subgroupPreview?.state==="indisponivel"?snapshot.subgroupPreview.reason:undefined
   const failed=snapshot.buyerSourceFailures.slice(0,3).map(f=>f.label)
   const notice=[ref.reason,sourceDetail!==ref.reason?sourceDetail:undefined,failed.length?("Consultas sem resposta válida: "+failed.join(", ")+"."):undefined].filter(Boolean).join(" ")
-  console.warn("[compras/meu-painel] projeção indisponível",{base:snapshot.todayISO,reason:ref.reason,sourceDetail,sources:snapshot.buyerSourceFailures})
+  console.warn("[compras/meu-painel] projeção indisponível",{base:snapshot.todayISO,reason:ref.reason,sourceDetail,sources:snapshot.buyerSourceFailures,timings:timings()})
   return {months:[],notice}
  }catch{
   const notice=signal.aborted?"A consulta levou mais de 15 segundos. Atualize o painel para tentar novamente.":"Não foi possível consultar as fontes de planejamento. Atualize o painel para tentar novamente."
-  console.warn("[compras/meu-painel] consulta não concluída",{timeout:signal.aborted})
+  console.warn("[compras/meu-painel] consulta não concluída",{timeout:signal.aborted,ms:Math.round(performance.now()-started),timings:timings()})
   return {months:[],notice}
  }
 })

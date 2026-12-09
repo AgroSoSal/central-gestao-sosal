@@ -42,7 +42,7 @@ export function otbBuyingWindow(now=new Date()){
 }
 
 type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
-type SnapshotOptions={view?:"buyer";signal?:AbortSignal;now?:Date}
+type SnapshotOptions={view?:"buyer";signal?:AbortSignal;now?:Date;onRead?:(source:string,state:"start"|"finish")=>void}
 const skipped=()=>Promise.resolve({data:null,error:null})
 
 /** A regra fixa dispensa a leitura remota; recorte misto mantém a validação completa. */
@@ -103,8 +103,14 @@ export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}
   // Ordem por custo observado (agenda semanal, estoque, premissas, histórico,
   // sazonalidade, agenda mensal, ABC, carteira), mantendo três vagas no máximo.
   const buyerPriority=[5,2,19,1,20,6,21,11] as const
+  const buyerSources=[
+    "resumo","histórico mensal","posição de estoque","configuração","posição de caixa",
+    "agenda semanal","agenda mensal","recebíveis recuperáveis","estoque consignado","homologação",
+    "rascunhos","carteira por subgrupo","vendas casadas","vencimentos de pedidos","auditoria de títulos",
+    "planejamento mensal","metas","contas vencidas","versões financeiras","premissas observadas","sazonalidade","curva ABC",
+  ] as const
   const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions, observedPremises, buyerSeasonal, buyerAbc] = await (isBuyer
-    ?prioritizedOtbQueries(reads,3,buyerPriority,options.signal)
+    ?prioritizedOtbQueries(reads,3,buyerPriority,options.signal,(index,state)=>options.onRead?.(buyerSources[index],state))
     :boundedOtbQueries(reads,2))
   options.signal?.throwIfAborted()
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)

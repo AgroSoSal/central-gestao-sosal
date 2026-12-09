@@ -14,17 +14,22 @@ export function needDates(){
  return {base,month:new Date(Date.UTC(y,m,1)).toISOString().slice(0,10)}
 }
 // The branch board also checks the network for transfer suggestions.
-const readSharedPlanSources=cache((client:Client,base:string)=>Promise.all([
- client.rpc("fn_otb_posicao_subgrupos",{p_data_base:base}),
- client.rpc("fn_otb_abc_previsao_237",{p_data_base:base}),
- client.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:base}),
+const withDeadline=<T extends {abortSignal(signal:AbortSignal):T}>(read:T,signal?:AbortSignal)=>signal?read.abortSignal(signal):read
+const readSharedPlanSources=cache((client:Client,base:string,signal?:AbortSignal)=>Promise.all([
+ withDeadline(client.rpc("fn_otb_posicao_subgrupos",{p_data_base:base}),signal),
+ withDeadline(client.rpc("fn_otb_abc_previsao_237",{p_data_base:base}),signal),
+ withDeadline(client.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:base}),signal),
 ]))
+export const readPurchaseNeedsRaw=(client:Client,branch:string,base:string,codes:string[]|null)=>
+ client.rpc("fn_compras_carteira_necessidades",{p_filial:branch,p_data_base:base,p_codigos:codes})
+
 /** Mesmo plano DDE de Atendimento e OTB; não extrapola acordos da planilha. */
-export async function loadPurchaseNeeds(client:Client,branch:string,base:string,month:string,codes:string[]|null=null){
+export async function loadPurchaseNeeds(client:Client,branch:string,base:string,month:string,codes:string[]|null=null,rawResult?:Awaited<ReturnType<typeof readPurchaseNeedsRaw>>,signal?:AbortSignal){
  const [raw,[position,abc,orders]]=await Promise.all([
-  client.rpc("fn_compras_carteira_necessidades",{p_filial:branch,p_data_base:base,p_codigos:codes}),
-  readSharedPlanSources(client,base),
+  rawResult??withDeadline(readPurchaseNeedsRaw(client,branch,base,codes),signal),
+  readSharedPlanSources(client,base,signal),
  ])
+ signal?.throwIfAborted()
  const coverage=describePurchaseCoverage(raw.data,raw.error,base,branch)
  const partial=()=>readPartialPurchaseRuptures(raw.data,raw.error,base,branch)
  const source=readNeedSource(raw.data,raw.error,base,branch)
@@ -45,7 +50,8 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
  const strict=stockPlanMonths2314.some(m=>m===month)
  const legacy=new Map<string,number>()
  if(!strict){
-  const res=await client.rpc("fn_compras_plano_estoque_237",{p_busca:null,p_competencia:month,p_pagina:1,p_tamanho:100})
+  const res=await withDeadline(client.rpc("fn_compras_plano_estoque_237",{p_busca:null,p_competencia:month,p_pagina:1,p_tamanho:100}),signal)
+  signal?.throwIfAborted()
   if(!res.error&&Array.isArray(res.data)&&res.data.length===Number(res.data[0]?.total_itens))for(const r of res.data){
    if(typeof r.grupo_subgrupo==="string"&&r.competencia===month&&r.dde_meta!==null&&Number.isFinite(Number(r.dde_meta))&&Number(r.dde_meta)>=0)legacy.set(r.grupo_subgrupo,Number(r.dde_meta))
   }

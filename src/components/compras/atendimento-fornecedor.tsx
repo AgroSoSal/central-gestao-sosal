@@ -34,7 +34,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; catalogSearchSubmitted?:boolean }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -55,7 +55,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,catalogSearchSubmitted=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -96,7 +96,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [carrier,setCarrier] = useState("")
   const [address,setAddress] = useState("")
   const [taxNotes,setTaxNotes] = useState("")
-  const searchPanel = useRef<HTMLDetailsElement>(null)
   const qtyInputs = useRef(new Map<string,HTMLInputElement>())
   const [inspectedCode, setInspectedCode] = useState<string | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<{
@@ -116,7 +115,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   function addProduct(product: AttendanceProduct) {
     if (!isPurchaseCatalogMerchandise(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
     setInspectedCode(product.produto_cod)
-    if (searchPanel.current) searchPanel.current.open = false
     requestAnimationFrame(() => {
       const field = qtyInputs.current.get(product.produto_cod)
       field?.focus()
@@ -499,7 +497,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Valor negociado</p><p className="mt-2 text-2xl font-bold text-cyan-200">{money.format(amount)}</p><p className="mt-1 text-[11px] text-slate-500">Não equivale a verba autorizada</p></div>
     </div>}
     <div className="erp-surface rounded-2xl p-5">
-      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-300"><Calculator size={16} className="text-cyan-300"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</div>
+      <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Calculator size={16} className="text-primary"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</h2>
       {orderEntry ? <div className="mt-3 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {supplierField}{buyerField}{termsField}
@@ -512,20 +510,20 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="text-xs text-slate-400">Entrega prevista<p className="mt-3">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
           <div className="text-xs text-slate-400">Condição aplicada<p className="mt-3">{termos || "—"}</p></div>
         </div>
-        <details className="border-t pt-3 text-sm"><summary className="cursor-pointer font-semibold">Condições comerciais e transporte</summary>
+        <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-condicoes"><h3 id="novo-pedido-condicoes" className="text-sm font-semibold text-foreground">Condições comerciais e transporte</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {discountField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{shippingField}
             <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
             <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
             <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>
           </div>
-        </details>
-        <details className="border-t pt-3 text-sm"><summary className="cursor-pointer font-semibold">Observações e informações fiscais</summary>
+        </section>
+        <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-observacoes"><h3 id="novo-pedido-observacoes" className="text-sm font-semibold text-foreground">Observações e informações fiscais</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
             <label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label>
           </div>
-        </details>
+        </section>
       </div> : <div className="mt-4 grid gap-4 sm:grid-cols-3">
         {supplierField}{buyerField}{discountField}{deliveryDaysField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{termsField}{shippingField}{deliveryDateField}
       </div>}
@@ -533,11 +531,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </div>
     {orderEntry&&selectedSupplier&&<SupplierCatalogSection key={branch+":"+selectedSupplier.codigo} branch={branch} supplier={selectedSupplier} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
     {orderEntry ? <>
-      <details ref={searchPanel} open={catalogSearchSubmitted || undefined} className="erp-surface rounded-2xl p-5">
-        <summary className="cursor-pointer text-sm font-bold">Adicionar produto</summary>
+      <section className="erp-surface rounded-2xl p-5" aria-labelledby="novo-pedido-adicionar-produto">
+        <h2 id="novo-pedido-adicionar-produto" className="text-sm font-bold text-foreground">Adicionar produto</h2>
         <div className="mt-4"><PurchaseCatalogAutocomplete branch={branch} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
-        <details open={catalogSearchSubmitted || undefined} className="mt-4 border-t border-border pt-3">
-         <summary className="cursor-pointer text-xs font-semibold">Consulta completa do catálogo</summary>
+        <section className="mt-4 border-t border-border pt-4" aria-labelledby="novo-pedido-catalogo">
+         <h3 id="novo-pedido-catalogo" className="text-sm font-semibold text-foreground">Consulta completa do catálogo</h3>
          <div className="mt-3">{catalogSearch}</div>
       {products.length > 0 && <section className="erp-surface rounded-2xl p-5 sm:p-6">
         <h2 className="text-lg font-bold text-white">Resultados do catálogo</h2>
@@ -560,8 +558,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           })}
         </ul>
       </section>}
-        </details>
-      </details>
+        </section>
+      </section>
       <section className="erp-surface overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-white">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>
@@ -570,7 +568,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <p className="text-xl font-bold tabular-nums text-cyan-200">{invalid ? "—" : money.format(amount)}</p>
           </div>
         </div>
-        {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Use Adicionar produto para incluir o primeiro item.</p> :
+        {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Busque um produto acima para incluir o primeiro item.</p> :
           <div className="grid xl:grid-cols-[minmax(0,1fr)_13rem]">
           <div className="overflow-x-auto">
             <table className="erp-table w-full min-w-[680px] text-left text-xs">
@@ -683,7 +681,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">Decisão automática · simulação OTB</h3><p className="mt-1 text-xs text-muted-foreground">Verba calculada do comprador (85%), giro e caixa por vencimento. Sem autorização nem reserva financeira.</p></div><span className="rounded-lg border px-3 py-2 text-sm font-bold">{autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia · regra não atendida":"Exige análise · dados pendentes"}</span></div>
           {decisionReference&&<><p className="text-xs text-muted-foreground">Competência {decisionReference.month.slice(0,7)} · valores indicativos, não homologados</p><div className="overflow-x-auto"><table className="erp-table w-full min-w-[640px] text-xs"><thead><tr>{["Linha","Verba comprador","Compromissos web","Saldo indicativo","Pedido","Após pedido"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{decisionReference.lines.filter(l=>testLines.includes(l.line)).map(l=><tr key={l.line}><td className="p-2">{l.line}</td>{[l.budget,l.committed,l.available,lineSpent(l.line),l.available-lineSpent(l.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div></>}
           <div className="grid gap-2">{autoDecision.checks.validacoes.map(c=><p key={c.celula} className="rounded-lg border p-3 text-xs"><strong>{c.celula} · {c.estado==="ok"?"Atende":c.estado==="erro"?"Não atende":c.estado==="pendente"?"Pendente":"Não se aplica"}</strong> — {c.texto}</p>)}</div>
-          <details className="text-xs"><summary className="cursor-pointer font-semibold">Cobertura estimada por produto (venda histórica de 90 dias)</summary><div className="mt-2 overflow-x-auto"><table className="erp-table w-full min-w-[520px]"><thead><tr>{["Produto","DDE atual + pedidos","DDE após compra","DDE meta"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{chosen.map(x=>{const before=x.sales!==null&&x.sales>0&&x.stock!==null&&x.pending!==null?(x.stock+x.pending)/x.sales:null;return <tr key={x.p.produto_cod}><td className="p-2">{x.p.produto_cod}</td><td className="p-2">{before===null?"—":qtyFmt.format(before)}</td><td className="p-2">{before===null||!x.sales?"—":qtyFmt.format(before+x.qty/x.sales)}</td><td className="p-2">{x.target??"—"}</td></tr>})}</tbody></table></div><p className="mt-2 text-muted-foreground">Indicador consultivo; não cria uma regra adicional de bloqueio sem homologação.</p></details>
+          <div className="text-xs"><h4 className="font-semibold">Cobertura estimada por produto (venda histórica de 90 dias)</h4><div className="mt-2 overflow-x-auto"><table className="erp-table w-full min-w-[520px]"><thead><tr>{["Produto","DDE atual + pedidos","DDE após compra","DDE meta"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{chosen.map(x=>{const before=x.sales!==null&&x.sales>0&&x.stock!==null&&x.pending!==null?(x.stock+x.pending)/x.sales:null;return <tr key={x.p.produto_cod}><td className="p-2">{x.p.produto_cod}</td><td className="p-2">{before===null?"—":qtyFmt.format(before)}</td><td className="p-2">{before===null||!x.sales?"—":qtyFmt.format(before+x.qty/x.sales)}</td><td className="p-2">{x.target??"—"}</td></tr>})}</tbody></table></div><p className="mt-2 text-muted-foreground">Indicador consultivo; não cria uma regra adicional de bloqueio sem homologação.</p></div>
           {autoDecision.warnings.length>0&&<div className="space-y-1 text-xs text-amber-500">{autoDecision.warnings.map(w=><p key={w}>{w}</p>)}</div>}
           <p className="text-xs text-muted-foreground">A aprovação real permanece manual. A simulação não impede registrar o pedido.</p>
         </section>}

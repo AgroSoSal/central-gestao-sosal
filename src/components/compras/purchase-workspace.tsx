@@ -152,7 +152,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
       <NovoPedidoHeader key={filial} branch={filial} branches={filiais.map((code, i) => ({ code, name: nomes[i] }))} />
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor key={filial} orderEntry catalogSearchSubmitted={busca.length>=2} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
+      <AtendimentoFornecedor key={filial} orderEntry showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
         <PurchaseQueryForm action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="filial" value={filial} />
           <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">

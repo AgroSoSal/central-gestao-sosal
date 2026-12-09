@@ -9,6 +9,7 @@ import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN,PURCHASE_MANAGEMENT } from "@/domains/compras/domain/purchase-portals"
 import { loadOtbSnapshot,otbBuyingWindow } from "@/domains/compras/server/load-otb-snapshot"
 import { PurchaseRefreshButton } from "@/components/compras/purchase-loading"
+import { BuyerOrderProjection } from "@/components/compras/buyer-order-projection"
 import { BuyerThreeMonths } from "@/components/compras/buyer-three-months"
 import { hasPurchaseFinancialAccess } from "@/domains/compras/server/purchase-financial-access"
 
@@ -53,7 +54,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
  <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart}/></Suspense>
- <Suspense fallback={<p role="status" className="erp-surface rounded-xl p-4 text-sm text-muted-foreground">Consultando compromissos internos…</p>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
+ <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
 }
 function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
@@ -103,17 +104,10 @@ async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;
  }
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
- let total:number|null=null
  try{
-  const r=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:month,p_fim:month}).abortSignal(AbortSignal.timeout(8_000))
-  const rows=Array.isArray(r.data)?r.data as {valor:number|string|null}[]:null
-  if(!r.error&&rows&&rows.every(x=>x.valor!==null&&String(x.valor).trim()!==""&&Number.isFinite(Number(x.valor))&&Number(x.valor)>=0))total=rows.reduce((sum,x)=>sum+Number(x.valor),0)
- }catch{ /* Falha desta consulta não invalida a projeção da OTB. */ }
- return <section className="erp-surface rounded-xl p-4">
-  <p className="text-xs text-muted-foreground">Compromissos internos ainda não vinculados · competência {month.slice(0,7)}</p>
-  <p className="mt-2 text-xl font-bold">{total===null?"Indisponível":total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>
-  <p className="mt-2 text-xs text-muted-foreground">Soma dos pedidos internos desta competência que ainda aguardam vínculo com o pedido correspondente no SISCOM.</p>
-  {total===0&&<p className="mt-1 text-xs text-muted-foreground">R$ 0,00 indica que a consulta não encontrou valor nessa situação. Pode haver outros pedidos em aberto.</p>}
-  <p className="mt-1 text-xs text-muted-foreground">Esse valor não é verba disponível nem autorização financeira.</p>
- </section>
+  const { data, error }=await supabase.rpc("fn_compras_compromissos_tres_meses",{p_inicio:month}).abortSignal(AbortSignal.timeout(8_000))
+  return <BuyerOrderProjection start={month} data={error?null:data}/>
+ }catch{
+  return <BuyerOrderProjection start={month}/>
+ }
 }

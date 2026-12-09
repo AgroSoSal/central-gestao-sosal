@@ -1,5 +1,6 @@
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
 import Link from "next/link"
+import { unstable_cache } from "next/cache"
 import { cache, Suspense } from "react"
 import { connection } from "next/server"
 import { notFound,redirect } from "next/navigation"
@@ -13,6 +14,8 @@ import { PurchaseRefreshButton } from "@/components/compras/purchase-loading"
 import { BuyerOrderProjection } from "@/components/compras/buyer-order-projection"
 import { BuyerThreeMonths } from "@/components/compras/buyer-three-months"
 import { hasPurchaseFinancialAccess } from "@/domains/compras/server/purchase-financial-access"
+
+import { buyerPanelRevalidateSeconds,makeBuyerPanelReference,readBuyerPanelReference } from "@/domains/compras/server/buyer-panel-reference"
 
 export default function Page({params}:{params:Promise<{perfil:string}>}){
  return <Suspense fallback={<PurchasePageLoading label="Carregando ambiente de trabalho..."/>}><Content params={params}/></Suspense>
@@ -50,8 +53,8 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
- <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart}/></Suspense>
- <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart}/></Suspense>
+ <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
+ <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
 }
@@ -83,7 +86,8 @@ function Administration({financialAccess}:{financialAccess:boolean}){return <mai
  <p className="text-xs text-muted-foreground">As permissões existentes do banco não foram alteradas. A organização das telas não concede acesso a novos perfis.</p>
  </main>}
 type BuyerClient=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
-const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date)=>{
+async function calculateBuyerReference(supabase:BuyerClient,start:string){
+ const now=new Date()
  const signal=AbortSignal.timeout(15_000)
  const started=performance.now()
  const reads=new Map<string,{start:number;end?:number}>()
@@ -99,24 +103,45 @@ const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date)=>{
   const snapshot=await loadOtbSnapshot(supabase,{view:"buyer",signal,now,onRead})
   const ref=snapshot.automaticReference
   if(ref.state==="referencia_parcial"){
+   const result=makeBuyerPanelReference(start,ref.result.months)
    console.info("[compras/meu-painel] consulta concluída",{ms:Math.round(performance.now()-started)})
-   return {months:ref.result.months}
+   return result
   }
   const sourceDetail=snapshot.forecast.state==="indisponivel"?snapshot.forecast.reasons[0]:
    snapshot.subgroupPreview?.state==="indisponivel"?snapshot.subgroupPreview.reason:undefined
   const failed=snapshot.buyerSourceFailures.slice(0,3).map(f=>f.label)
   const notice=[ref.reason,sourceDetail!==ref.reason?sourceDetail:undefined,failed.length?("Consultas sem resposta válida: "+failed.join(", ")+"."):undefined].filter(Boolean).join(" ")
   console.warn("[compras/meu-painel] projeção indisponível",{base:snapshot.todayISO,reason:ref.reason,sourceDetail,sources:snapshot.buyerSourceFailures,timings:timings()})
-  return {months:[],notice}
- }catch{
+  throw new BuyerReferenceUnavailable(notice)
+ }catch(error){
+  if(error instanceof BuyerReferenceUnavailable)throw error
   const notice=signal.aborted?"A consulta levou mais de 15 segundos. Atualize o painel para tentar novamente.":"Não foi possível consultar as fontes de planejamento. Atualize o painel para tentar novamente."
   console.warn("[compras/meu-painel] consulta não concluída",{timeout:signal.aborted,ms:Math.round(performance.now()-started),timings:timings()})
-  return {months:[],notice}
+  throw new BuyerReferenceUnavailable(notice)
+ }
+}
+class BuyerReferenceUnavailable extends Error {}
+
+type BuyerReferenceProps={supabase:BuyerClient;now:Date;start:string;userId:string}
+const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date,start:string,userId:string)=>{
+ // The verified Master/management gates above run for every request. Keep
+ // results isolated by authenticated user, environment and projection horizon.
+ // Throw on refresh failure: Next keeps the previous successful cache entry.
+ const read=unstable_cache(()=>calculateBuyerReference(supabase,start),
+  ["compras-otb-ultima-projecao-v1",process.env.VERCEL_ENV??"local",userId,start],
+  {revalidate:buyerPanelRevalidateSeconds})
+ try{
+  const entry=readBuyerPanelReference(await read(),start)
+  if(!entry)return {months:[],notice:"O último cálculo válido tem mais de 48 horas. A atualização foi acionada; aguarde e recarregue."}
+  const isPrevious=now.getTime()-Date.parse(entry.calculatedAt)>=buyerPanelRevalidateSeconds*1000
+  return {months:entry.months,calculatedAt:entry.calculatedAt,isPrevious}
+ }catch(error){
+  return {months:[],notice:error instanceof BuyerReferenceUnavailable?error.message:"Não foi possível consultar a OTB agora."}
  }
 })
-async function BuyerSummary({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
- const {months,notice}=await loadBuyerReference(supabase,now)
- return <BuyerThreeMonths months={months} start={start} status={notice?"unavailable":"ready"} notice={notice}/>
+async function BuyerSummary({supabase,now,start,userId}:BuyerReferenceProps){
+ const {months,notice,calculatedAt,isPrevious}=await loadBuyerReference(supabase,now,start,userId)
+ return <BuyerThreeMonths months={months} start={start} status={notice?"unavailable":"ready"} notice={notice} freshness={calculatedAt?{calculatedAt,isPrevious}:undefined}/>
 }
 const loadBuyerProjection=cache(async (supabase:BuyerClient,month:string)=>{
  try{
@@ -124,9 +149,9 @@ const loadBuyerProjection=cache(async (supabase:BuyerClient,month:string)=>{
   return error?null:data
  }catch{return null}
 })
-async function BuyerBalances({supabase,now,start}:{supabase:BuyerClient;now:Date;start:string}){
- const [{months},projection]=await Promise.all([loadBuyerReference(supabase,now),loadBuyerProjection(supabase,start)])
- return <BuyerMonthlyBalances start={start} months={months} projection={projection}/>
+async function BuyerBalances({supabase,now,start,userId}:BuyerReferenceProps){
+ const [{months,calculatedAt,isPrevious},projection]=await Promise.all([loadBuyerReference(supabase,now,start,userId),loadBuyerProjection(supabase,start)])
+ return <BuyerMonthlyBalances start={start} months={months} projection={projection} freshness={calculatedAt?{calculatedAt,isPrevious}:undefined}/>
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
  return <BuyerOrderProjection start={month} data={await loadBuyerProjection(supabase,month)}/>

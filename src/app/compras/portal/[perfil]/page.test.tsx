@@ -2,10 +2,22 @@ import type {ReactElement} from "react"
 import {renderToStaticMarkup} from "react-dom/server"
 import {beforeEach,describe,expect,it,vi} from "vitest"
 import Page from "./page"
+import {calculateOtb} from "@/domains/compras/domain/otb-calculation"
 
-const {createClient,loadSnapshot,redirect} = vi.hoisted(() => ({
-  createClient:vi.fn(),loadSnapshot:vi.fn(),redirect:vi.fn((href:string)=>{throw Error("redirect:"+href)}),
+const {createClient,loadSnapshot,redirect,storedReference} = vi.hoisted(() => ({
+  storedReference:new Map<string,unknown>(),createClient:vi.fn(),loadSnapshot:vi.fn(),redirect:vi.fn((href:string)=>{throw Error("redirect:"+href)}),
 }))
+vi.mock("next/cache",()=>({unstable_cache:(callback:()=>Promise<unknown>,key:string[])=>async()=>{
+  const entry=JSON.stringify(key)
+  try{
+   const value=await callback()
+   storedReference.set(entry,value)
+   return value
+  }catch(error){
+   if(storedReference.has(entry))return storedReference.get(entry)
+   throw error
+  }
+}}))
 vi.mock("next/server",()=>({connection:async()=>{}}))
 vi.mock("next/navigation",()=>({notFound:()=>{throw Error("not found")},redirect}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:createClient}))
@@ -15,7 +27,7 @@ vi.mock("@/domains/compras/server/load-otb-snapshot",()=>({
   otbBuyingWindow:()=>({purchaseStart:"2027-01-01"}),
 }))
 
-function session({management=false,editableManagement=false,admin=false,master=true,denied=false}:{management?:boolean;editableManagement?:boolean;admin?:boolean;master?:boolean;denied?:boolean}={}){
+function session({management=false,editableManagement=false,admin=false,master=true,denied=false,userId="user-synthetic"}:{management?:boolean;editableManagement?:boolean;admin?:boolean;master?:boolean;denied?:boolean;userId?:string}={}){
   const rpc=vi.fn((name:string)=>{
     if(name==="erp_acesso_estado")return Promise.resolve({data:{master,admin_usuarios:admin},error:null})
     if(name==="fn_listar_decisoes_compra")return Promise.resolve({data:[],error:denied?{}:null})
@@ -28,6 +40,7 @@ function session({management=false,editableManagement=false,admin=false,master=t
   })
   createClient.mockResolvedValue({
     auth:{getUser:vi.fn().mockResolvedValue({data:{user:{
+      id:userId,
       app_metadata:{compras_role:management?"gerencial":"comprador"},
       user_metadata:{compras_role:editableManagement?"gerencial":"comprador"},
     }},error:null})},
@@ -43,6 +56,7 @@ async function portal(perfil:string){
 describe("portais de compras",()=>{
  beforeEach(()=>{
   vi.clearAllMocks()
+  storedReference.clear()
   loadSnapshot.mockResolvedValue({automaticReference:{state:"referencia_parcial",result:{months:[]}}})
  })
  it("abre o painel operacional sem preparar nenhum dos blocos financeiros",async()=>{
@@ -104,6 +118,33 @@ describe("portais de compras",()=>{
   await (block.type as (props:unknown)=>Promise<ReactElement>)(block.props)
   expect(rpc).toHaveBeenCalledWith("fn_compras_evidencia_vencimentos",{p_inicio:"2027-01-01"})
   expect(rpc.mock.calls.map(([name])=>name)).not.toContain("fn_gestao_pedido_interno_compromissos")
+ })
+ it("mantém os saldos quando a OTB falha após um cálculo válido, sem reaproveitar entre usuários",async()=>{
+  const months=calculateOtb({source:"QA",baseDate:"2026-12-09",months:["2027-01-01","2027-02-01","2027-03-01"],cashCaps:[10000,10000,10000],mpNeeds:[0,0,0],buyerShare:0.85,subgroups:[1,2,3,4].map(i=>({line:"Linha "+i,name:"Grupo "+i,kind:"S",openingStock:1000,priorOrders:0,forecastCost:[1000,1000,1000],targetStock:[1000,1000,1000],curveAShare:1,alreadyRecorded:[0,0,0],tiedSalesApproved:[0,0,0]}))}).months
+  async function balanceHtml(){
+   const page=await portal("gerencial")
+   const {children:sections}=page.props as {children:ReactElement<{children?:ReactElement}>[]}
+   const block=sections.at(-3)?.props.children
+   if(!block)throw Error("cartões de saldo não foram montados")
+   return renderToStaticMarkup(await (block.type as (props:unknown)=>Promise<ReactElement>)(block.props))
+  }
+  try{
+   vi.setSystemTime(new Date("2026-12-09T19:00:00Z"))
+   session({admin:true})
+   loadSnapshot.mockResolvedValueOnce({automaticReference:{state:"referencia_parcial",result:{months}}})
+   expect(await balanceHtml()).toContain("OTB calculada em")
+   vi.setSystemTime(new Date("2026-12-09T19:14:00Z"))
+   loadSnapshot.mockRejectedValueOnce(Error("timeout simulado"))
+   const previous=await balanceHtml()
+   expect(previous).toContain("Último cálculo válido da OTB")
+   expect(previous).toContain("09/12/2026")
+   expect(previous).not.toContain("Indisponível")
+   session({admin:true,userId:"outro-usuario"})
+   loadSnapshot.mockRejectedValueOnce(Error("timeout simulado"))
+   const withoutCache=await balanceHtml()
+   expect(withoutCache).toContain("Indisponível")
+   expect(withoutCache).not.toContain("Último cálculo válido da OTB")
+  }finally{vi.useRealTimers()}
  })
  it("consulta a projeção SISCOM e web apenas no gerencial, usando o mesmo mês inicial",async()=>{
   const rpc=session({admin:true})

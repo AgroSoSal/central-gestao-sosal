@@ -3,13 +3,15 @@ import {buyerBudgetForMonth238} from "@/domains/compras/domain/automatic-purchas
 import type {OtbMonth} from "@/domains/compras/domain/otb-calculation"
 import {addPlanMonths} from "@/domains/compras/domain/otb-monthly-plan"
 
+import {BuyerOtbFreshnessNotice,type BuyerOtbFreshness} from "./buyer-otb-freshness"
+
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const monthsPt=new Intl.DateTimeFormat("pt-BR",{month:"short",year:"numeric",timeZone:"UTC"})
 const lines=[
  ["Linha 1","Nutrição"],["Linha 2","Saúde"],["Linha 3","Outros"],["Linha 4","Pastagem"],
 ] as const
 
-export function BuyerThreeMonths({months,start=months[0]?.month,status="ready",notice}:{months:readonly OtbMonth[];start?:string;status?:"ready"|"loading"|"unavailable";notice?:string}){
+export function BuyerThreeMonths({months,start=months[0]?.month,status="ready",notice,freshness}:{months:readonly OtbMonth[];start?:string;status?:"ready"|"loading"|"unavailable";notice?:string;freshness?:BuyerOtbFreshness}){
  if(!start||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start))return <p role="status">Competência de compra indisponível.</p>
  const projection=Array.from({length:3},(_,i)=>{
   const key=addPlanMonths(start,i)
@@ -22,6 +24,7 @@ export function BuyerThreeMonths({months,start=months[0]?.month,status="ready",n
  return <section className="erp-surface rounded-2xl p-5 sm:p-6" aria-labelledby="buyer-projection-title">
   <h2 id="buyer-projection-title" className="text-lg font-bold">Verba indicativa do comprador</h2>
   <p className="mt-1 text-sm text-muted-foreground">Projeção dos próximos três meses, por linha.</p>
+  {freshness&&<BuyerOtbFreshnessNotice {...freshness}/>}
   {status==="loading"&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden/>Calculando verba indicativa…</p>}
   {status==="unavailable"&&<p role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground"><strong>Verba indisponível. </strong>{notice}</p>}
   <div className="mt-4 overflow-x-auto rounded-xl border" role="region" aria-label="Comparação da verba por mês" tabIndex={0}>

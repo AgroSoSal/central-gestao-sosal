@@ -1,6 +1,7 @@
 import { CalendarDays, CircleAlert } from "lucide-react"
 import { buyerBudgetForMonth238 } from "@/domains/compras/domain/automatic-purchase-preview"
 import type { OtbMonth } from "@/domains/compras/domain/otb-calculation"
+import { BuyerOtbFreshnessNotice, type BuyerOtbFreshness } from "./buyer-otb-freshness"
 import { readBuyerOrderProjection } from "./buyer-order-projection"
 
 const money = new Intl.NumberFormat("pt-BR", { style:"currency", currency:"BRL" })
@@ -90,8 +91,8 @@ function BalanceChart({rows}:{rows:BalanceRow[]}) {
 }
 
 
-export function BuyerMonthlyBalances({start,months,projection,loading=false}:{
-  start:string; months:readonly OtbMonth[]; projection?:unknown; loading?:boolean
+export function BuyerMonthlyBalances({start,months,projection,loading=false,freshness}:{
+  start:string; months:readonly OtbMonth[]; projection?:unknown; loading?:boolean; freshness?:BuyerOtbFreshness
 }) {
   if(!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start))return null
   const rows=readBuyerOrderProjection(start,projection).months.map(due=>({
@@ -104,6 +105,7 @@ export function BuyerMonthlyBalances({start,months,projection,loading=false}:{
       <p className="mt-1 text-sm text-muted-foreground">Saldo projetado = OTB do mês menos os pedidos SISCOM e Web com vencimento no mês.</p>
     </div>
     {loading&&<p role="status" className="text-sm text-muted-foreground">Calculando saldos projetados…</p>}
+    {freshness&&<BuyerOtbFreshnessNotice {...freshness} withOrders/>}
     <BalanceChart rows={rows}/>
     <div className="grid gap-3 md:grid-cols-3">
       {rows.map(r=>{

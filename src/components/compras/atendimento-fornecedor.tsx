@@ -186,14 +186,15 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const primeiro=Number(primeiraParcela)
   const intervalo=Number(intervaloParcelas)
   const prazo=Number(prazoEntrega)
+  const prazoEntregaValido=prazoEntrega.trim()!==""&&Number.isInteger(prazo)&&prazo>=0&&prazo<=365
   const prazoValido=Number.isInteger(qtdParcelas)&&qtdParcelas>=1&&qtdParcelas<=10
     &&Number.isInteger(primeiro)&&primeiro>=0&&primeiro<=3650
     &&Number.isInteger(intervalo)&&intervalo>=0&&intervalo<=3650
-    &&Number.isInteger(prazo)&&prazo>=0&&prazo<=365
+    &&prazoEntregaValido
   const termos=paymentTerms.trim()||(prazoValido?Array.from({length:qtdParcelas},(_,i)=>String(primeiro+i*intervalo)).join("/"):"")
   const chegadaEstimada=(()=>{
     if(deliveryDate)return deliveryDate
-    if(!prazoValido)return null
+    if(!prazoEntregaValido||!validTestDate(baseDate))return null
     const d=new Date(baseDate+"T00:00:00Z")
     d.setUTCDate(d.getUTCDate()+prazo)
     return d.toISOString().slice(0,10)
@@ -429,7 +430,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <input type="number" step="0.01" min="0" max="100" value={discount} onChange={e=>setDiscount(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const deliveryDaysField = <label className="text-xs text-slate-300">Prazo de entrega (dias)
-    <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>setPrazoEntrega(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+    <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>{setPrazoEntrega(e.target.value);if(orderEntry)setDeliveryDate("")}} className="erp-field mt-2 w-full px-3"/>
   </label>
   const installmentsField = <label className="text-xs text-slate-300">Nº de parcelas
     <input type="number" min="1" max="10" value={numeroParcelas} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
@@ -449,7 +450,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </select>
   </label>
   const deliveryDateField = <label className="text-xs text-slate-300">{orderEntry ? "Data prevista de entrega" : "Chegada prevista (opcional)"}
-    <input type="date" value={deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+    <input type="date" value={orderEntry?(chegadaEstimada??""):deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const inspected = entries.find(row => row.p.produto_cod === inspectedCode) ?? entries[0]
 

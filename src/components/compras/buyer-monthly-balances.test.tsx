@@ -2,7 +2,7 @@ import {renderToStaticMarkup} from "react-dom/server"
 import {describe,expect,it} from "vitest"
 import {calculateOtb} from "@/domains/compras/domain/otb-calculation"
 import {buyerBudgetForMonth238} from "@/domains/compras/domain/automatic-purchase-preview"
-import {BuyerMonthlyBalances, monthlyBuyerBalance} from "./buyer-monthly-balances"
+import {BuyerMonthlyBalances, monthlyBuyerBalance, balanceChartScale} from "./buyer-monthly-balances"
 import {readBuyerOrderProjection} from "./buyer-order-projection"
 
 const months=calculateOtb({source:"QA",baseDate:"2026-12-08",months:["2027-01-01","2027-02-01","2027-03-01"],cashCaps:[10000,10000,10000],mpNeeds:[0,0,0],buyerShare:0.85,subgroups:[1,2,3,4].map(i=>({line:"Linha "+i,name:"Grupo "+i,kind:"S",openingStock:1000,priorOrders:0,forecastCost:[1000,1000,1000],targetStock:[1000,1000,1000],curveAShare:1,alreadyRecorded:[i===1?100:0,0,0],tiedSalesApproved:[0,0,0]}))}).months
@@ -37,5 +37,32 @@ describe("saldos mensais de compras",()=>{
   const html=renderToStaticMarkup(<BuyerMonthlyBalances start={start} months={[]} loading/>)
   expect(html).toContain("Calculando saldos")
   expect(html).not.toContain("R$ 0,00")
+ })
+})
+
+describe("escala visual dos saldos",()=>{
+ it("dá espaço uniforme aos rótulos perto do zero do print",()=>{
+  const {ticks,ticksTop}=balanceChartScale([-50900130,533409212,145362243])
+  expect(ticks).toContain(0)
+  expect(ticks[0]).toBeGreaterThanOrEqual(533409212)
+  expect(ticks.at(-1)).toBeLessThanOrEqual(-50900130)
+  expect(ticksTop.every((top,index)=>index===0||top-ticksTop[index-1]>=16)).toBe(true)
+ })
+ it("tem domínio legível para zeros, dados pequenos e só negativos",()=>{
+  for(const source of [[0,0],[-99],[1],[100000000000000,-100000000000000]]){
+   const {ticks,ticksTop}=balanceChartScale(source)
+   expect(ticks.length).toBeGreaterThanOrEqual(2)
+   expect(ticksTop.every(Number.isFinite)).toBe(true)
+   expect(ticks).toContain(0)
+  }
+ })
+ it("usa largura fluida e uma área negativa distinta sem alterar o valor do cartão",()=>{
+  const html=renderToStaticMarkup(<BuyerMonthlyBalances start={start} months={months} projection={source}/>)
+  expect(html).toContain('preserveAspectRatio="none"')
+  expect(html).toContain('data-negative-zone')
+  expect(html).toContain('data-plot')
+  expect(html).toContain('Vencimentos acima da OTB')
+  expect(html).toContain('Pedidos SISCOM')
+  expect(html).not.toContain('Verba indicativa')
  })
 })

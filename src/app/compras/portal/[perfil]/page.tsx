@@ -8,7 +8,7 @@ import { ComprasLogin } from "@/components/compras/compras-auth"
 import { PurchasePageLoading } from "@/components/compras/purchase-page-loading"
 import { isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "@/domains/compras/domain/purchase-portals"
 import { loadOtbSnapshot } from "@/domains/compras/server/load-otb-snapshot"
-import { OtbBuyer238Panel } from "@/components/compras/otb-buyer-238-panel"
+import { BuyerThreeMonths } from "@/components/compras/buyer-three-months"
 
 export default function Page({params}:{params:Promise<{perfil:string}>}){
  return <Suspense fallback={<PurchasePageLoading label="Carregando ambiente de trabalho..."/>}><Content params={params}/></Suspense>
@@ -55,6 +55,6 @@ async function BuyerSummary(){
   const r=await supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:month.month,p_fim:month.month})
   const rows=Array.isArray(r.data)?r.data as {valor:number|string}[]:null
   const total=!r.error&&rows&&rows.every(x=>Number.isFinite(Number(x.valor))&&Number(x.valor)>=0)?rows.reduce((sum,x)=>sum+Number(x.valor),0):null
-  return <><OtbBuyer238Panel month={month} simulated compact/><section className="erp-surface rounded-xl p-4"><p className="text-xs text-muted-foreground">Compromissos internos ainda não vinculados · competência {month.month.slice(0,7)}</p><p className="mt-2 text-xl font-bold">{total===null?"Indisponível":total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p><p className="mt-2 text-xs text-muted-foreground">Valores separados para não presumir um saldo financeiro aprovado.</p></section></>
+  return <><BuyerThreeMonths months={ref.result.months}/><section className="erp-surface rounded-xl p-4"><p className="text-xs text-muted-foreground">Compromissos internos ainda não vinculados · competência {month.month.slice(0,7)}</p><p className="mt-2 text-xl font-bold">{total===null?"Indisponível":total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p><p className="mt-2 text-xs text-muted-foreground">Valores separados para não presumir um saldo financeiro aprovado.</p></section></>
  }catch{return <p role="status" className="erp-surface rounded-xl p-5">Não foi possível calcular a referência da verba.</p>}
 }

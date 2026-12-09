@@ -1,3 +1,4 @@
+import {LoaderCircle} from "lucide-react"
 import {buyerBudgetForMonth238} from "@/domains/compras/domain/automatic-purchase-preview"
 import type {OtbMonth} from "@/domains/compras/domain/otb-calculation"
 import {addPlanMonths} from "@/domains/compras/domain/otb-monthly-plan"
@@ -8,8 +9,7 @@ const lines=[
  ["Linha 1","Nutrição"],["Linha 2","Saúde"],["Linha 3","Outros"],["Linha 4","Pastagem"],
 ] as const
 
-export function BuyerThreeMonths({months}:{months:readonly OtbMonth[]}){
- const start=months[0]?.month
+export function BuyerThreeMonths({months,start=months[0]?.month,status="ready",notice}:{months:readonly OtbMonth[];start?:string;status?:"ready"|"loading"|"unavailable";notice?:string}){
  if(!start||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(start))return <p role="status">Competência de compra indisponível.</p>
  const projection=Array.from({length:3},(_,i)=>{
   const key=addPlanMonths(start,i)
@@ -18,10 +18,12 @@ export function BuyerThreeMonths({months}:{months:readonly OtbMonth[]}){
   if(!source)return {key,label,source:null,budget:null}
   try{return {key,label,source,budget:buyerBudgetForMonth238(source)}}catch{return {key,label,source,budget:null}}
  })
- const cell=(amount:number|undefined)=>amount===undefined?<span className="text-xs font-normal text-muted-foreground">Indisponível</span>:money.format(amount)
+ const cell=(amount:number|undefined)=>amount===undefined?<span className="text-xs font-normal text-muted-foreground">{status==="loading"?"—":"Indisponível"}</span>:money.format(amount)
  return <section className="erp-surface rounded-2xl p-5 sm:p-6" aria-labelledby="buyer-projection-title">
   <h2 id="buyer-projection-title" className="text-lg font-bold">Verba indicativa do comprador</h2>
   <p className="mt-1 text-sm text-muted-foreground">Projeção dos próximos três meses, por linha.</p>
+  {status==="loading"&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden/>Calculando verba indicativa…</p>}
+  {status==="unavailable"&&<p role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground"><strong>Verba indisponível. </strong>{notice}</p>}
   <div className="mt-4 overflow-x-auto rounded-xl border" role="region" aria-label="Comparação da verba por mês" tabIndex={0}>
    <table className="erp-table w-full min-w-[590px] text-sm">
     <thead className="bg-muted/50"><tr><th scope="col" className="p-3 text-left">Linha de produto</th>{projection.map(m=><th key={m.key} scope="col" className="whitespace-nowrap p-3 text-right">{m.label}</th>)}</tr></thead>

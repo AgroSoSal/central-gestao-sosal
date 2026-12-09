@@ -17,4 +17,16 @@ describe("projeção de verba no portal do comprador",()=>{
   expect(html).toMatch(/Indisponível/)
   expect(html).not.toContain("R$ 0,00")
  })
+ it("mantém os nomes e os meses visíveis quando a verba está indisponível",()=>{
+  const html=renderToStaticMarkup(<BuyerThreeMonths months={[]} start="2027-01-01" status="unavailable" notice="A carteira precisa ser conferida."/>)
+  for(const text of ["jan. de 2027","fev. de 2027","mar. de 2027","Nutrição","Saúde","Outros","Pastagem","A carteira precisa ser conferida."])expect(html).toContain(text)
+  expect(html).toContain("Indisponível")
+  expect(html).not.toContain("R$")
+ })
+ it("mostra a tabela durante a consulta sem chamar ausência de valor de zero",()=>{
+  const html=renderToStaticMarkup(<BuyerThreeMonths months={[]} start="2027-01-01" status="loading"/>)
+  expect(html).toContain("Calculando verba indicativa…")
+  expect(html).toContain("Saúde")
+  expect(html).not.toContain("R$")
+ })
 })

@@ -28,29 +28,38 @@ import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/dom
 import {versionedCashScenario} from "@/domains/compras/domain/versioned-cash-scenario"
 import {addPlanMonths,type MonthlyPlan} from "@/domains/compras/domain/otb-monthly-plan"
 
-/** Leitura de fontes protegidas por RPC Master, compartilhada entre OTB e Atendimento. */
-export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>){
-  // A RPC de listagem antiga é suficiente para a telemetria de importação
-  // e evita o custo da conciliação integral de NFs a cada abertura da OTB.
-  // Isto NÃO constitui saldo a receber, Projeção 12M, DDE nem meta de MP.
-  const lastClosedMonth = lastClosedMonthInCampoGrande()
-  const [year, month] = lastClosedMonth.split("-").map(Number)
-  const firstMonth = new Date(Date.UTC(year, month - 24, 1)).toISOString().slice(0, 10)
+/** Datas civis no fuso de negócio, iguais no carregamento e no resultado. */
+export function otbBuyingWindow(now=new Date()){
   const todayParts = new Intl.DateTimeFormat("en-US", {
     year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Campo_Grande",
-  }).formatToParts(new Date())
+  }).formatToParts(now)
   const today = (type: string) => todayParts.find((part) => part.type === type)?.value ?? ""
   const todayISO = `${today("year")}-${today("month")}-${today("day")}`
   const firstOtbMonth=new Date(Date.UTC(Number(today("year")),Number(today("month")),1))
     .toISOString().slice(0,10)
 
-  // firstOtbMonth já usa o índice do mês seguinte em Date.UTC (zero-based).
-  const purchaseStart=firstOtbMonth
+  return {todayISO,purchaseStart:firstOtbMonth}
+}
 
+type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
+type SnapshotOptions={view?:"buyer";signal?:AbortSignal;now?:Date}
+const skipped=()=>Promise.resolve({data:null,error:null})
+
+/** Leitura de fontes protegidas por RPC Master. O comprador não espera pelas consultas de auditoria. */
+export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}){
+  const isBuyer=options.view==="buyer"
+  const {todayISO,purchaseStart}=otbBuyingWindow(options.now)
+  const firstOtbMonth=purchaseStart
+  const lastClosedMonth=lastClosedMonthInCampoGrande(options.now)
+  const [year,month]=lastClosedMonth.split("-").map(Number)
+  const firstMonth=new Date(Date.UTC(year,month-24,1)).toISOString().slice(0,10)
+  const withDeadline=<T extends {abortSignal(signal:AbortSignal):T}>(read:T)=>options.signal?read.abortSignal(options.signal):read
+  const seasonal=()=>withDeadline(supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:purchaseStart}))
+  const abc=()=>withDeadline(supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}))
   // Duas fontes agregadas, somente leitura, verificadas pelo banco como Master.
   // O histórico NÃO contém fluxo de caixa futuro nem substitui a Projeção 12M.
-  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions, observedPremises] = await boundedOtbQueries([
-    () => supabase.rpc("fn_listar_pedidos_compra", {
+  const [summary, historical, stock, config, bank, weeks, months, recovery, consigned, readiness, drafts, openOrders, tied, plannedDues, apAudit, monthlyPlans, googleGoals, overduePayables, financialVersions, observedPremises, buyerSeasonal, buyerAbc] = await boundedOtbQueries([
+    () => isBuyer?skipped():supabase.rpc("fn_listar_pedidos_compra", {
     p_busca: null,
     p_loja: null,
     p_inicio: null,
@@ -58,26 +67,29 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
     p_pagina: 1,
     p_tamanho: 1,
     }),
-    () => supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth }),
-    () => supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO }),
-    () => supabase.rpc("fn_compras_dashboard_config_237"),
-    () => supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO}),
-    () => supabase.rpc("fn_compras_agenda_26s_2314", { p_inicio: todayISO }),
-    () => supabase.rpc("fn_compras_agenda_12m_2314", { p_inicio: `${todayISO.slice(0,7)}-01` }),
-    () => supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO }),
-    () => supabase.rpc("fn_otb_estoque_consignado_237"),
-    () => supabase.rpc("fn_otb_situacao_homologacao"),
-    () => supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
-    () => supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO}),
-    () => supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:purchaseStart}),
-    () => supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO}),
-    () => supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
-    () => supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)}),
-    () => supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
-    () => supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO}),
-    () => supabase.rpc("fn_otb_premissas_listar",{p_inicio:todayISO.slice(0,7)+"-01"}),
-    () => supabase.rpc("fn_gestao_otb_premissas_observadas",{p_data_base:todayISO}),
-  ] as const)
+    () => withDeadline(supabase.rpc("fn_otb_historico_mensal", { p_inicio: firstMonth, p_fim: lastClosedMonth })),
+    () => withDeadline(supabase.rpc("fn_otb_posicao_subgrupos", { p_data_base: todayISO })),
+    () => withDeadline(supabase.rpc("fn_compras_dashboard_config_237")),
+    () => withDeadline(supabase.rpc("fn_otb_extratos_posicao_237",{p_corte:todayISO})),
+    () => withDeadline(supabase.rpc("fn_compras_agenda_26s_2314", { p_inicio: todayISO })),
+    () => withDeadline(supabase.rpc("fn_compras_agenda_12m_2314", { p_inicio: `${todayISO.slice(0,7)}-01` })),
+    () => withDeadline(supabase.rpc("fn_compras_dashboard_receber_recuperavel_237", { p_data_base: todayISO })),
+    () => withDeadline(supabase.rpc("fn_otb_estoque_consignado_237")),
+    () => withDeadline(supabase.rpc("fn_otb_situacao_homologacao")),
+    () => isBuyer?skipped():supabase.rpc("fn_otb_projecao_rascunhos_listar",{p_limite:10}),
+    () => withDeadline(supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:todayISO})),
+    () => withDeadline(supabase.rpc("fn_otb_vendas_casadas_listar_238",{p_inicio:purchaseStart})),
+    () => withDeadline(supabase.rpc("fn_otb_pedidos_vencimentos_238",{p_inicio:todayISO})),
+    () => isBuyer?skipped():supabase.rpc("fn_otb_auditoria_pedidos_titulos_239",{p_data_base:todayISO}),
+    () => withDeadline(supabase.rpc("fn_gestao_otb_planejamento_listar",{p_inicio:todayISO.slice(0,7)+"-01",p_fim:addPlanMonths(firstOtbMonth,11)})),
+    () => isBuyer?skipped():supabase.from("v_metas_vendas_google_mensal").select("competencia,fonte,importado_em,meta_total,meta_saude,meta_nutricao,meta_outros,meta_pastagem,vendedores_com_meta,vendedores_sem_meta,registros_revisar").gte("competencia",firstOtbMonth).lte("competencia",addPlanMonths(firstOtbMonth,11)),
+    () => withDeadline(supabase.rpc("fn_compras_pagar_vencido_2314",{p_data_base:todayISO})),
+    () => isBuyer?skipped():supabase.rpc("fn_otb_premissas_listar",{p_inicio:todayISO.slice(0,7)+"-01"}),
+    () => withDeadline(supabase.rpc("fn_gestao_otb_premissas_observadas",{p_data_base:todayISO})),
+    () => isBuyer?seasonal():skipped(),
+    () => isBuyer?abc():skipped(),
+  ] as const,isBuyer?3:2)
+  options.signal?.throwIfAborted()
   const purchaseSource = interpretOtbPurchaseSource(summary.data, summary.error)
   const historicalSource = interpretOtbHistoricalSource(historical.data, historical.error, lastClosedMonth)
   const stockPosition = interpretOtbStockPosition(stock.data, stock.error)
@@ -131,10 +143,7 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   // janelas consolidadas de SAÍDA; não consulta diretamente vendas no navegador.
   const physical=physicalPlanningHorizon(todayISO.slice(0,7)+"-01",forecastInput.references,forecastInput.monthlyPlans)
   const seasonalMonth=purchaseStart
-  const [seasonalResponse,abcResponse]=await Promise.all([
-    supabase.rpc("fn_otb_venda_sazonal_237",{p_mes_otb:seasonalMonth}),
-    supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:todayISO}),
-  ])
+  const [seasonalResponse,abcResponse]=isBuyer?[buyerSeasonal,buyerAbc] as const:await Promise.all([seasonal(),abc()])
   const seasonalHistory=interpretOtbSeasonalHistory(seasonalResponse.data,seasonalResponse.error,seasonalMonth)
   const abcProjection=interpretOtbAbcProjection(abcResponse.data,abcResponse.error)
 
@@ -152,9 +161,10 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
       subgroupPreview={state:"indisponivel",reason:"Estoque líquido da marca consignada ou parâmetros de planejamento indisponíveis.",authorizesPurchases:false}
     }else{
       const planSource=await fetchOtbSubgroupPlans(nextMonths,async competencia=>
-        supabase.rpc("fn_compras_plano_estoque_237",{
+        withDeadline(supabase.rpc("fn_compras_plano_estoque_237",{
           p_busca:null,p_competencia:competencia,p_pagina:1,p_tamanho:100,
-        }))
+        })))
+      options.signal?.throwIfAborted()
       if(planSource.state==="indisponivel"&&strictPlanMonths.length!==3){
         subgroupPreview={state:"indisponivel",reason:planSource.reason,authorizesPurchases:false}
       }else{
@@ -207,5 +217,11 @@ export async function loadOtbSnapshot(supabase:NonNullable<Awaited<ReturnType<ty
   const automaticReference=buildOtbAutomaticReference238({...automaticInput,existingOrderCalendar:plannedSource})
 
 
-  return {financialPremises,ateste,lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
+  const buyerSourceFailures=isBuyer?([
+    ["posição de estoque",stock],["estoque consignado",consigned],["carteira de pedidos",openOrders],
+    ["vendas casadas",tied],["posição de caixa",bank],["agenda mensal",months],
+    ["agenda semanal",weeks],["planejamento mensal",monthlyPlans],["premissas financeiras",observedPremises],
+  ] as const).filter(([,response])=>response.error).map(([label,response])=>({label,code:response.error?.code??""})):[]
+
+  return {buyerSourceFailures,financialPremises,ateste,lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}
 }

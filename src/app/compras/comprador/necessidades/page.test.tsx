@@ -14,7 +14,7 @@ vi.mock("@/domains/compras/server/load-purchase-needs",()=>({loadPurchaseNeeds:l
 
 describe("Necessidade de compras",()=>{
  it("consulta a rede sem clique e detalha a indisponibilidade sem fingir que o estoque é zero",async()=>{
-  load.mockResolvedValue({state:"unavailable",reason:"A base não passou na conferência.",coverage:[
+  load.mockResolvedValue({state:"unavailable",reason:"A base não passou na conferência.",partial:{branches:["CG"],total:1,rows:[{code:"49",name:"Produto exemplo",branch:"CG",sold90:7}]},coverage:[
    {label:"Estoque físico",status:"4 de 6 filiais na data-base",current:false},
    {label:"Giro de vendas",status:"6 de 6 filiais na data-base",current:true},
   ]})
@@ -28,5 +28,8 @@ describe("Necessidade de compras",()=>{
   expect(html).toContain("Atualizar consulta")
   expect(html).toContain("Ver gráficos de Compras")
   expect(html).toContain("Aguardando uma base válida")
+  expect(html).toContain("Rupturas físicas confirmadas")
+  expect(html).toContain("Produto exemplo")
+  expect(html).toContain("Campo Grande")
  })
 })

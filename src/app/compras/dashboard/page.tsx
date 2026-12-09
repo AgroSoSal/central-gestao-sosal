@@ -1,3 +1,4 @@
+import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {readOverduePayables2314} from "@/domains/compras/domain/overdue-payables-2314"
 import Link from "next/link"
 import { connection } from "next/server"
@@ -46,6 +47,12 @@ async function Content({ searchParams }: Props) {
     <p className="text-sm">A dashboard exige autenticação e permissão Master no Supabase.</p>
     <Link href="/compras" className="inline-flex items-center gap-2 text-cyan-200"><ArrowLeft size={15} /> Voltar a Compras</Link>
   </div>
+
+  if (!await hasPurchaseFinancialAccess(supabase,user)) return <section role="alert" className="erp-surface mx-auto max-w-xl rounded-xl border p-6">
+    <h1 className="text-lg font-bold">Acesso exclusivo à gestão de Compras</h1>
+    <p className="mt-2 text-sm text-muted-foreground">Esta tela reúne verba, compromissos internos e informações de planejamento.</p>
+    <Link href="/compras/portal/comprador" className="mt-4 inline-block text-sm font-semibold text-primary">Voltar ao Meu painel</Link>
+  </section>
 
   const now = currentMonth()
   const params = await searchParams

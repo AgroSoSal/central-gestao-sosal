@@ -1,3 +1,4 @@
+import type {readPartialPurchaseRuptures} from "@/domains/compras/domain/partial-purchase-ruptures"
 import Link from "next/link"
 import {AlertTriangle,PackageSearch,ShoppingCart,ArrowLeftRight} from "lucide-react"
 import {PurchaseRefreshButton} from "@/components/compras/purchase-loading"
@@ -43,9 +44,10 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
    <ul className="mt-4 grid gap-3 sm:grid-cols-3">{data.coverage.map(item=><li key={item.label} className="rounded-lg border p-3">
     <p className="text-sm font-semibold">{item.label}</p><p className={`mt-1 text-sm ${item.current?"text-foreground":"text-muted-foreground"}`}>{item.status}</p></li>)}</ul>
   </section>
+  {data.partial&&<PhysicalRupturePreview data={data.partial}/>}
   <section aria-labelledby="need-waiting-metrics" className="erp-surface rounded-xl border p-5">
    <h2 id="need-waiting-metrics" className="text-base font-bold">Indicadores de compras</h2>
-   <ul className="mt-4 grid gap-3 sm:grid-cols-3">{[{label:"Produtos em ruptura",icon:PackageSearch},{label:"Necessidade de reposição",icon:ShoppingCart},{label:"Oportunidades de transferência",icon:ArrowLeftRight}].map(({label,icon:Icon})=><li key={label} className="rounded-lg border p-3">
+   <ul className="mt-4 grid gap-3 sm:grid-cols-3">{[{label:"Produtos em ruptura na rede",icon:PackageSearch},{label:"Necessidade de reposição",icon:ShoppingCart},{label:"Oportunidades de transferência",icon:ArrowLeftRight}].map(({label,icon:Icon})=><li key={label} className="rounded-lg border p-3">
     <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0 text-primary" aria-hidden/>{label}</p>
     <p className="mt-1 text-xs text-muted-foreground">Aguardando uma base válida</p></li>)}</ul>
   </section>
@@ -53,4 +55,27 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  const source=branch==="REDE"?data:network
  const transfers=source?.state==="ready"&&source.rows.some(r=>r.target!==null&&r.product.curvas_filiais!==undefined)?transferSummary(suggestTransfers(source.rows).filter(x=>branch==="REDE"||x.destination===branch)):null
  return <PurchaseNeedsBoard key={branch} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>
+}
+
+const branchNames:Record<string,string>={BDS:"Bandeirantes",CG:"Campo Grande",RIO:"Rio Verde",CX:"Coxim",PG:"Pedro Gomes",AN:"Anastácio"}
+
+function PhysicalRupturePreview({data}:{data:NonNullable<ReturnType<typeof readPartialPurchaseRuptures>>}){
+ const format=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2})
+ return <section aria-labelledby="partial-rupture-title" className="erp-surface rounded-xl border p-5">
+  <h2 id="partial-rupture-title" className="text-base font-bold">Rupturas físicas confirmadas</h2>
+  <p className="mt-1 text-sm text-muted-foreground">Filiais com dados verificados na consulta: {data.branches.map(branch=>branchNames[branch]??branch).join(", ")}.</p>
+  <p className="mt-1 text-xs text-muted-foreground">Parcial: estoque físico zero com venda nos últimos 90 dias. Não considera pedidos a caminho e não calcula quantidade a comprar.</p>
+  {!data.total?<p className="mt-4 text-sm">Nenhuma ruptura física identificada no recorte verificado.</p>:<>
+   <p className="mt-3 text-xs text-muted-foreground">Mostrando {format.format(data.rows.length)} de {format.format(data.total)} ocorrências por produto e filial, por maior giro.</p>
+   <div className="mt-2 overflow-x-auto rounded-lg border" role="region" aria-label="Ruptura física por filial" tabIndex={0}>
+    <table className="erp-table w-full min-w-[540px] text-sm">
+     <thead><tr><th scope="col" className="p-3 text-left">Produto</th><th scope="col" className="p-3 text-left">Filial</th><th scope="col" className="p-3 text-right">Estoque físico</th><th scope="col" className="p-3 text-right">Venda em 90 dias</th></tr></thead>
+     <tbody className="divide-y divide-border">{data.rows.map(r=><tr key={r.branch+":"+r.code}>
+      <th scope="row" className="p-3 text-left font-medium">{r.name}<span className="block text-xs text-muted-foreground">{r.code}</span></th>
+      <td className="p-3">{branchNames[r.branch]??r.branch}</td><td className="p-3 text-right font-semibold text-red-700 dark:text-red-300">0</td>
+      <td className="p-3 text-right tabular-nums">{format.format(r.sold90)}</td></tr>)}</tbody>
+    </table>
+   </div>
+  </>}
+ </section>
 }

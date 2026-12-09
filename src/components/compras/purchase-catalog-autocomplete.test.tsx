@@ -1,0 +1,66 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest"
+import {act,cleanup,fireEvent,render,screen} from "@testing-library/react"
+import {PurchaseCatalogAutocomplete} from "./purchase-catalog-autocomplete"
+
+const rpc=vi.hoisted(()=>vi.fn())
+vi.mock("@/lib/supabase/client",()=>({createSupabaseBrowserClient:()=>({rpc})}))
+const product=(produto_cod:string,descricao:string,grupo_subgrupo:string|null)=>({produto_cod,descricao,grupo_subgrupo})
+beforeEach(()=>{vi.useFakeTimers();rpc.mockReset()})
+afterEach(()=>{cleanup();vi.useRealTimers()})
+async function waitForDebounce(){await act(async()=>{await vi.advanceTimersByTimeAsync(300)})}
+
+describe("lista automática do catálogo de compras",()=>{
+ it("debounce com duas letras; marca elegibilidade sem autorizar compra",async()=>{
+  const add=vi.fn(),approved=product("100","Sal mineral","1.NUTRIÇÃO")
+  rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:[approved,product("200","Frete","5.DESPESAS"),product("300","Sem grupo",null)],error:null})})
+  render(<PurchaseCatalogAutocomplete branch="CG" addedCodes={[]} onAdd={add}/>)
+  const search=screen.getByRole("searchbox")
+  fireEvent.change(search,{target:{value:"s"}})
+  await waitForDebounce()
+  expect(rpc).not.toHaveBeenCalled()
+  fireEvent.change(search,{target:{value:"sa"}})
+  expect(screen.getByRole("status")).toHaveTextContent("Buscando no catálogo")
+  await waitForDebounce()
+  expect(rpc).toHaveBeenCalledWith("fn_compras_atendimento_catalogo",{p_busca:"sa",p_filial:"CG",p_limite:15})
+  expect(screen.getByText("Elegível para adicionar").parentElement).toHaveTextContent("Sal mineral")
+  expect(screen.getAllByText("Não elegível")).toHaveLength(2)
+  expect(screen.getByRole("button",{name:"Adicionar Frete"})).toBeDisabled()
+  fireEvent.click(screen.getByRole("button",{name:"Adicionar Frete"}))
+  expect(add).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button",{name:"Adicionar Sal mineral"}))
+  expect(add).toHaveBeenCalledWith(approved)
+ })
+ it("cancela e ignora resultado atrasado de outra busca ou filial",async()=>{
+  let finish:(value:unknown)=>void=()=>{}
+  const activeSignal=vi.fn((signal:AbortSignal)=>new Promise(resolve=>{finish=resolve;signal.addEventListener("abort",()=>{})}))
+  rpc.mockReturnValueOnce({abortSignal:activeSignal}).mockReturnValueOnce({abortSignal:vi.fn().mockResolvedValue({data:[product("100","Resultado novo","2.SAÚDE")],error:null})})
+  const {rerender}=render(<PurchaseCatalogAutocomplete branch="CG" addedCodes={["100"]} onAdd={vi.fn()}/>)
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"aa"}})
+  await waitForDebounce()
+  rerender(<PurchaseCatalogAutocomplete branch="BDS" addedCodes={["100"]} onAdd={vi.fn()}/>)
+  expect(activeSignal.mock.calls[0][0].aborted).toBe(true)
+  await waitForDebounce()
+  await act(async()=>{finish({data:[product("200","Resultado antigo","3.OUTROS")],error:null})})
+  expect(screen.queryByText("Resultado antigo")).not.toBeInTheDocument()
+  expect(screen.getByText("Resultado novo")).toBeInTheDocument()
+  expect(screen.getByRole("button",{name:"Adicionar Resultado novo"})).toBeDisabled()
+ })
+ it("não sinaliza elegibilidade quando a consulta erra",async()=>{
+  rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({error:{code:"57014"},data:[product("100","Resposta incompleta","1.NUTRIÇÃO")]})})
+  render(<PurchaseCatalogAutocomplete branch="CG" addedCodes={[]} onAdd={vi.fn()}/>)
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"sa"}})
+  await waitForDebounce()
+  expect(screen.getByRole("status")).toHaveTextContent("Não foi possível consultar")
+  expect(screen.queryByText("Resposta incompleta")).not.toBeInTheDocument()
+ })
+ it("encerra a espera quando o catálogo não responde em oito segundos",async()=>{
+  const abortSignal=vi.fn((_signal:AbortSignal)=>new Promise(()=>{}))
+  rpc.mockReturnValue({abortSignal})
+  render(<PurchaseCatalogAutocomplete branch="CG" addedCodes={[]} onAdd={vi.fn()}/>)
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"sa"}})
+  await waitForDebounce()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(8001)})
+  expect(abortSignal.mock.calls[0][0].aborted).toBe(true)
+  expect(screen.getByRole("status")).toHaveTextContent("Não foi possível consultar")
+ })
+})

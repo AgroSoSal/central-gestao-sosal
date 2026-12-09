@@ -16,6 +16,7 @@ import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
+import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
 
 export type AttendanceProduct = {
@@ -31,7 +32,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string> }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; catalogSearchSubmitted?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -52,7 +53,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={}}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,catalogSearchSubmitted=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -111,7 +112,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }, [orderEntry, products, selectedProducts])
 
   function addProduct(product: AttendanceProduct) {
-    if (selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
+    if (!isPurchaseCatalogMerchandise(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
     setInspectedCode(product.produto_cod)
     if (searchPanel.current) searchPanel.current.open = false
     requestAnimationFrame(() => {
@@ -165,7 +166,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const validQty=Number.isInteger(qty)&&qty>=0&&qty<=100000000
     const canCalculate=validQty&&cost!==null&&cost>=0&&validDiscount
     const quote=canCalculate?negotiatedPurchase(qty,cost,pct,num(p.preco_venda_medio)):null
-    const isMerchandise=!!p.grupo_subgrupo && /^[1-4]\./.test(p.grupo_subgrupo)
+    const isMerchandise=isPurchaseCatalogMerchandise(p)
     return { p,target,metaSource,sales,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty }
   }),[catalog,selectedProducts,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
   const supplierPriority=useMemo(()=>rankSuppliersByNeed(entries.map(({p,suggest})=>({
@@ -483,7 +484,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
     <CheckCircle2 size={44} className="mx-auto text-emerald-500"/><h2 className="mt-4 text-2xl font-bold">Pedido interno #{savedOrder} gravado</h2><p className="mt-3 text-sm text-muted-foreground">Pedido registrado e aguardando aprovação do responsável. Não envie ao fornecedor nem lance no SISCOM antes da liberação.</p>
-    <p className="mt-3 text-sm font-semibold">Simulação pré-registro: {autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia nas regras calculadas":"Exige análise"} · sem autorização automática</p>
+    {showFinancialDecision&&<p className="mt-3 text-sm font-semibold">Simulação pré-registro: {autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia nas regras calculadas":"Exige análise"} · sem autorização automática</p>}
     <Link href={"/compras/comprador/pedidos/"+savedOrder} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação do pedido</Link>
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
@@ -527,18 +528,22 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
     </div>
     {orderEntry ? <>
-      <details ref={searchPanel} className="erp-surface rounded-2xl p-5">
+      <details ref={searchPanel} open={catalogSearchSubmitted || undefined} className="erp-surface rounded-2xl p-5">
         <summary className="cursor-pointer text-sm font-bold">Adicionar produto</summary>
-        <div className="mt-4">{catalogSearch}</div>
+        <div className="mt-4"><PurchaseCatalogAutocomplete branch={branch} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
+        <details open={catalogSearchSubmitted || undefined} className="mt-4 border-t border-border pt-3">
+         <summary className="cursor-pointer text-xs font-semibold">Consulta completa do catálogo</summary>
+         <div className="mt-3">{catalogSearch}</div>
       {products.length > 0 && <section className="erp-surface rounded-2xl p-5 sm:p-6">
         <h2 className="text-lg font-bold text-white">Resultados do catálogo</h2>
         <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
           {products.map(product => {
             const added = selectedProducts.some(row => row.product.produto_cod === product.produto_cod)
-            const merchandise = !!product.grupo_subgrupo && /^[1-4]\./.test(product.grupo_subgrupo)
+            const merchandise = isPurchaseCatalogMerchandise(product)
             return <li key={product.produto_cod} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">{product.descricao || product.produto_cod}</p>
+                <p className={merchandise?"text-sm font-semibold text-emerald-800 dark:text-emerald-300":"text-sm font-semibold text-red-800 dark:text-red-300"}>{product.descricao || product.produto_cod}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{merchandise?"Elegível para adicionar":"Não elegível"}</p>
                 <p className="mt-1 text-xs text-slate-400">{[product.produto_cod, product.marca, product.fornecedor].filter(Boolean).join(" · ")}</p>
               </div>
               <button type="button" onClick={() => addProduct(product)} disabled={added || !merchandise || selectedProducts.length >= 40}
@@ -550,6 +555,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           })}
         </ul>
       </section>}
+        </details>
       </details>
       <section className="erp-surface overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
@@ -668,7 +674,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Revise as quantidades, os custos e a classificação dos produtos antes de continuar.</div>}
         {forecast?.status==="conferir"&&<div role="alert" className="mt-4 text-xs text-amber-200">{forecast.issue}</div>}
 
-        {orderEntry&&<section aria-label="Simulação automática da OTB" className="mt-5 space-y-4 rounded-xl border border-border p-4">
+        {orderEntry&&showFinancialDecision&&<section aria-label="Simulação automática da OTB" className="mt-5 space-y-4 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">Decisão automática · simulação OTB</h3><p className="mt-1 text-xs text-muted-foreground">Verba calculada do comprador (85%), giro e caixa por vencimento. Sem autorização nem reserva financeira.</p></div><span className="rounded-lg border px-3 py-2 text-sm font-bold">{autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia · regra não atendida":"Exige análise · dados pendentes"}</span></div>
           {decisionReference&&<><p className="text-xs text-muted-foreground">Competência {decisionReference.month.slice(0,7)} · valores indicativos, não homologados</p><div className="overflow-x-auto"><table className="erp-table w-full min-w-[640px] text-xs"><thead><tr>{["Linha","Verba comprador","Compromissos web","Saldo indicativo","Pedido","Após pedido"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{decisionReference.lines.filter(l=>testLines.includes(l.line)).map(l=><tr key={l.line}><td className="p-2">{l.line}</td>{[l.budget,l.committed,l.available,lineSpent(l.line),l.available-lineSpent(l.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div></>}
           <div className="grid gap-2">{autoDecision.checks.validacoes.map(c=><p key={c.celula} className="rounded-lg border p-3 text-xs"><strong>{c.celula} · {c.estado==="ok"?"Atende":c.estado==="erro"?"Não atende":c.estado==="pendente"?"Pendente":"Não se aplica"}</strong> — {c.texto}</p>)}</div>

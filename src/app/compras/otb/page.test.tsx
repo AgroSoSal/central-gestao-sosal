@@ -1,8 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const state=vi.hoisted(()=>({planCalls:[] as string[],seasonalCalls:[] as string[],failPlan:false,failSeasonal:false,failConsigned:false,consignedCalls:0}))
+const state=vi.hoisted(()=>({planCalls:[] as string[],seasonalCalls:[] as string[],failPlan:false,failSeasonal:false,failConsigned:false,consignedCalls:0,financialAccess:true}))
 
+vi.mock("@/domains/compras/server/purchase-financial-access",()=>({hasPurchaseFinancialAccess:async()=>state.financialAccess}))
 vi.mock("next/server",()=>({connection:async()=>undefined}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:async()=>({
   from:()=>({select:()=>({gte:()=>({lte:async()=>({data:[],error:null})})})}),
@@ -52,9 +53,19 @@ vi.mock("@/domains/compras/domain/zacarini-cash-forecast",()=>({
 vi.mock("@/components/compras/otb-dashboard",()=>({OtbDashboard:({subgroupPreview,seasonalHistory,indicativeMonths,forecastIssues,consignedPosition}:{subgroupPreview:unknown;seasonalHistory:unknown;indicativeMonths:unknown;forecastIssues:unknown;consignedPosition:unknown})=><pre data-testid="otb-props">{JSON.stringify({subgroupPreview,seasonalHistory,indicativeMonths,forecastIssues,consignedPosition})}</pre>}))
 
 beforeEach(()=>{vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-12-01T16:00:00Z"))})
-afterEach(()=>{vi.useRealTimers();cleanup();state.planCalls=[];state.seasonalCalls=[];state.failPlan=false;state.failSeasonal=false;state.failConsigned=false;state.consignedCalls=0})
+afterEach(()=>{vi.useRealTimers();cleanup();state.planCalls=[];state.seasonalCalls=[];state.failPlan=false;state.failSeasonal=false;state.failConsigned=false;state.consignedCalls=0;state.financialAccess=true})
 
 describe("OTB no servidor — ligação operacional Supabase",()=>{
+  it("nega acesso ao Master sem perfil financeiro antes de consultar OTB",async()=>{
+    state.financialAccess=false
+    const {OtbContent}=await import("./page")
+    render(await OtbContent())
+    expect(screen.getByRole("alert")).toHaveTextContent("Acesso exclusivo à gestão de Compras")
+    expect(state.planCalls).toEqual([])
+    expect(state.seasonalCalls).toEqual([])
+    expect(state.consignedCalls).toBe(0)
+  })
+
   it("lê as três metas mensais e entrega prévia sem autorização ao componente",async()=>{
     const {OtbContent}=await import("./page")
     render(await OtbContent())

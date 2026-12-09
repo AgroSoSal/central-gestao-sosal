@@ -11,6 +11,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server"
 import {QuoteReviewPanel,type QuoteReview} from "@/components/compras/quote-review-panel"
 import {SiscomOrderLinkPanel,type SiscomOrderLink} from "@/components/compras/siscom-order-link"
 import {InternalOrderPanel,type InternalOrder} from "@/components/compras/internal-order-panel"
+import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {SavedOrderDecision} from "@/components/compras/saved-order-decision"
 import {ManualReleasePanel,type ManualRelease} from "@/components/compras/manual-release-panel"
 import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
@@ -91,6 +92,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   const manual=manualAvailable&&manualResult?.data&&typeof manualResult.data==="object"&&!Array.isArray(manualResult.data)&&Number((manualResult.data as ManualRelease).pedido_interno_id)===internal?.id?manualResult.data as ManualRelease:null
   const reserved=!!finance?.reserva&&!finance.reserva.estornada
   const releaseReady=!!internal?.ativo&&reviewRows[0]?.estado==="AGUARDANDO_VERBA"&&(!!manual||reserved)
+  const showDecision=!!internal?.ativo&&!linked&&!reserved&&await hasPurchaseFinancialAccess(supabase,user)
   const settlement=linked&&finance?.reserva&&!finance.reserva.estornada?await supabase.rpc("fn_gestao_reserva_baixa_candidatos",{p_id:Number(id)}):null
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
@@ -143,7 +145,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
       </section>
       {!linked&&!finance?.reserva&&<QuoteReviewPanel id={quote.id} records={reviewRows} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>}
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
-      {internal?.ativo&&!linked&&!reserved&&<Suspense fallback={<PurchasePageLoading label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}
+      {showDecision&&internal&&<Suspense fallback={<PurchasePageLoading label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}
       <ManualReleasePanel id={quote.id} release={manual} available={manualAvailable} active={!!internal?.ativo} linked={!!linked} branch={quote.filial} reserved={reserved}/>
       {internal&&(releaseReady||linked)&&<SiscomOrderSheet quote={quote} internalId={internal.id} active={internal.ativo} linked={!!linked}/>}
       <FinanceOrderPanel id={quote.id} finance={finance} active={!!internal?.ativo} linked={!!linked}/>

@@ -1,3 +1,4 @@
+import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import {loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
 import {readSelection,isNeed} from "@/domains/compras/domain/purchase-needs"
@@ -124,7 +125,9 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
   let decisionReference:BuyerDecisionReference|null=null
-  if ((novo && (busca.length >= 2||seedValid)) || (params.conferirOtb === "1" && products.length > 0)) {
+  const wantsFinancial=(novo && (busca.length >= 2||seedValid)) || (params.conferirOtb === "1" && products.length > 0)
+  const showFinancialDecision=wantsFinancial&&await hasPurchaseFinancialAccess(supabase,user)
+  if (showFinancialDecision) {
     try{
       const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
       otbReference=attendanceOtbReference(snapshot.automaticReference,baseDate)
@@ -167,7 +170,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
 
 
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor key={filial} orderEntry initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
+      <AtendimentoFornecedor key={filial} orderEntry catalogSearchSubmitted={busca.length>=2} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
         <PurchaseQueryForm action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="filial" value={filial} />
           <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">

@@ -1,3 +1,4 @@
+import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {FinancialPremisesPanel} from "@/components/compras/financial-premises-panel"
 import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import Link from "next/link"
@@ -49,6 +50,12 @@ export async function OtbContent() {
     </div>
   }
 
+
+  if (!await hasPurchaseFinancialAccess(supabase,user)) return <section role="alert" className="erp-surface mx-auto max-w-xl rounded-xl border p-6">
+    <h1 className="text-lg font-bold">Acesso exclusivo à gestão de Compras</h1>
+    <p className="mt-2 text-sm text-muted-foreground">Esta tela reúne verba, compromissos internos e informações de planejamento.</p>
+    <Link href="/compras/portal/comprador" className="mt-4 inline-block text-sm font-semibold text-primary">Voltar ao Meu painel</Link>
+  </section>
 
   const snapshot=await loadOtbSnapshot(supabase)
   const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=snapshot

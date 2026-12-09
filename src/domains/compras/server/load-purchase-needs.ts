@@ -1,3 +1,4 @@
+import {readPartialPurchaseRuptures} from "@/domains/compras/domain/partial-purchase-ruptures"
 import {cache} from "react"
 import {describePurchaseCoverage} from "@/domains/compras/domain/purchase-coverage"
 import type {createSupabaseServerClient} from "@/lib/supabase/server"
@@ -25,11 +26,12 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
   readSharedPlanSources(client,base),
  ])
  const coverage=describePurchaseCoverage(raw.data,raw.error,base,branch)
+ const partial=()=>readPartialPurchaseRuptures(raw.data,raw.error,base,branch)
  const source=readNeedSource(raw.data,raw.error,base,branch)
  if(!source){
   const timedOut=raw.error?.code==="57014"||raw.error?.code==="504"
   const reason=timedOut?"A consulta da carteira excedeu o tempo limite. Tente atualizar.":raw.error?"Não foi possível consultar a carteira. Tente atualizar.":"A base não passou na conferência de data ou cobertura. A reposição não foi calculada."
-  return {state:"unavailable" as const,reason,coverage}
+  return {state:"unavailable" as const,reason,coverage,partial:partial()}
  }
  const stock=interpretOtbStockPosition(position.data,position.error)
  const projection=interpretOtbAbcProjection(abc.data,abc.error)
@@ -37,7 +39,7 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
  const unavailable=[...(stock.status!=="conectado"?["posição de estoque por subgrupo"]:[]),...(projection.state!=="conectado"?["projeção ABC"]:[]),...(orderSource.state!=="conectado"?["carteira por subgrupo"]:[])]
  if(unavailable.length){
   console.warn("[compras/necessidades] fontes indisponíveis", {base,branch,position:position.error?.code,abc:abc.error?.code,orders:orders.error?.code})
-  return {state:"unavailable" as const,coverage,reason:"Não foi possível carregar "+unavailable.join(", ")+". Atualize a consulta. Não há cálculo válido de necessidade ou transferência nesta execução."}
+  return {state:"unavailable" as const,coverage,partial:partial(),reason:"Não foi possível carregar "+unavailable.join(", ")+". Atualize a consulta. Não há cálculo válido de necessidade ou transferência nesta execução."}
  }
  const plan=buildStockPlan2314(stock,projection,orderSource)
  const strict=stockPlanMonths2314.some(m=>m===month)
@@ -52,6 +54,6 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
   if(plan.state!=="referencia"||!p.grupo_subgrupo||p.linha===null)return null
   return strict?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,month)?.days??null:legacy.get(p.grupo_subgrupo)??null
  })
- if(result.rows.length>0&&result.rows.every(r=>r.target===null))return {state:"unavailable" as const,coverage,reason:"Metas de DDE indisponíveis para a competência selecionada. Não é possível calcular reposição ou transferências."}
+ if(result.rows.length>0&&result.rows.every(r=>r.target===null))return {state:"unavailable" as const,coverage,partial:partial(),reason:"Metas de DDE indisponíveis para a competência selecionada. Não é possível calcular reposição ou transferências."}
  return {state:"ready" as const,...result,source,month,warnings:plan.state==="referencia"?[...(plan.unmappedItems>0?["Carteira de compras com itens sem classificação por subgrupo: metas sugeridas são parciais."]:[]),...(plan.partialProductionCosts>0?["Custos de produção própria incompletos; matéria-prima e produção não entram nas sugestões de revenda."]:[])]:["Plano de estoque indisponível; metas não presumidas."]}
 }

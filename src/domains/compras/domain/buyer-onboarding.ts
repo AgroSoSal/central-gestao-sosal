@@ -1,7 +1,7 @@
-import { PURCHASE_ENTRY } from "./purchase-portals"
+import { purchasePortals } from "./purchase-portals"
 
 export function buyerPortalAllowsPath(path: string): boolean {
-  return path === PURCHASE_ENTRY || path === "/compras/novo-pedido"
+  return purchasePortals.comprador.links.some(([,href]) => href === path)
 }
 
 export function isCorporatePurchaseEmail(value: string): boolean {

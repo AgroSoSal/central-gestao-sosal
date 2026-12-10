@@ -3,7 +3,7 @@ import {cache} from "react"
 import {describePurchaseCoverage} from "@/domains/compras/domain/purchase-coverage"
 import type {createSupabaseServerClient} from "@/lib/supabase/server"
 import {buildNeedRows,readNeedSource} from "@/domains/compras/domain/purchase-needs"
-import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314} from "@/domains/compras/domain/stock-plan-2314"
+import {buildStockPlan2314,resolveStockPlan2314,stockPlanMonths2314,stockPlanTarget2314} from "@/domains/compras/domain/stock-plan-2314"
 import {interpretOtbAbcProjection} from "@/domains/compras/domain/otb-abc-projection-237"
 import {interpretOtbOrderSource238} from "@/domains/compras/domain/otb-order-source-238"
 import {interpretOtbStockPosition} from "@/domains/compras/domain/otb-position-source"
@@ -62,4 +62,19 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
  })
  if(result.rows.length>0&&result.rows.every(r=>r.target===null))return {state:"unavailable" as const,coverage,partial:partial(),reason:"Metas de DDE indisponíveis para a competência selecionada. Não é possível calcular reposição ou transferências."}
  return {state:"ready" as const,...result,source,month,warnings:plan.state==="referencia"?[...(plan.unmappedItems>0?["Carteira de compras com itens sem classificação por subgrupo: metas sugeridas são parciais."]:[]),...(plan.partialProductionCosts>0?["Custos de produção própria incompletos; matéria-prima e produção não entram nas sugestões de revenda."]:[])]:["Plano de estoque indisponível; metas não presumidas."]}
+}
+
+export async function loadOperationalNeeds(client:Client,branch:string,base:string,month:string){
+ const {data,error}=await client.rpc("compras_reposicao_operacional",{p_filial:branch,p_data_base:base})
+ const source=readNeedSource(data,error,base,branch)
+ const coverage=describePurchaseCoverage(data,error,base,branch)
+ if(!source||!Array.isArray(data?.metas_operacionais))return {state:"unavailable" as const,coverage,partial:readPartialPurchaseRuptures(data,error,base,branch),reason:"A carteira ou o plano da filial está indisponível para esta data-base."}
+ const targets=new Map<string,{observado:number|null;sem_giro:boolean}>()
+ for(const m of data.metas_operacionais)targets.set(m.linha+"|"+m.grupo,m)
+ const result=buildNeedRows(source.itens,p=>{
+  if(!p.grupo_subgrupo||p.linha==null)return null
+  const m=targets.get(p.linha+"|"+p.grupo_subgrupo)
+  return stockPlanTarget2314(p.grupo_subgrupo,p.linha,m?.observado??null,month,m?.sem_giro??false)?.days??null
+ })
+ return {state:"ready" as const,...result,source,month,warnings:[] as string[]}
 }

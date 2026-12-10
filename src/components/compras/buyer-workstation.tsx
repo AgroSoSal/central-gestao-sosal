@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 
@@ -24,9 +25,7 @@ function useQuery<T>(name: string, args: Record<string,string|number>, revision=
   let current=true
   async function read(){
    try {
-    const client=createSupabaseBrowserClient()
-    if(!client)throw Error()
-    const {data,error}=await client.rpc(name,JSON.parse(key))
+    const {data,error}=await buyerQuery(name,JSON.parse(key))
     if(error)throw error
     if(current)setResult({key:request,data:data as T,error:""})
    } catch {if(current)setResult({key:request,data:null,error:"Falha ao consultar. Atualize a página e tente novamente."})}
@@ -37,8 +36,9 @@ function useQuery<T>(name: string, args: Record<string,string|number>, revision=
  return result?.key===request?result:{data:null,error:""}
 }
 
-export function BuyerWorkstation({order=false,email}:{order?:boolean;email?:string}){
- const {data:branches,error}=useQuery<string[]>("compras_minhas_filiais",{})
+export function BuyerWorkstation({order=false,email,initialBranches}:{order?:boolean;email?:string;initialBranches?:string[]}){
+ const branches=initialBranches??[]
+ const error=branches.length?"":"Nenhuma filial disponível para esta conta."
  const [selected,setSelected]=useState("")
  const branch=branches?.includes(selected)?selected:branches?.includes("BDS")?"BDS":branches?.[0]
  return <main className="mx-auto max-w-[1240px] space-y-4 pb-10">
@@ -94,7 +94,7 @@ function OrderForm({branch}:{branch:string}){
   if(request.current.payload!==payload)request.current={payload,id:crypto.randomUUID()}
   setBusy(true)
   try{
-   const result=await createSupabaseBrowserClient()?.rpc("compras_comprador_gravar",{...args,p_requisicao:request.current.id,p_enviar:send})
+   const result=await buyerQuery("compras_comprador_gravar",{...args,p_requisicao:request.current.id,p_enviar:send})
    if(!result||result.error)throw Error(result?.error?.message)
    setMessage((send?"Pedido enviado para análise do Master.":"Rascunho salvo.")+" Nº "+result.data);setDone(true)
   }catch{setMessage("Não foi possível confirmar a gravação. Confira os campos e tente novamente.")}finally{setBusy(false)}

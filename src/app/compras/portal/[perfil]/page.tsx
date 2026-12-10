@@ -1,4 +1,4 @@
-import { BuyerWorkstation, MasterBuyerQueue } from "@/components/compras/buyer-workstation"
+import { MasterBuyerQueue } from "@/components/compras/buyer-workstation"
 import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
@@ -35,7 +35,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(authz){
   if(perfil==="comprador"){
    const {data:state,error:stateError}=await supabase.rpc("erp_acesso_estado")
-   if(!stateError&&isPilotBuyer(state))return <BuyerWorkstation email={user.email}/>
+   if(!stateError&&isPilotBuyer(state))return <BuyerOperations/>
   }
   return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
  }

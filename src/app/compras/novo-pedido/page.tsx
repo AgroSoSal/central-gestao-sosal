@@ -15,6 +15,9 @@ async function OrderEntry({searchParams}: Props) {
  await connection()
  const client=await createSupabaseServerClient()
  const state=await client?.rpc("erp_acesso_estado")
- if (!state?.error && isPilotBuyer(state?.data)) return <BuyerWorkstation order/>
+ if (!state?.error && isPilotBuyer(state?.data)) {
+  const scope=await client!.rpc("compras_minhas_filiais")
+  return <BuyerWorkstation order initialBranches={scope.data??[]}/>
+ }
  return <PurchaseWorkspace searchParams={searchParams} mode="order"/>
 }

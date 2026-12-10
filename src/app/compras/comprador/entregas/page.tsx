@@ -13,7 +13,8 @@ async function Content({searchParams}:{searchParams:Promise<Params>}){
  if(!supabase)return <ComprasLogin configured={false}/>
  const {data:{user},error}=await supabase.auth.getUser()
  if(error||!user)return <ComprasLogin configured/>
- const result=await supabase.rpc("fn_compras_followup_carteira")
+ const {data:access}=await supabase.rpc("erp_acesso_estado")
+ const result=await supabase.rpc(access?.master?"fn_compras_followup_carteira":"compras_entregas_operacionais")
  const data=result.error?null:readDeliverySource(result.data)
  if(!data)return <section className="erp-surface mx-auto max-w-3xl rounded-xl border p-6"><h1 className="text-xl font-bold">Follow-up de compras</h1><p role="alert" className="mt-3 text-sm">Carteira indisponível ou incompleta. Não é possível apresentar indicadores confiáveis; atualize a página.</p></section>
  const p=await searchParams

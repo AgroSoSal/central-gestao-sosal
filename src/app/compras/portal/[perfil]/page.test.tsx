@@ -64,7 +64,7 @@ describe("portais de compras",()=>{
   const html=renderToStaticMarkup(await portal("comprador"))
   expect(html).toContain("Novo pedido")
   expect(html).not.toContain("Primeiro acesso confirmado")
-  expect(html).not.toContain("Novo pedido de compra")
+  expect(html).toContain("Sugestões de transferências")
   expect(loadSnapshot).not.toHaveBeenCalled()
   const privileged=renderToStaticMarkup(await portal("gerencial"))
   expect(privileged).not.toContain("Novo pedido")

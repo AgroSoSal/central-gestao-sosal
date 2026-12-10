@@ -9,7 +9,7 @@ import {ComprasLogin} from "@/components/compras/compras-auth"
 import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {NeedBranchPicker,PurchaseNeedsBoard} from "@/components/compras/purchase-needs-board"
 import {suggestTransfers,transferSummary} from "@/domains/compras/domain/transfer-suggestions"
-import {loadPurchaseNeeds,needDates} from "@/domains/compras/server/load-purchase-needs"
+import {loadOperationalNeeds,loadPurchaseNeeds,needDates} from "@/domains/compras/server/load-purchase-needs"
 import type {PurchaseWorkspaceParams} from "@/components/compras/purchase-workspace"
 export default function Page({searchParams}:{searchParams:Promise<PurchaseWorkspaceParams>}){
  return <Suspense fallback={<PurchasePageLoading label="Calculando carteira de reposição de todos os produtos..."/>}><Content searchParams={searchParams}/></Suspense>
@@ -20,11 +20,15 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  if(!client)return <ComprasLogin configured={false}/>
  const {data:{user},error}=await client.auth.getUser()
  if(error||!user)return <ComprasLogin configured/>
- const {error:authz}=await client.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
- if(authz)return <p role="alert" className="erp-surface p-6">Acesso restrito ao Master ativo.</p>
- const p=await searchParams,branch=["REDE","BDS","CG","RIO","CX","PG","AN"].find(b=>b===p.filial)??"REDE"
+ const {data:access,error:accessError}=await client.rpc("erp_acesso_estado")
+ if(accessError||(!access?.master&&!access?.compras_piloto_ativo))return <p role="alert">Acesso de Compras não autorizado.</p>
+ const loadNeeds=access.master?loadPurchaseNeeds:loadOperationalNeeds
+ const p=await searchParams
+ const scope=access.master?null:(await client.rpc("compras_minhas_filiais")).data as string[]|null
+ const requested=["REDE","BDS","CG","RIO","CX","PG","AN"].find(b=>b===p.filial)??"REDE"
+ const branch=scope&&!(requested==="REDE"&&scope.length===6)&&!scope.includes(requested)?scope[0]??"REDE":requested
  const {base,month}=needDates()
- const [data,network]=await Promise.all([loadPurchaseNeeds(client,branch,base,month),branch==="REDE"?Promise.resolve(null):loadPurchaseNeeds(client,"REDE",base,month).catch(()=>null)])
+ const [data,network]=await Promise.all([loadNeeds(client,branch,base,month),branch==="REDE"?Promise.resolve(null):loadNeeds(client,"REDE",base,month).catch(()=>null)])
  if(data.state!=="ready")return <main className="mx-auto max-w-[1440px] space-y-4">
   <header className="erp-surface rounded-2xl border p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">

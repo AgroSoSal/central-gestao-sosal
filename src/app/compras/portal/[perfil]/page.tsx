@@ -1,3 +1,4 @@
+import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
 import Link from "next/link"
@@ -30,7 +31,13 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  const {data:{user},error}=await supabase.auth.getUser()
  if(error||!user)return <ComprasLogin configured/>
  const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
- if(authz)return <p role="alert">Acesso restrito ao Master ativo.</p>
+ if(authz){
+  if(perfil==="comprador"){
+   const {data:state,error:stateError}=await supabase.rpc("erp_acesso_estado")
+   if(!stateError&&isPilotBuyer(state))return <BuyerPilotWelcome/>
+  }
+  return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
+ }
  if(perfil==="operador")redirect(PURCHASE_ADMIN+"#operacao")
  const financialAccess=await hasPurchaseFinancialAccess(supabase,user)
  if(perfil==="comprador"){
@@ -59,6 +66,11 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
 }
+function BuyerPilotWelcome(){return <main className="mx-auto max-w-3xl rounded-2xl border bg-background p-6 sm:p-8">
+ <p className="text-xs font-semibold uppercase tracking-widest text-primary">Compras · Piloto</p>
+ <h1 className="mt-2 text-3xl font-bold">Primeiro acesso confirmado</h1>
+ <p className="mt-3 text-sm text-muted-foreground">Sua conta de Compras foi ativada. Este piloto valida somente o cadastro e o login. Pedidos, consultas operacionais e verbas ainda não estão disponíveis neste perfil.</p>
+ </main>}
 function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
  <header className="erp-surface rounded-2xl p-6">
   <p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento e operação</p>

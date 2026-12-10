@@ -26,9 +26,10 @@ export interface ShellLayoutProps {
   className?: string
   allowUserAdmin?: boolean
   purchaseManagement?: boolean
+  purchaseOnly?: boolean
 }
 
-export function ShellLayout({ children, className, allowUserAdmin = false, purchaseManagement = false }: ShellLayoutProps) {
+export function ShellLayout({ children, className, allowUserAdmin = false, purchaseManagement = false, purchaseOnly = false }: ShellLayoutProps) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = React.useState(false)
 
@@ -36,7 +37,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
     setMobileOpen((prev) => !prev)
   }, [])
 
-  if(isBuyerPreviewPath(pathname) || (purchaseManagement && pathname===PURCHASE_MANAGEMENT)){
+  if(purchaseOnly || isBuyerPreviewPath(pathname) || (purchaseManagement && pathname===PURCHASE_MANAGEMENT)){
     return <div className="erp-workspace min-h-screen bg-background">
       <header className={cn("border-b border-border bg-background/95 shadow-sm backdrop-blur-xl",
         pathname !== "/compras/novo-pedido" && "sticky top-0 z-30")}>
@@ -47,13 +48,13 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
                 <Image src="/brand/sosal-logo.png" alt="Só Sal" width={200} height={200} className="h-full w-full object-contain" />
               </div>
               <div className="border-l border-border pl-3 sm:pl-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">{purchaseManagement ? "Compras · Acesso Master" : "Compras · Operação"}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">{purchaseOnly ? "Compras · Piloto" : purchaseManagement ? "Compras · Acesso Master" : "Compras · Operação"}</p>
                 <p className="text-base font-bold tracking-tight text-foreground">{purchaseManagement ? "Portal de Compras" : "Portal do Comprador"}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2"><Link href="/" title="Voltar à Central de Gestão" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Home size={15}/> Central</Link><Link href={PURCHASE_ADMIN} title="Administração de compras · Master" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Settings size={15}/> Administração</Link><ComprasSair/></div>
+            <div className="flex flex-wrap items-center justify-end gap-2">{!purchaseOnly&&<><Link href="/" title="Voltar à Central de Gestão" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Home size={15}/> Central</Link><Link href={PURCHASE_ADMIN} title="Administração de compras · Master" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Settings size={15}/> Administração</Link></>}<ComprasSair/></div>
           </div>
-          <div className="border-t border-border/70 pb-3 pt-2.5">
+          {!purchaseOnly&&<div className="border-t border-border/70 pb-3 pt-2.5">
             <nav aria-label="Comandos de compras" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
               {purchasePortals.comprador.links.map(([label,href,description])=>{
                 const Icon=buyerCommandIcons[href] ?? FileText
@@ -72,7 +73,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
                 </Link>
               })}
             </nav>
-          </div>
+          </div>}
         </div>
       </header>
       <div className="px-4 py-6 sm:px-7">{children}</div>

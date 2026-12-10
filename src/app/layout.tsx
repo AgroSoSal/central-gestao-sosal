@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
 import { ShellLayout } from "@/components/layout/shell-layout"
 import { userCanManagePurchases } from "@/domains/compras/server/purchase-financial-access"
+import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
@@ -54,7 +55,8 @@ async function AuthenticatedWorkspace({ children }: { children: React.ReactNode 
   if(accessError||!raw)return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-bold">Acesso não liberado</h1><p className="my-4 text-sm">Confirme seu e-mail ou consulte o administrador. Não foi possível validar sua autorização.</p><ComprasSair/></main>
   const state=raw as AccessState
   if(state.master)return <ShellLayout allowUserAdmin={state.admin_usuarios===true} purchaseManagement={userCanManagePurchases(user,state)}>{children}</ShellLayout>
-  const scope=state.solicitacao
+  if(isPilotBuyer(raw))return <ShellLayout purchaseOnly>{children}</ShellLayout>
+ const scope=state.solicitacao
   if(scope?.status!=="aprovado"||(!state.catalogo.diretoria&&!state.catalogo.lojas.length&&!state.catalogo.linhas.length))return <RequestAccess state={state}/>
   return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-4 sm:px-8"><div><Link href="/metas-remuneracao" className="text-lg font-bold">Só Sal · Metas e remuneração</Link><p className="text-sm text-slate-600">{cargoLabels[scope.cargo_aprovado??scope.cargo]}{scope.loja_aprovada?" · "+scope.loja_aprovada:""}{scope.linha_aprovada?" · "+(state.catalogo.linhas.find(x=>x.chave===String(scope.linha_aprovada))?.nome??"Linha autorizada"):""}</p></div><ComprasSair/></header><main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main></div>
 }

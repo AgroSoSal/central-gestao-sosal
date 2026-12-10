@@ -27,9 +27,9 @@ vi.mock("@/domains/compras/server/load-otb-snapshot",()=>({
   otbBuyingWindow:()=>({purchaseStart:"2027-01-01"}),
 }))
 
-function session({management=false,editableManagement=false,admin=false,master=true,denied=false,userId="user-synthetic"}:{management?:boolean;editableManagement?:boolean;admin?:boolean;master?:boolean;denied?:boolean;userId?:string}={}){
+function session({management=false,editableManagement=false,admin=false,master=true,denied=false,pilot=false,userId="user-synthetic"}:{management?:boolean;editableManagement?:boolean;admin?:boolean;master?:boolean;denied?:boolean;pilot?:boolean;userId?:string}={}){
   const rpc=vi.fn((name:string)=>{
-    if(name==="erp_acesso_estado")return Promise.resolve({data:{master,admin_usuarios:admin},error:null})
+    if(name==="erp_acesso_estado")return Promise.resolve({data:{master,admin_usuarios:admin,...(pilot?{compras_piloto_ativo:true,cadastro_compras_disponivel:true}:{})},error:null})
     if(name==="fn_listar_decisoes_compra")return Promise.resolve({data:[],error:denied?{}:null})
     if(name==="fn_compras_evidencia_vencimentos")return {abortSignal:()=>Promise.resolve({data:{
       siscom_atualizado_em:"2026-12-09T14:37:02Z",rows:[
@@ -58,6 +58,16 @@ describe("portais de compras",()=>{
   vi.clearAllMocks()
   storedReference.clear()
   loadSnapshot.mockResolvedValue({automaticReference:{state:"referencia_parcial",result:{months:[]}}})
+ })
+ it("confirma primeiro acesso no piloto sem atalhos operacionais, verbas ou OTB",async()=>{
+  session({master:false,denied:true,pilot:true})
+  const html=renderToStaticMarkup(await portal("comprador"))
+  expect(html).toContain("Primeiro acesso confirmado")
+  expect(html).not.toContain("Novo pedido de compra")
+  expect(loadSnapshot).not.toHaveBeenCalled()
+  const privileged=renderToStaticMarkup(await portal("gerencial"))
+  expect(privileged).not.toContain("Primeiro acesso confirmado")
+  expect(privileged).not.toContain("Painel gerencial de compras")
  })
  it("abre o painel operacional sem preparar nenhum dos blocos financeiros",async()=>{
   const rpc=session()
@@ -100,7 +110,7 @@ describe("portais de compras",()=>{
  it("nega antes de montar a projeção se o Master não passou na verificação",async()=>{
   session({management:true,denied:true})
   const html=renderToStaticMarkup(await portal("gerencial"))
-  expect(html).toContain("Acesso restrito ao Master ativo.")
+  expect(html).toContain("Acesso restrito a usuários autorizados de Compras.")
   expect(loadSnapshot).not.toHaveBeenCalled()
  })
  it("nega a visão gerencial se o estado de acesso não confirma Master ativo",async()=>{

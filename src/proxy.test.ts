@@ -39,3 +39,28 @@ describe("renovação de sessão da Central", () => {
     expect(response.cookies.get("sosal-browser-auth-v1.1")?.maxAge).toBe(0)
   })
 })
+
+describe("isolamento do comprador na navegação", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    ["/compras/portal/comprador",200],
+    ["/compras/comprador/pedidos/8",307],
+    ["/compras/novo-pedido",307],
+    ["/compras/portal/gerencial",307],
+    ["/compras/otb",307],
+    ["/metas-remuneracao/acessos",307],
+    ["/estoque",307],
+    ["/api/dados-financeiros",403],
+  ])("limita a conta de Compras em %s", async (path, status) => {
+    vi.stubEnv("NEXT_PUBLIC_SOSAL_SUPABASE_URL", "https://eclcqhmclfspskawdcaw.supabase.co")
+    vi.stubEnv("NEXT_PUBLIC_SOSAL_SUPABASE_PUBLISHABLE_KEY", "fixture-only")
+    createServerClient.mockReturnValue({
+      auth: { getUser:async()=>({data:{user:{id:"buyer-fixture"}}}) },
+      rpc: async()=>({data:{master:false,compras_piloto_ativo:true,cadastro_compras_disponivel:true},error:null}),
+    })
+    const response=await proxy(new NextRequest("https://central.example.invalid"+path))
+    expect(response.status).toBe(status)
+    if(status===307)expect(response.headers.get("location")).toBe("https://central.example.invalid/compras/portal/comprador")
+  })
+})

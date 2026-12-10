@@ -28,12 +28,12 @@ export function CorporateLogin({configured}:{configured:boolean}){
     const {data,error}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback",data:{erp_activation_code:code.trim()}}})
     if(error){setError("Não foi possível ativar. Confira o e-mail e o código autorizado.");return}
     setPassword("");setConfirm("");setCode("")
-    if(data.session){window.location.assign("/metas-remuneracao");return}
+    if(data.session){window.location.assign("/auth/callback?entrada=1");return}
     setSent(true)
    }else{
     const {error}=await client.auth.signInWithPassword({email:email.trim(),password})
     if(error){setError("Não foi possível entrar. Confira seu e-mail e senha.");return}
-    setPassword("");window.location.assign("/")
+    setPassword("");window.location.assign("/auth/callback?entrada=1")
    }
   }catch{setError("Falha de comunicação. Tente novamente.")}finally{setBusy(false)}
  }

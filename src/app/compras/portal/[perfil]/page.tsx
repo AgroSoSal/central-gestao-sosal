@@ -34,7 +34,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(authz){
   if(perfil==="comprador"){
    const {data:state,error:stateError}=await supabase.rpc("erp_acesso_estado")
-   if(!stateError&&isPilotBuyer(state))return <BuyerPilotWelcome/>
+   if(!stateError&&isPilotBuyer(state))return <BuyerWorkspace email={user.email}/>
   }
   return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
  }
@@ -66,11 +66,18 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
 }
-function BuyerPilotWelcome(){return <main className="mx-auto max-w-3xl rounded-2xl border bg-background p-6 sm:p-8">
- <p className="text-xs font-semibold uppercase tracking-widest text-primary">Compras · Piloto</p>
- <h1 className="mt-2 text-3xl font-bold">Primeiro acesso confirmado</h1>
- <p className="mt-3 text-sm text-muted-foreground">Sua conta de Compras foi ativada. Este piloto valida somente o cadastro e o login. Pedidos, consultas operacionais e verbas ainda não estão disponíveis neste perfil.</p>
- </main>}
+function BuyerWorkspace({email}:{email?:string}){
+ return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
+  <header className="erp-surface rounded-2xl p-6">
+   <h1 className="text-3xl font-bold">Portal do Comprador</h1>
+   {email&&<p className="mt-2 text-sm text-muted-foreground">{email}</p>}
+  </header>
+  <section className="erp-surface rounded-2xl p-6" aria-labelledby="consultas-compras">
+   <h2 id="consultas-compras" className="text-lg font-semibold">Consultas de Compras</h2>
+   <p className="mt-2 text-sm text-muted-foreground">A consulta aos pedidos das filiais aguarda liberação.</p>
+  </section>
+ </main>
+}
 function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
  <header className="erp-surface rounded-2xl p-6">
   <p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento e operação</p>

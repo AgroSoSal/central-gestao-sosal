@@ -48,7 +48,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
                 <Image src="/brand/sosal-logo.png" alt="Só Sal" width={200} height={200} className="h-full w-full object-contain" />
               </div>
               <div className="border-l border-border pl-3 sm:pl-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">{purchaseOnly ? "Compras · Piloto" : purchaseManagement ? "Compras · Acesso Master" : "Compras · Operação"}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">{purchaseOnly ? "Compras" : purchaseManagement ? "Compras · Acesso Master" : "Compras · Operação"}</p>
                 <p className="text-base font-bold tracking-tight text-foreground">{purchaseManagement ? "Portal de Compras" : "Portal do Comprador"}</p>
               </div>
             </div>

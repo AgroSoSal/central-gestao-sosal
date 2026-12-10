@@ -19,7 +19,7 @@ vi.mock("next/cache",()=>({unstable_cache:(callback:()=>Promise<unknown>,key:str
   }
 }}))
 vi.mock("next/server",()=>({connection:async()=>{}}))
-vi.mock("next/navigation",()=>({notFound:()=>{throw Error("not found")},redirect}))
+vi.mock("next/navigation",()=>({notFound:()=>{throw Error("not found")},redirect,useRouter:()=>({refresh:()=>{}})}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:createClient}))
 vi.mock("@/components/compras/purchase-loading",()=>({PurchaseRefreshButton:()=>null}))
 vi.mock("@/domains/compras/server/load-otb-snapshot",()=>({
@@ -138,7 +138,12 @@ describe("portais de compras",()=>{
    const previous=await balanceHtml()
    expect(previous).toContain("Último cálculo válido da OTB")
    expect(previous).toContain("09/12/2026")
+   expect(previous).toContain("Buscando a atualização da OTB automaticamente")
    expect(previous).not.toContain("Indisponível")
+   loadSnapshot.mockResolvedValueOnce({automaticReference:{state:"referencia_parcial",result:{months}}})
+   const fresh=await balanceHtml()
+   expect(fresh).toContain("OTB calculada em")
+   expect(fresh).not.toContain("Buscando a atualização da OTB automaticamente")
    session({admin:true,userId:"outro-usuario"})
    loadSnapshot.mockRejectedValueOnce(Error("timeout simulado"))
    const withoutCache=await balanceHtml()

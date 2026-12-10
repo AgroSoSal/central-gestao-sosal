@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
+import { browserSessionCookie, browserSessionOptions } from "./browser-session"
 
 /**
  * Mesmo projeto Supabase usado pelo navegador. Restringe a conexão ao
@@ -18,12 +19,13 @@ export async function createSupabaseServerClient() {
 
   const store = await cookies()
   return createServerClient(url, key, {
+    cookieOptions: browserSessionCookie,
     cookies: {
       getAll: () => store.getAll(),
       setAll(toSet) {
         try {
           toSet.forEach(({ name, value, options }) =>
-            store.set(name, value, options),
+            store.set(name, value, browserSessionOptions(options)),
           )
         } catch {
           // Server Components de leitura não podem atualizar cookies.

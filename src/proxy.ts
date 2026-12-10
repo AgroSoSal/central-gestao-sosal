@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { createServerClient } from "@supabase/ssr"
+import { browserSessionCookie, browserSessionOptions } from "@/lib/supabase/browser-session"
 
 export async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname
@@ -8,7 +9,22 @@ export async function proxy(request:NextRequest){
  if(!url||!key)return NextResponse.next()
  try{if(new URL(url).hostname!=="eclcqhmclfspskawdcaw.supabase.co")return NextResponse.next()}catch{return NextResponse.next()}
  let response=NextResponse.next({request})
- const client=createServerClient(url,key,{cookies:{getAll:()=>request.cookies.getAll(),setAll(cookies){cookies.forEach(({name,value})=>request.cookies.set(name,value));response=NextResponse.next({request});cookies.forEach(({name,value,options})=>response.cookies.set(name,value,options))}}})
+ const authHeaders=new Headers()
+ const client=createServerClient(url,key,{
+  cookieOptions:browserSessionCookie,
+  cookies:{
+   getAll:()=>request.cookies.getAll(),
+   setAll(cookies,headers){
+    cookies.forEach(({name,value})=>request.cookies.set(name,value))
+    const priorCookies=response.cookies.getAll()
+    response=NextResponse.next({request})
+    priorCookies.forEach(cookie=>response.cookies.set(cookie))
+    cookies.forEach(({name,value,options})=>response.cookies.set(name,value,browserSessionOptions(options)))
+    Object.entries(headers).forEach(([name,value])=>authHeaders.set(name,value))
+    authHeaders.forEach((value,name)=>response.headers.set(name,value))
+   },
+  },
+ })
  const {data:{user}}=await client.auth.getUser()
  if(!user)return response
  const {data,error}=await client.rpc("erp_acesso_estado")
@@ -17,6 +33,7 @@ export async function proxy(request:NextRequest){
  target.pathname="/metas-remuneracao";target.search=""
  const denied=path.startsWith("/api/")?NextResponse.json({error:"Acesso restrito ao portal do funcionário"},{status:403}):NextResponse.redirect(target)
  response.cookies.getAll().forEach(c=>denied.cookies.set(c))
+ authHeaders.forEach((value,name)=>denied.headers.set(name,value))
  return denied
 }
 export const config={matcher:["/((?!_next/static|_next/image|favicon.ico|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2)$).*)"]}

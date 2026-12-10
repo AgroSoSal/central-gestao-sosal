@@ -1,3 +1,4 @@
+import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
 import Link from "next/link"
 import { unstable_cache } from "next/cache"
@@ -115,7 +116,7 @@ async function calculateBuyerReference(supabase:BuyerClient,start:string){
   throw new BuyerReferenceUnavailable(notice)
  }catch(error){
   if(error instanceof BuyerReferenceUnavailable)throw error
-  const notice=signal.aborted?"A consulta levou mais de 15 segundos. Atualize o painel para tentar novamente.":"Não foi possível consultar as fontes de planejamento. Atualize o painel para tentar novamente."
+  const notice=signal.aborted?"A consulta levou mais de 15 segundos.":"Não foi possível consultar as fontes de planejamento."
   console.warn("[compras/meu-painel] consulta não concluída",{timeout:signal.aborted,ms:Math.round(performance.now()-started),timings:timings()})
   throw new BuyerReferenceUnavailable(notice)
  }
@@ -132,7 +133,7 @@ const loadBuyerReference=cache(async (supabase:BuyerClient,now:Date,start:string
   {revalidate:buyerPanelRevalidateSeconds})
  try{
   const entry=readBuyerPanelReference(await read(),start)
-  if(!entry)return {months:[],notice:"O último cálculo válido tem mais de 48 horas. A atualização foi acionada; aguarde e recarregue."}
+  if(!entry)return {months:[],notice:"O último cálculo válido tem mais de 48 horas e não é exibido."}
   const isPrevious=now.getTime()-Date.parse(entry.calculatedAt)>=buyerPanelRevalidateSeconds*1000
   return {months:entry.months,calculatedAt:entry.calculatedAt,isPrevious}
  }catch(error){
@@ -151,7 +152,10 @@ const loadBuyerProjection=cache(async (supabase:BuyerClient,month:string)=>{
 })
 async function BuyerBalances({supabase,now,start,userId}:BuyerReferenceProps){
  const [{months,calculatedAt,isPrevious},projection]=await Promise.all([loadBuyerReference(supabase,now,start,userId),loadBuyerProjection(supabase,start)])
- return <BuyerMonthlyBalances start={start} months={months} projection={projection} freshness={calculatedAt?{calculatedAt,isPrevious}:undefined}/>
+ return <div>
+  <BuyerMonthlyBalances start={start} months={months} projection={projection} freshness={calculatedAt?{calculatedAt,isPrevious}:undefined}/>
+  <BuyerAutoRefresh key={start} needed={!calculatedAt||Boolean(isPrevious)||projection===null}/>
+ </div>
 }
 async function BuyerCommitments({supabase,month}:{supabase:BuyerClient;month:string}){
  return <BuyerOrderProjection start={month} data={await loadBuyerProjection(supabase,month)}/>

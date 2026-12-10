@@ -1,4 +1,5 @@
-import { createBrowserClient } from "@supabase/ssr"
+import { createBrowserClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr"
+import { browserSessionCookie, browserSessionOptions } from "./browser-session"
 
 /**
  * Autenticação da Central Só Sal: conectar exclusivamente ao Supabase
@@ -15,7 +16,18 @@ export function createSupabaseBrowserClient() {
   } catch {
     return null
   }
-  return createBrowserClient(url, key)
+  return createBrowserClient(url, key, {
+    cookieOptions: browserSessionCookie,
+    cookies: {
+      getAll: () => typeof document === "undefined" ? [] : parseCookieHeader(document.cookie),
+      setAll(toSet) {
+        if (typeof document === "undefined") return
+        for (const { name, value, options } of toSet) {
+          document.cookie = serializeCookieHeader(name, value, browserSessionOptions(options))
+        }
+      },
+    },
+  })
 }
 
 export type { SupabaseClient } from "@supabase/supabase-js"

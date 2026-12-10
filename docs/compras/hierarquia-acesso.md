@@ -2,22 +2,18 @@
 
 ## Entrada e atribuição
 
-O login corporativo identifica o funcionário. A autorização vincula o identificador de Auth ao perfil, às filiais e ao estado ativo. A administração escolhe esses valores no convite. Confirmar a conta ativa somente a atribuição previamente autorizada. Revogar o vínculo deve impedir a próxima consulta ou gravação, inclusive com sessão aberta.
+O login corporativo identifica o funcionário. A autorização vincula o identificador de Auth ao perfil, às filiais e ao estado ativo. O Master escolhe as filiais do comprador no convite. Confirmar a conta ativa somente a atribuição previamente autorizada. Revogar o vínculo deve impedir a próxima consulta ou gravação, inclusive com sessão aberta.
 
-O comprador entra em `/compras/portal/comprador`. Para Felipe, a atribuição prevista é **comprador** nas filiais BDS, CG, RIO, CX, PG e AN. Novos convites da equipe usam o mesmo perfil e as filiais escolhidas pela administração. O e-mail identifica o convite. O usuário autenticado e o vínculo ativo determinam a permissão em cada operação.
+O comprador entra em `/compras/portal/comprador`. Para Felipe, a atribuição prevista é **comprador** nas filiais BDS, CG, RIO, CX, PG e AN. Novos convites da equipe usam o mesmo perfil e as filiais escolhidas pelo Master. O e-mail identifica o convite. O usuário autenticado e o vínculo ativo determinam a permissão em cada operação.
 
 ## Perfis e responsabilidades
 
 | Perfil | Operações |
 | --- | --- |
-| Consulta | Consultar necessidades, transferências sugeridas, carteira e recebimentos nas filiais atribuídas. |
-| Comprador | Consultar a operação, negociar com fornecedores, montar e salvar rascunhos, enviar pedido para análise e atualizar a previsão de entrega. |
-| Operador SISCOM | Consultar a operação e vincular ao SISCOM um pedido já aprovado. |
-| Gestor de Compras | Operar Compras e aprovar ou devolver pedidos de outro solicitante. |
-| Financeiro de Compras | Consultar OTB, caixa, despesas e previsão de pagamentos, e gerir verbas. |
-| Administrador de acessos | Convidar, atribuir perfis e filiais e revogar vínculos dentro do escopo delegado. |
+| Comprador | Consultar a operação, negociar com fornecedores, montar e salvar rascunhos, enviar pedidos para análise e atualizar a previsão de entrega. |
+| Master | Acompanhar a operação de todos os compradores, aprovar ou devolver pedidos, conferir vínculos com o SISCOM, administrar verbas e gerir os acessos da equipe. |
 
-Financeiro, operação SISCOM e administração têm atribuições independentes. O custo negociado, a quantidade, o frete e a condição de pagamento fazem parte do pedido e ficam visíveis ao comprador. Saldo de verba, compromissos de caixa e projeções ficam com o Financeiro.
+O comprador vê custo negociado, quantidade, frete e condição de pagamento dos pedidos. O Master acompanha os pedidos por comprador, filial e situação e consulta os saldos de verba, compromissos de caixa e projeções. Os convites para a equipe atribuem o perfil Comprador. A autoridade Master vem do cadastro administrativo existente.
 
 ## Telas do comprador
 

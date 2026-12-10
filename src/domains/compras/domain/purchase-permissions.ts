@@ -1,10 +1,8 @@
+const buyerPermissions = ["consultar_operacao", "salvar_rascunho", "enviar_pedido", "atualizar_entrega"] as const
+
 export const purchaseRolePermissions = {
-  consulta: ["consultar_operacao"],
-  comprador: ["consultar_operacao", "salvar_rascunho", "enviar_pedido", "atualizar_entrega"],
-  operador_siscom: ["consultar_operacao", "vincular_pedido_aprovado"],
-  gestor_compras: ["consultar_operacao", "salvar_rascunho", "enviar_pedido", "atualizar_entrega", "decidir_pedido"],
-  financeiro_compras: ["consultar_financeiro", "gerir_verbas"],
-  administrador_acessos: ["gerir_acessos"],
+  comprador: buyerPermissions,
+  master: [...buyerPermissions, "decidir_pedido", "vincular_pedido_aprovado", "consultar_financeiro", "gerir_verbas", "gerir_acessos"],
 } as const
 
 export type PurchaseRole = keyof typeof purchaseRolePermissions

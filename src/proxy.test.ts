@@ -46,7 +46,7 @@ describe("isolamento do comprador na navegação", () => {
   it.each([
     ["/compras/portal/comprador",200],
     ["/compras/comprador/pedidos/8",307],
-    ["/compras/novo-pedido",307],
+    ["/compras/novo-pedido",200],
     ["/compras/portal/gerencial",307],
     ["/compras/otb",307],
     ["/metas-remuneracao/acessos",307],

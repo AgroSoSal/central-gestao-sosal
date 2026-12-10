@@ -62,12 +62,12 @@ describe("portais de compras",()=>{
  it("abre o módulo após a ativação e preserva as restrições do comprador",async()=>{
   session({master:false,denied:true,pilot:true})
   const html=renderToStaticMarkup(await portal("comprador"))
-  expect(html).toContain("Consultas de Compras")
+  expect(html).toContain("Novo pedido")
   expect(html).not.toContain("Primeiro acesso confirmado")
   expect(html).not.toContain("Novo pedido de compra")
   expect(loadSnapshot).not.toHaveBeenCalled()
   const privileged=renderToStaticMarkup(await portal("gerencial"))
-  expect(privileged).not.toContain("Consultas de Compras")
+  expect(privileged).not.toContain("Novo pedido")
   expect(privileged).not.toContain("Painel gerencial de compras")
  })
  it("abre o painel operacional sem preparar nenhum dos blocos financeiros",async()=>{

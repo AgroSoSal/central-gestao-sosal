@@ -28,7 +28,7 @@ describe("convite da equipe de Compras",()=>{
     await u.type(screen.getByLabelText("Nome completo"),"Pessoa Teste")
     await u.type(screen.getByLabelText("E-mail"),"pessoa@agrososal.com.br")
     await u.click(screen.getByRole("button",{name:"Cadastrar e gerar código de ativação"}))
-    await waitFor(()=>expect(rpc).toHaveBeenCalledWith("erp_cadastro_comprador_criar",{p_email:"pessoa@agrososal.com.br",p_nome:"Pessoa Teste"}))
+    await waitFor(()=>expect(rpc).toHaveBeenCalledWith("compras_convidar_com_filiais",{p_email:"pessoa@agrososal.com.br",p_nome:"Pessoa Teste",p_filiais:["BDS","CG","RIO","CX","PG","AN"]}))
   })
   it("bloqueia e-mail pessoal no cadastro de Compras",async ()=>{
     form(true)

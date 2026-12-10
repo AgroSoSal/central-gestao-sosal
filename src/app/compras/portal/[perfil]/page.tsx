@@ -1,3 +1,4 @@
+import { BuyerWorkstation, MasterBuyerQueue } from "@/components/compras/buyer-workstation"
 import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
 import { BuyerMonthlyBalances } from "@/components/compras/buyer-monthly-balances"
@@ -34,7 +35,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(authz){
   if(perfil==="comprador"){
    const {data:state,error:stateError}=await supabase.rpc("erp_acesso_estado")
-   if(!stateError&&isPilotBuyer(state))return <BuyerWorkspace email={user.email}/>
+   if(!stateError&&isPilotBuyer(state))return <BuyerWorkstation email={user.email}/>
   }
   return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
  }
@@ -51,6 +52,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  </main>
  const now=new Date(),{purchaseStart}=otbBuyingWindow(now)
  return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
+ <MasterBuyerQueue/>
  <header className="erp-surface rounded-2xl p-6">
   <Link href={PURCHASE_ADMIN} className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><ArrowLeft size={15}/> Administração de compras</Link>
   <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-primary">S&amp;OP e Diretoria</p>
@@ -64,18 +66,6 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
  <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
- </main>
-}
-function BuyerWorkspace({email}:{email?:string}){
- return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
-  <header className="erp-surface rounded-2xl p-6">
-   <h1 className="text-3xl font-bold">Portal do Comprador</h1>
-   {email&&<p className="mt-2 text-sm text-muted-foreground">{email}</p>}
-  </header>
-  <section className="erp-surface rounded-2xl p-6" aria-labelledby="consultas-compras">
-   <h2 id="consultas-compras" className="text-lg font-semibold">Consultas de Compras</h2>
-   <p className="mt-2 text-sm text-muted-foreground">A consulta aos pedidos das filiais aguarda liberação.</p>
-  </section>
  </main>
 }
 function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
@@ -102,6 +92,7 @@ const adminSections=[
 function Administration({financialAccess}:{financialAccess:boolean}){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
  <header className="erp-surface rounded-2xl p-6"><Link href={PURCHASE_ENTRY} className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><ArrowLeft size={15}/> Voltar para Compras</Link><p className="mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><ShieldCheck size={16}/> Acesso Master</p><h1 className="mt-2 text-3xl font-bold">Administração de compras</h1><p className="mt-2 text-sm text-muted-foreground">Área reservada para auditoria, parametrização e exceções. O portal operacional não exibe estas etapas do motor de cálculo.</p></header>
  {financialAccess&&<Link href={PURCHASE_MANAGEMENT} className="erp-surface flex items-center justify-between gap-3 rounded-xl border p-5 font-bold hover:border-primary"><span>Painel gerencial de compras</span><ArrowRight size={16} aria-hidden/></Link>}
+ <MasterBuyerQueue/>
  {adminSections.filter(section=>financialAccess||section.id==="operacao").map(section=><details key={section.id} id={section.id} open={section.id==="operacao"} className="erp-surface scroll-mt-6 rounded-xl border p-5"><summary className="cursor-pointer font-bold">{section.title}</summary><p className="mt-2 text-xs text-muted-foreground">{section.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{section.links.filter(([,href])=>financialAccess||href!=="/compras/despesas").map(([label,href,desc])=><Link key={href} href={href} className="rounded-xl border p-4 transition hover:border-primary"><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><ArrowRight size={16} className="shrink-0"/></div><p className="mt-2 text-xs leading-5 text-muted-foreground">{desc}</p></Link>)}</div></details>)}
  <p className="text-xs text-muted-foreground">As permissões existentes do banco não foram alteradas. A organização das telas não concede acesso a novos perfis.</p>
  </main>}

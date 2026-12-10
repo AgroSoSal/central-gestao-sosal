@@ -1,8 +1,7 @@
 import { PURCHASE_ENTRY } from "./purchase-portals"
 
 export function buyerPortalAllowsPath(path: string): boolean {
-  // Pilot accounts may confirm access, not operate purchases.
-  return path === PURCHASE_ENTRY
+  return path === PURCHASE_ENTRY || path === "/compras/novo-pedido"
 }
 
 export function isCorporatePurchaseEmail(value: string): boolean {

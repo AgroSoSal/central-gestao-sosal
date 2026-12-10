@@ -19,6 +19,7 @@ import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-o
 import { resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
+import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
 import { decideNewPurchaseOrder,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
 import { internalOrderLabels,internalReasonLabels } from "@/domains/compras/domain/internal-order-decision"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
@@ -36,7 +37,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -57,7 +58,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -362,6 +363,22 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           rateio_filiais:rateio?.parts??null,
         }
       })
+      if (buyerMode) {
+        const vendor = supplierCode.trim() || suppliers.find(s => s.nome === fornecedorProposto)?.codigo
+        if (!vendor || !chegadaEstimada) {setNotice("Selecione o fornecedor da filial e informe a entrega prevista.");return}
+        const args = {p_filial:branch,p_fornecedor:vendor,p_frete:frete,p_condicao:termos,p_entrega:chegadaEstimada,
+          p_observacao:notes.trim()||null,p_enviar:operational,p_itens:itens.map(i=>({
+            codigo:i.produto_codigo,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web
+          }))}
+        const payload=JSON.stringify(args)
+        if(operationRequest.current && operationRequest.current.payload!==payload){setNotice("Confira a tentativa anterior em Pedidos web antes de alterar o pedido.");return}
+        operationRequest.current??={key:crypto.randomUUID(),payload}
+        const {data,error}=await buyerQuery("compras_comprador_gravar",{...args,p_requisicao:operationRequest.current.key})
+        if(error){operationRequest.current=null;setNotice(error.message);return}
+        if(operational)setSavedOrder({ok:true,test:false,status:"EM_ANALISE",reasons:[],cotacao_id:Number(data),pedido_id:null})
+        else {operationRequest.current=null;setNotice("Rascunho #"+data+" salvo.");router.refresh()}
+        return
+      }
       if(operational){
         const payload=JSON.stringify({branch,itens,observacao:notes.trim()||null})
         if(operationRequest.current&&operationRequest.current.payload!==payload){setNotice("Existe uma tentativa anterior com outros dados. Confira a lista de pedidos antes de iniciar outra operação.");return}
@@ -389,7 +406,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     inFlight.current = true
     setSaving(true)
     try {
-      const {data,error} = await client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:id})
+      const {data,error} = buyerMode ? await buyerQuery("compras_comprador_rascunho",{p_id:id}) : await client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:id})
       if (error || data?.filial !== branch || !Array.isArray(data.itens) || !data.itens.length) throw new Error()
       const restored: typeof selectedProducts = []
       const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}
@@ -399,7 +416,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if (Number(item.desconto_percentual) !== Number(first.desconto_percentual)) throw new Error()
         let product = products.find(p => p.produto_cod === code)
         if (!product) {
-          const result = await client.rpc("fn_compras_atendimento_catalogo",{p_busca:code,p_filial:branch,p_limite:50})
+          const result = buyerMode ? await buyerQuery("compras_comprador_catalogo",{p_busca:code,p_filial:branch,p_limite:50}) : await client.rpc("fn_compras_atendimento_catalogo",{p_busca:code,p_filial:branch,p_limite:50})
           if (result.error) throw new Error()
           product = (result.data as AttendanceProduct[] | null)?.find(p => p.produto_cod === code)
         }
@@ -475,7 +492,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       try {
         const client = createSupabaseBrowserClient()
         if (!client) throw new Error()
-        const {data,error} = await client.rpc("fn_compras_historico_item_web",{p_filial:branch,p_codigo:code})
+        const {data,error} = buyerMode ? await buyerQuery("compras_comprador_historico",{p_filial:branch,p_codigo:code}) : await client.rpc("fn_compras_historico_item_web",{p_filial:branch,p_codigo:code})
         if (error) throw error
         const row = data?.[0]
         if (current) setHistory({code,date:row?.ultima_data ?? null,cost:num(row?.ultimo_custo),sales:num(row?.vendas_30d),failed:false})
@@ -498,7 +515,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <p className="mt-2 text-sm">Protocolo #{savedOrder.cotacao_id}{savedOrder.pedido_id!==null?" · Pedido interno #"+savedOrder.pedido_id:""}</p>
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
-    <Link href={"/compras/pedidos-web?busca="+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
+    <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
@@ -780,7 +797,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Registrar e avaliar pedido"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":buyerMode?"Enviar para análise do Master":"Registrar e avaliar pedido"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>}
   </fieldset>

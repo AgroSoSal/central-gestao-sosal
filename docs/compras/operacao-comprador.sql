@@ -169,3 +169,43 @@ begin
 end $$;
 revoke all on function public.compras_comprador_previsao(text,text,text,date),public.compras_comprador_rupturas(text,integer) from public,anon;
 grant execute on function public.compras_comprador_previsao(text,text,text,date),public.compras_comprador_rupturas(text,integer) to authenticated;
+
+CREATE OR REPLACE FUNCTION public.erp_restringir_api_funcionario()
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare caminho text:=current_setting('request.path',true); papel text:=current_setting('role',true); h jsonb:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;
+begin
+ if papel is distinct from 'authenticated' then return; end if;
+ -- Conta de Compras tem acesso às operações nominadas após ativação e atribuição de filial.
+ -- O vínculo persiste após revogação e não depende de metadados editáveis.
+ if exists (select 1 from erp.cadastros_autorizados c
+             where c.usuario_id=(select auth.uid()) and c.area='compras') then
+   if coalesce(h->>'accept-profile','public')='public' and coalesce(h->>'content-profile','public')='public' then
+     if caminho=any(array['/rpc/erp_acesso_estado','/rpc/erp_cadastro_ativar','/rpc/compras_concluir_primeiro_login']) then return; end if;
+     if caminho=any(array[
+       '/rpc/compras_minhas_filiais',
+       '/rpc/compras_reposicao_operacional',
+       '/rpc/compras_comprador_opcoes',
+       '/rpc/compras_comprador_carteira',
+       '/rpc/compras_comprador_meus_pedidos',
+       '/rpc/compras_comprador_rupturas',
+       '/rpc/compras_comprador_gravar',
+       '/rpc/compras_comprador_enviar_rascunho',
+       '/rpc/compras_comprador_previsao',
+       '/rpc/compras_pedidos_operacionais',
+       '/rpc/compras_entregas_operacionais'
+     ]) and erp.comprador_piloto_ativo() is true and cardinality(public.compras_minhas_filiais())>0 then return; end if;
+   end if;
+   raise exception 'Operação fora do perfil de Compras' using errcode='42501';
+ end if;
+ if erp.master_ativo() then return; end if;
+ if coalesce(h->>'accept-profile','public')<>'public' or coalesce(h->>'content-profile','public')<>'public' then raise exception 'Acesso restrito ao portal do funcionário' using errcode='42501'; end if;
+ if auth.uid() is not null and caminho=any(array[
+ '/rpc/erp_acesso_estado','/rpc/erp_cadastro_ativar','/rpc/erp_remuneracao_catalogo','/rpc/erp_remuneracao_previa','/rpc/erp_remuneracao_analise','/rpc/erp_remuneracao_fechamentos','/rpc/erp_remuneracao_rotativo','/rpc/erp_remuneracao_operacao','/rpc/erp_remuneracao_resumo','/rpc/erp_remuneracao_configuracao','/rpc/erp_remuneracao_salvar_meta','/rpc/erp_remuneracao_salvar_dde','/rpc/erp_remuneracao_salvar_item','/rpc/erp_remuneracao_salvar_regua'
+ ]) then return; end if;
+ raise exception 'Acesso restrito ao portal do funcionário' using errcode='42501';
+end $function$
+;

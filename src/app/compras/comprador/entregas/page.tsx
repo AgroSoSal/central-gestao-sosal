@@ -18,5 +18,5 @@ async function Content({searchParams}:{searchParams:Promise<Params>}){
  const data=result.error?null:readDeliverySource(result.data)
  if(!data)return <section className="erp-surface mx-auto max-w-3xl rounded-xl border p-6"><h1 className="text-xl font-bold">Follow-up de compras</h1><p role="alert" className="mt-3 text-sm">Carteira indisponível ou incompleta. Não é possível apresentar indicadores confiáveis; atualize a página.</p></section>
  const p=await searchParams
- return <DeliveryBoard rows={data.rows} base={data.base} initialSearch={typeof p.busca==="string"?p.busca.slice(0,90):""} initialShop={data.rows.some(x=>x.loja===p.loja)?p.loja??"":""}/>
+ return <DeliveryBoard buyer={!access?.master} rows={data.rows} base={data.base} initialSearch={typeof p.busca==="string"?p.busca.slice(0,90):""} initialShop={data.rows.some(x=>x.loja===p.loja)?p.loja??"":""}/>
 }

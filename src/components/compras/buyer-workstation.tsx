@@ -100,7 +100,7 @@ function OrderForm({branch}:{branch:string}){
   }catch{setMessage("Não foi possível confirmar a gravação. Confira os campos e tente novamente.")}finally{setBusy(false)}
  }
  function add(p:Option){if(items.length<40&&!items.some(i=>i.codigo===p.codigo))setItems([...items,{...p,quantidade:"1",custo:""}])}
- if(done)return <section className={panel}><p role="status">{message}</p><Link href={portal} className={button}>Ver meus pedidos</Link></section>
+ if(done)return <section className={panel}><p role="status">{message}</p><Link href="/compras/comprador/pedidos" className={button}>Ver meus pedidos</Link></section>
  return <form onSubmit={save} className={panel}><fieldset disabled={busy} className="space-y-4">
  <div className="grid gap-3 sm:grid-cols-2"><label>Fornecedor<select className={field} required value={supplier} onChange={e=>setSupplier(e.target.value)}><option value="">Selecione</option>{options.data?.fornecedores.map(f=><option key={f.codigo} value={f.codigo}>{f.nome}</option>)}</select></label>
  <label>Frete<select className={field} value={freight} onChange={e=>setFreight(e.target.value)}><option>CIF</option><option>FOB</option></select></label>

@@ -2,17 +2,18 @@ import { describe,expect,it } from "vitest"
 import { isBuyerPreviewPath,isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "./purchase-portals"
 
 describe("áreas de trabalho de compras",()=>{
- it("mantém exatamente as seis funções do comprador",()=>{
+ it("coloca Sugestões da gerência logo depois de Necessidade de compras",()=>{
   expect(purchasePortals.comprador.links.map(([,href])=>href)).toEqual([
-   "/compras/portal/comprador","/compras/comprador/necessidades","/compras/comprador/transferencias","/compras/novo-pedido","/compras/comprador/pedidos","/compras/comprador/entregas",
+   "/compras/portal/comprador","/compras/comprador/necessidades","/compras/solicitacoes-filiais","/compras/comprador/transferencias","/compras/novo-pedido","/compras/comprador/pedidos","/compras/comprador/entregas",
   ])
  })
- it("mantém a navegação do comprador em todos os seis comandos",()=>{
+ it("mantém a navegação do comprador em todos os comandos, sem abrir subrotas de sugestões",()=>{
   for(const [,href] of purchasePortals.comprador.links){
    expect(isBuyerPreviewPath(href)).toBe(true)
-   expect(isBuyerPreviewPath(href+"/")).toBe(true)
+   expect(isBuyerPreviewPath(href+"/")).toBe(href!=="/compras/solicitacoes-filiais")
   }
   expect(isBuyerPreviewPath("/compras/novo-pedido-antigo")).toBe(false)
+  expect(isBuyerPreviewPath("/compras/solicitacoes-filiais/admin")).toBe(false)
   expect(isBuyerPreviewPath("/compras/portal/comprador")).toBe(true)
   expect(isBuyerPreviewPath("/compras/comprador/transferencias")).toBe(true)
   expect(isBuyerPreviewPath("/compras/comprador/pedidos/42")).toBe(true)

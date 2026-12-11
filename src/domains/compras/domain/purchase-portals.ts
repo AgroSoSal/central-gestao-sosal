@@ -4,6 +4,7 @@ export const purchasePortals = {
  comprador:{title:"Portal do Comprador",description:"Planejar reposição, negociar, registrar pedidos e acompanhar entregas.",links:[
   ["Meu painel","/compras/portal/comprador","Atalhos para consultar a reposição, montar pedidos e acompanhar entregas."],
   ["Necessidade de compras","/compras/comprador/necessidades","Estoque, giro e sugestões por produto."],
+  ["Sugestões da gerência",BRANCH_REQUESTS_PATH,"Acompanhar os produtos solicitados pelas filiais."],
   ["Sugestões de transferências","/compras/comprador/transferencias","Reaproveitar excedentes e priorizar necessidades por filial."],
   ["Novo pedido de compra","/compras/novo-pedido","Montar e gravar pedidos."],
   ["Pedidos web","/compras/comprador/pedidos","Consultar pedidos registrados."],
@@ -42,7 +43,7 @@ export function isPurchasePortal(value:string):value is PurchasePortal{
  return Object.prototype.hasOwnProperty.call(purchasePortals,value)
 }
 export function isBuyerPreviewPath(path:string){
- return path === BRANCH_REQUESTS_PATH || purchasePortals.comprador.links.some(([,href])=>path===href||path.startsWith(href+"/"))
+ return path === BRANCH_REQUESTS_PATH || purchasePortals.comprador.links.some(([,href])=>path===href||(href!==BRANCH_REQUESTS_PATH&&path.startsWith(href+"/")))
 }
 
 export const PURCHASE_ENTRY="/compras/portal/comprador"

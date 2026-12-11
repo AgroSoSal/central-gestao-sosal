@@ -4,7 +4,8 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { LayoutDashboard, ClipboardCheck, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight, Settings, Home } from "lucide-react"
+import { LayoutDashboard, ClipboardCheck, MessageSquareText, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight, Settings, Home } from "lucide-react"
+import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { isBuyerPreviewPath,purchasePortals,PURCHASE_ADMIN,PURCHASE_ENTRY,PURCHASE_MANAGEMENT } from "@/domains/compras/domain/purchase-portals"
 import { Sidebar, MobileBackdrop } from "@/components/nav/sidebar"
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils"
 const buyerCommandIcons:Record<string,typeof LayoutDashboard> = {
   "/compras/portal/comprador":LayoutDashboard,
   "/compras/comprador/necessidades":ClipboardCheck,
+  [BRANCH_REQUESTS_PATH]:MessageSquareText,
   "/compras/comprador/transferencias":ArrowLeftRight,
   "/compras/novo-pedido":ShoppingCart,
   "/compras/comprador/pedidos":FileText,

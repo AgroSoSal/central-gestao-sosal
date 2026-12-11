@@ -49,7 +49,7 @@ async function Content({searchParams}:Props) {
  return <main className="mx-auto max-w-6xl space-y-5 pb-10">
   <header className={box}>
    <Link href={manager?"/metas-remuneracao":master?"/compras/portal/gerencial":"/compras/portal/comprador"} className="text-sm font-semibold text-primary">← {manager?"Voltar ao painel":master?"Painel Gerencial":"Central do Comprador"}</Link>
-   <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{manager?"Solicitar produtos":"Solicitações das filiais"}</h1>
+   <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{manager?"Solicitar produtos":"Sugestões da gerência"}</h1>
    <p className="mt-2 text-sm text-muted-foreground">{manager?<>Filial: <strong>{requestBranches[scope.filiais[0]]}</strong>. A solicitação avisa o comprador; não gera pedido de compra.</>:"Veja quais produtos as filiais estão precisando e acompanhe o atendimento."}</p>
   </header>
   {manager&&<section className={box} aria-label="Nova solicitação">

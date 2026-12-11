@@ -4,13 +4,13 @@ import { isBuyerPreviewPath,isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURC
 describe("áreas de trabalho de compras",()=>{
  it("coloca Sugestões da gerência logo depois de Necessidade de compras",()=>{
   expect(purchasePortals.comprador.links.map(([,href])=>href)).toEqual([
-   "/compras/portal/comprador","/compras/comprador/necessidades","/compras/solicitacoes-filiais","/compras/comprador/transferencias","/compras/novo-pedido","/compras/comprador/pedidos","/compras/comprador/entregas",
+   "/compras/portal/comprador","/compras/comprador/necessidades","/compras/solicitacoes-filiais","/compras/revisar-vendas-casadas","/compras/comprador/transferencias","/compras/novo-pedido","/compras/comprador/pedidos","/compras/comprador/entregas",
   ])
  })
  it("mantém a navegação do comprador em todos os comandos, sem abrir subrotas de sugestões",()=>{
   for(const [,href] of purchasePortals.comprador.links){
    expect(isBuyerPreviewPath(href)).toBe(true)
-   expect(isBuyerPreviewPath(href+"/")).toBe(href!=="/compras/solicitacoes-filiais")
+   expect(isBuyerPreviewPath(href+"/")).toBe(!["/compras/solicitacoes-filiais","/compras/revisar-vendas-casadas"].includes(href))
   }
   expect(isBuyerPreviewPath("/compras/novo-pedido-antigo")).toBe(false)
   expect(isBuyerPreviewPath("/compras/solicitacoes-filiais/admin")).toBe(false)

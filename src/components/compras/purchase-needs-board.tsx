@@ -34,6 +34,24 @@ function BranchDetailTable({row,detail,branch}:{row:NeedRow;detail:NeedBranchDet
  </section>
 }
 
+function MobileBranchDetails({detail,branch}:{detail:NeedBranchDetail[]|null;branch:string}){
+ if(!detail)return <p className="text-xs text-muted-foreground">Detalhamento por filial indisponível nesta consulta.</p>
+ const ordered=branch==="REDE"?detail:[...detail].sort((a,b)=>Number(b.branch===branch)-Number(a.branch===branch))
+ return <div className="space-y-2">
+  <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Estoque por filial</h3>
+  {ordered.map(d=><details key={d.branch} className="rounded-lg border border-border bg-background">
+   <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold">
+    {branchNames[d.branch]??d.branch}<span className="ml-2 text-xs font-normal text-muted-foreground">{localLabels[d.status]}</span>
+   </summary>
+   <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t px-3 py-3 text-xs">
+    {([["Estoque físico",d.stock],["Pedidos SISCOM",d.incoming],["Segurados",d.held],["Web em análise",d.internal],["Venda em 90 dias",d.sales90],["Venda/dia",d.daily],["DDE físico",d.dde],["DDE + pedidos",d.ddeIncoming],["DDE meta",d.target],["Necessidade local",d.quantity],["Excesso físico potencial",d.excess]] as const).map(([label,value])=><div key={label} className="min-w-0"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{fmt(value)}</dd></div>)}
+    <div><dt className="text-muted-foreground">Valor estimado</dt><dd className="font-semibold tabular-nums">{cash(d.estimate)}</dd></div>
+   </dl>
+  </details>)}
+  <p className="text-xs text-muted-foreground">Necessidades locais e saldo consolidado podem diferir. Os valores não autorizam compra nem transferência.</p>
+ </div>
+}
+
 export function NeedBranchPicker({branch,allowedBranches}:{branch:string;allowedBranches?:readonly string[]}){
  const router=useRouter(),run=usePurchaseTransition()
  return <label className="text-xs font-medium">Filial<select className="erp-field mt-1 block w-full min-w-0 px-3" value={branch} onChange={e=>{const filial=e.target.value;run(()=>router.push("/compras/comprador/necessidades?filial="+encodeURIComponent(filial)))}}>{branches.filter(([id])=>!allowedBranches||allowedBranches.includes(id)||id===branch).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label>
@@ -41,6 +59,7 @@ export function NeedBranchPicker({branch,allowedBranches}:{branch:string;allowed
 export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excluded,material,warnings,transfers,initialSearch="",isMaster=false,allowedBranches}:{rows:NeedRow[];branch:string;month:string;base:string;stockAt:string;ordersAt:string;excluded:number;material:number;warnings:string[];transfers:ReturnType<typeof transferSummary>|null;initialSearch?:string;isMaster?:boolean;allowedBranches?:readonly string[]}){
  const [search,setSearch]=useState(initialSearch),[line,setLine]=useState(""),[group,setGroup]=useState(""),[supplier,setSupplier]=useState(""),[abc,setAbc]=useState(""),[priority,setPriority]=useState("necessidade"),[page,setPage]=useState(0),[selected,setSelected]=useState<string[]>([])
  const [sort,setSort]=useState("priority")
+ const [showAdvanced,setShowAdvanced]=useState(false)
  const [expanded,setExpanded]=useState<string|null>(null)
  const detailsByCode=useMemo(()=>new Map(rows.map(r=>[r.product.produto_cod,branchDetails(r)])),[rows])
  const localRupture=useCallback((r:NeedRow)=>detailsByCode.get(r.product.produto_cod)?.some(d=>d.status==="ruptura"&&(branch==="REDE"||d.branch===branch))??false,[detailsByCode,branch])
@@ -71,7 +90,7 @@ export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excl
  function toggle(r:NeedRow){if(selected.includes(r.product.produto_cod))setSelected(s=>s.filter(c=>c!==r.product.produto_cod));else if(canChoose(r))setSelected(s=>[...s,r.product.produto_cod])}
  const selectedTotal=chosen.reduce((s,r)=>s+(r.estimate??0),0)
  const orderHref="/compras/novo-pedido?"+new URLSearchParams({filial:branch,selecionados:chosen.map(r=>r.product.produto_cod).join(",")})
- const card=(title:string,value:string,sub:string,key:string,style:string,Icon:typeof PackageSearch)=><button type="button" aria-pressed={priority===key} onClick={()=>{setPriority(key);setPage(0)}} className={"erp-surface flex min-h-28 flex-col items-start rounded-xl border p-4 text-left transition hover:border-primary "+(priority===key?"ring-2 ring-primary/40 ":"")}><span className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground">{title}<Icon size={17} className={style}/></span><strong className={"mt-2 text-2xl tabular-nums "+style}>{value}</strong><span className="mt-1 text-[11px] text-muted-foreground">{sub}</span></button>
+ const card=(title:string,value:string,sub:string,key:string,style:string,Icon:typeof PackageSearch)=><button type="button" aria-pressed={priority===key} onClick={()=>{setPriority(key);setPage(0)}} className={"erp-surface flex min-h-[88px] min-w-0 flex-col items-start rounded-xl border p-3 text-left sm:min-h-28 sm:p-4 transition hover:border-primary "+(priority===key?"ring-2 ring-primary/40 ":"")}><span className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground">{title}<Icon size={17} className={style}/></span><strong className={"mt-2 max-w-full break-words text-xl tabular-nums sm:text-2xl "+style}>{value}</strong><span className="mt-1 text-[11px] text-muted-foreground">{sub}</span></button>
  return <main className="mx-auto max-w-[1680px] space-y-4 pb-24">
   <header className="erp-surface rounded-2xl border p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento de compras · carteira de reposição</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Necessidade de compras</h1><p className="mt-2 text-sm text-muted-foreground">Veja o que falta em cada filial, entenda a prioridade e decida o próximo passo.</p><p className="mt-2 text-xs text-muted-foreground">Base {base.split("-").reverse().join("/")} · DDE meta {month.slice(0,7).split("-").reverse().join("/")} · Estoque {new Date(stockAt).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})} · Carteira {new Date(ordersAt).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p></div><div className="flex items-end gap-2"><span className="self-center text-sm font-semibold text-muted-foreground">{branches.find(([id])=>id===branch)?.[1]}</span><PurchaseRefreshButton compact label="Atualizar dados" className="rounded-lg border p-3"/></div></div></header>
   <section className="erp-surface rounded-xl border p-4">
@@ -79,14 +98,17 @@ export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excl
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
     <NeedBranchPicker branch={branch} allowedBranches={allowedBranches}/>
     <label className="text-xs font-medium sm:col-span-2">Busca opcional<div className="relative mt-1"><Search className="absolute left-3 top-3 text-muted-foreground" size={16}/><input className="erp-field w-full pl-9 pr-3" value={search} onChange={e=>{setSearch(e.target.value);setGroup("");setSupplier("");setPage(0)}} placeholder="Código, produto, marca ou fornecedor"/></div></label>
+    <div id="mobile-filtros-avancados" className={showAdvanced?"contents":"hidden md:contents"}>
     <label className="text-xs font-medium">Linha<select className="erp-field mt-1 w-full px-3" value={line} onChange={e=>{setLine(e.target.value);setGroup("");setSupplier("");setPage(0)}}><option value="">Todas</option>{Object.entries(lines).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
     <label className="min-w-0 text-xs font-medium">Subgrupo<select className="erp-field mt-1 w-full truncate px-3" value={group} onChange={e=>{setGroup(e.target.value);setPage(0)}}><option value="">Todos</option>{groups.map(n=><option key={n}>{n}</option>)}</select></label>
     <label className="min-w-0 text-xs font-medium">Fornecedor<select className="erp-field mt-1 w-full truncate px-3" value={supplier} onChange={e=>{setSupplier(e.target.value);setPage(0)}}><option value="">Todos</option>{suppliers.map(n=><option key={n}>{n}</option>)}</select></label>
     <label className="text-xs font-medium">Curva ABC<select className="erp-field mt-1 w-full px-3" value={abc} onChange={e=>{setAbc(e.target.value);setGroup("");setSupplier("");setPage(0)}}><option value="">Todas</option>{["A","B","C","—"].map(n=><option key={n} value={n}>{n==="—"?"Sem margem positiva":n}</option>)}</select></label>
+    </div>
    </div>
-   <div className="mt-3 flex flex-wrap items-end gap-3"><label className="text-xs">Situação<select className="erp-field mt-1 block px-3" value={priority} onChange={e=>{setPriority(e.target.value);setPage(0)}}><option value="necessidade">Necessidade de compra</option><option value="todos">Todos os SKUs avaliados</option><option value="ruptura_filial">Ruptura física por filial</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="text-xs">Ordenar<select className="erp-field mt-1 block px-3" value={sort} onChange={e=>{setSort(e.target.value);setPage(0)}}><option value="priority">Prioridade / ABC / DDE</option><option value="valor">Maior valor</option><option value="quantidade">Maior quantidade</option><option value="dde">Menor DDE físico</option></select></label>{isMaster&&<Link href="/compras/portal/gerencial" className="ml-auto self-center text-xs font-semibold text-primary underline">Consultar OTB no Painel Gerencial <ArrowRight size={13} className="inline"/></Link>}</div>
+   <button type="button" aria-expanded={showAdvanced} aria-controls="mobile-filtros-avancados mobile-situacao-ordenacao" onClick={()=>setShowAdvanced(v=>!v)} className="mt-2 inline-flex min-h-10 items-center gap-1 rounded-lg border px-3 text-xs font-semibold md:hidden">{showAdvanced?"Menos filtros":"Mais filtros"}<ChevronDown size={15} className={showAdvanced?"rotate-180":""} aria-hidden/></button>
+   <div id="mobile-situacao-ordenacao" className={(showAdvanced?"flex":"hidden md:flex")+" mt-3 flex-wrap items-end gap-3"}><label className="text-xs">Situação<select className="erp-field mt-1 block px-3" value={priority} onChange={e=>{setPriority(e.target.value);setPage(0)}}><option value="necessidade">Necessidade de compra</option><option value="todos">Todos os SKUs avaliados</option><option value="ruptura_filial">Ruptura física por filial</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="text-xs">Ordenar<select className="erp-field mt-1 block px-3" value={sort} onChange={e=>{setSort(e.target.value);setPage(0)}}><option value="priority">Prioridade / ABC / DDE</option><option value="valor">Maior valor</option><option value="quantidade">Maior quantidade</option><option value="dde">Menor DDE físico</option></select></label>{isMaster&&<Link href="/compras/portal/gerencial" className="ml-auto self-center text-xs font-semibold text-primary underline">Consultar OTB no Painel Gerencial <ArrowRight size={13} className="inline"/></Link>}</div>
   </section>
-  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+  <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-6">
    {card(branch==="REDE"?"Ruptura consolidada":"Ruptura na filial",number.format(totals.ruptura),"Sem estoque no escopo · compra adicional","ruptura","text-red-600 dark:text-red-300",AlertTriangle)}
    {card("Ruptura por filial",number.format(localCount),"SKU zerado em pelo menos uma filial do escopo","ruptura_filial","text-red-600 dark:text-red-300",MapPin)}
    {card("Necessidade crítica",number.format(totals.critica),"Cobertura física até 15 dias","critica","text-amber-600 dark:text-amber-200",Clock)}
@@ -97,32 +119,42 @@ export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excl
   <Link href={"/compras/comprador/transferencias"+(branch==="REDE"?"":"?destino="+branch)} className="erp-surface group flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 p-5 transition hover:border-primary"><div className="flex items-center gap-4"><span className="rounded-xl bg-primary/10 p-3 text-primary"><ArrowLeftRight size={24}/></span><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Oportunidades de transferência · {branch==="REDE"?"Rede":branch}</p><div className="mt-1 flex flex-wrap items-baseline gap-2"><strong className="text-2xl tabular-nums text-primary">{transfers?number.format(transfers.skus):"—"}</strong><span className="text-sm font-semibold">produtos com sugestão</span></div><p className="mt-1 text-xs text-muted-foreground">{transfers?transfers.movements+" movimentos sugeridos"+(isMaster?" · "+money.format(transfers.value)+" em estoque reaproveitável"+(transfers.missingCost?" · "+transfers.missingCost+" SKUs sem custo":""):""):"Curvas ou metas indisponíveis."} · Carteira completa do escopo, independente dos filtros abaixo.</p></div></div><span className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Ver sugestões de transferências <ArrowRight size={16}/></span></Link>
   <section className="erp-surface overflow-hidden rounded-xl border">
    <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4"><div><h2 className="font-bold">Carteira de reposição priorizada</h2><p className="mt-1 text-xs text-muted-foreground">{filtered.length} resultados · {rows.length} mercadorias avaliadas na filial selecionada. Abra o detalhe do produto para conferir a situação por filial. Selecione até 40 itens de um fornecedor.</p></div>{supplier&&<button type="button" className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={()=>setSelected(s=>[...new Set([...s,...visible.filter(canChoose).map(r=>r.product.produto_cod)])].slice(0,40))} disabled={!!chosenSupplier&&chosenSupplier!==supplier}>Selecionar página do fornecedor</button>}</div>
-   <ul className="divide-y divide-border md:hidden" aria-label="Carteira de reposição em cartões">
+   <ul className="divide-y divide-border md:hidden" aria-label="Fila de reposição">
     {visible.map(r=>{
-     const insight=rowInsight(r), code=r.product.produto_cod
-     return <li key={code} className="space-y-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-       <div className="min-w-0"><p className="break-words font-bold">{r.product.descricao??code}</p><p className="text-xs text-muted-foreground">{code} · {r.product.fornecedor??"Sem fornecedor"}</p></div>
-       <span className={"shrink-0 rounded-md border px-2 py-1 text-xs font-semibold "+tone[r.priority]}>{priorities[r.priority]}</span>
+     const insight=rowInsight(r),code=r.product.produto_cod
+     const isOpen=expanded===code
+     const where=insight.affected.map(d=>branchNames[d.branch]??d.branch).join(", ")||(branch==="REDE"?"Rede consolidada":branchNames[branch]??branch)
+     return <li key={code} className={selected.includes(code)?"bg-primary/5":""}>
+      <div className="px-3 py-3 sm:px-4">
+       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+         <span className={"inline-flex max-w-full rounded-md border px-2 py-0.5 text-[11px] font-semibold "+tone[r.priority]}>{priorities[r.priority]}</span>
+         <h3 className="mt-1.5 break-words text-sm font-bold leading-snug">{r.product.descricao??code}</h3>
+         <p className="mt-1 break-words text-xs text-muted-foreground"><span className="font-semibold text-foreground">{where}</span><span aria-hidden> · </span>{code}</p>
+        </div>
+        <div className="rounded-lg bg-primary/5 px-2.5 py-2 text-right">
+         <p className="text-[10px] font-medium leading-tight text-muted-foreground">Sugestão (un.)</p>
+         <p className="text-xl font-bold leading-tight tabular-nums text-primary">{fmt(r.quantity)}</p>
+        </div>
+       </div>
+       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>Estoque <strong className="tabular-nums text-foreground">{fmt(r.stock)}</strong></span>
+        <span>Pedidos SISCOM <strong className="tabular-nums text-foreground">{fmt(r.incoming)}</strong></span>
+       </div>
+       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-border/70 text-xs">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" aria-label={"Selecionar "+code} checked={selected.includes(code)} disabled={!canChoose(r)} onChange={()=>toggle(r)}/>Selecionar</label>
+        <button type="button" aria-expanded={isOpen} onClick={()=>setExpanded(c=>c===code?null:code)} className="inline-flex min-h-11 items-center gap-1 px-1 font-semibold text-primary">
+         {isOpen?"Fechar detalhes":"Ver detalhes"}<ChevronDown size={15} className={isOpen?"rotate-180":""} aria-hidden/>
+        </button>
+       </div>
+       {isOpen&&<div className="space-y-3 rounded-lg bg-muted/35 p-3">
+        <div><p className="text-xs font-semibold text-primary">{insight.action}</p><p className="mt-1 text-sm leading-relaxed">{r.reason}</p><p className="mt-1 break-words text-xs text-muted-foreground">{r.product.fornecedor??"Sem fornecedor"}{r.product.grupo_subgrupo?" · "+r.product.grupo_subgrupo:""}</p></div>
+        <dl className="grid grid-cols-2 gap-3 border-y py-3 text-xs">
+         {([["Curva ABC",r.abc],["Web em análise",fmt(r.internal)],["Pedidos segurados",fmt(r.held)],["Venda/dia",fmt(r.daily)],["DDE físico",fmt(r.dde)],["DDE + pedidos",fmt(r.ddeIncoming)],["DDE meta",fmt(r.target)],["Último custo",cash(r.cost)],["Total estimado",cash(r.estimate)]] as const).map(([label,value])=><div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
+        </dl>
+        <MobileBranchDetails detail={detailsByCode.get(code)??null} branch={branch}/>
+       </div>}
       </div>
-      <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-3 text-xs">
-       <div>Estoque<strong className="mt-1 block text-base tabular-nums">{fmt(r.stock)}</strong></div>
-       <div>Pedidos SISCOM<strong className="mt-1 block text-base tabular-nums">{fmt(r.incoming)}</strong></div>
-       <div>Sugestão (un.)<strong className="mt-1 block text-base tabular-nums text-primary">{fmt(r.quantity)}</strong></div>
-      </div>
-      <p className="text-xs text-muted-foreground"><strong>Onde:</strong> {insight.affected.map(d=>branchNames[d.branch]??d.branch).join(", ")||(branch==="REDE"?"Recorte consolidado":branchNames[branch]??branch)}</p>
-      <p className="text-sm"><strong>Motivo:</strong> {r.reason}</p>
-      <p className="text-sm font-semibold text-primary">{insight.action}</p>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-       <label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={"Selecionar "+code} checked={selected.includes(code)} disabled={!canChoose(r)} onChange={()=>toggle(r)}/>Selecionar</label>
-       <button type="button" aria-expanded={expanded===code} onClick={()=>setExpanded(c=>c===code?null:code)} className="min-h-10 rounded-lg border px-3 text-xs font-semibold">{expanded===code?"Recolher detalhes":"Ver detalhes por filial"}</button>
-      </div>
-      {expanded===code&&<div className="grid gap-3">
-       <dl className="grid grid-cols-2 gap-3 rounded-lg border p-3 text-xs">
-        {([["Curva ABC",r.abc],["Web em análise",fmt(r.internal)],["Pedidos segurados",fmt(r.held)],["Venda/dia",fmt(r.daily)],["DDE físico",fmt(r.dde)],["DDE + pedidos",fmt(r.ddeIncoming)],["DDE meta",fmt(r.target)],["Último custo",cash(r.cost)],["Total estimado",cash(r.estimate)]] as const).map(([label,value])=><div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
-       </dl>
-       <BranchDetailTable row={r} detail={detailsByCode.get(code)??null} branch={branch}/>
-      </div>}
      </li>
     })}
    </ul>

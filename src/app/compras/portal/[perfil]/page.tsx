@@ -64,10 +64,18 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
+ <Suspense fallback={null}><MasterBranchRequestsLink supabase={supabase}/></Suspense>
  <Suspense fallback={<BuyerMonthlyBalances start={purchaseStart} months={[]} loading/>}><BuyerBalances supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
  <Suspense fallback={<BuyerThreeMonths months={[]} start={purchaseStart} status="loading"/>}><BuyerSummary supabase={supabase} now={now} start={purchaseStart} userId={user.id}/></Suspense>
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
+}
+async function MasterBranchRequestsLink({supabase}:{supabase:NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>}){
+ const {data,error}=await supabase.rpc("compras_solicitacoes_contexto")
+ if(error||data?.perfil!=="master")return null
+ return <Link href={BRANCH_REQUESTS_PATH} className="erp-surface flex items-center justify-between gap-4 rounded-xl border p-5 transition hover:border-primary">
+  <div><h2 className="font-bold">Solicitações das filiais</h2><p className="mt-1 text-sm text-muted-foreground">Acompanhe os produtos solicitados pelos gerentes de toda a rede.</p></div><ArrowRight size={18} aria-hidden/>
+ </Link>
 }
 function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
  <header className="erp-surface rounded-2xl p-6">

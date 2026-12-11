@@ -33,6 +33,16 @@ describe("tela de solicitações de filial",()=>{
   expect(view).toContain("Bovicalm de teste")
   expect(view).not.toContain("Enviar ao comprador")
  })
+ it("permite ao Master consultar a fila sem controles de alteração",async()=>{
+  rpc.mockResolvedValueOnce({data:{perfil:"master",filiais:["CG","RIO"]},error:null})
+   .mockResolvedValueOnce({data:[{id:"id-teste",filial:"RIO",criado_em:"2026-12-11T12:00:00Z",produto_cod:"0001",produto:"Bovicalm de teste",quantidade:2,motivo:"Reposição",situacao:"NOVA"}],error:null})
+  const view=await html({filial:"RIO"})
+  expect(rpc).toHaveBeenCalledWith("compras_solicitacoes_listar",{p_filial:"RIO",p_pagina:0})
+  expect(view).toContain("Painel Gerencial")
+  expect(view).toContain("Bovicalm de teste")
+  expect(view).not.toContain("Marcar atendida")
+  expect(view).not.toContain("Enviar ao comprador")
+ })
  it("não lê a fila sem acesso autorizado",async()=>{
   rpc.mockResolvedValueOnce({data:null,error:null})
   expect(await html()).toContain("apenas para gerentes de filial")

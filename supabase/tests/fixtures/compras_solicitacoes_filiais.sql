@@ -21,3 +21,11 @@ create function public.compras_minhas_filiais() returns text[] language sql stab
  select case auth.uid()::text when '00000000-0000-4000-8000-000000000003' then array['REDE']
  when '00000000-0000-4000-8000-000000000004' then array['CG'] else array[]::text[] end
 $$;
+insert into auth.users values ('00000000-0000-4000-8000-000000000007',now(),null),
+ ('00000000-0000-4000-8000-000000000008',now(),now()+interval '1 day');
+create table public.profiles(id uuid primary key,ativo boolean,role text);
+insert into public.profiles values ('00000000-0000-4000-8000-000000000007',true,'master'),
+ ('00000000-0000-4000-8000-000000000008',true,'master');
+create function erp.master_ativo() returns boolean language sql stable security definer set search_path='' as $$
+ select auth.uid() is not null and exists(select 1 from public.profiles p join auth.users u on u.id=p.id where p.id=auth.uid() and p.ativo and p.role='master' and u.email_confirmed_at is not null)
+$$;

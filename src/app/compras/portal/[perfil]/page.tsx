@@ -1,4 +1,4 @@
-import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
+import { BuyerStrategicDashboard } from "@/components/compras/buyer-strategic-dashboard"
 import { MasterBuyerQueue } from "@/components/compras/buyer-workstation"
 import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
@@ -21,10 +21,11 @@ import { hasPurchaseFinancialAccess } from "@/domains/compras/server/purchase-fi
 
 import { buyerPanelRevalidateSeconds,makeBuyerPanelReference,readBuyerPanelReference } from "@/domains/compras/server/buyer-panel-reference"
 
-export default function Page({params}:{params:Promise<{perfil:string}>}){
- return <Suspense fallback={<PurchasePageLoading label="Carregando ambiente de trabalho..."/>}><Content params={params}/></Suspense>
+type Props={params:Promise<{perfil:string}>;searchParams?:Promise<{filial?:string}>}
+export default function Page({params,searchParams}:Props){
+ return <Suspense fallback={<PurchasePageLoading label="Carregando ambiente de trabalho..."/>}><Content params={params} searchParams={searchParams}/></Suspense>
 }
-async function Content({params}:{params:Promise<{perfil:string}>}){
+async function Content({params,searchParams}:Props){
  await connection()
  const {perfil}=await params
  if(!isPurchasePortal(perfil))notFound()
@@ -32,20 +33,18 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  if(!supabase)return <ComprasLogin configured={false}/>
  const {data:{user},error}=await supabase.auth.getUser()
  if(error||!user)return <ComprasLogin configured/>
- const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
- if(authz){
-  if(perfil==="comprador"){
-   const {data:state,error:stateError}=await supabase.rpc("erp_acesso_estado")
-   if(!stateError&&isPilotBuyer(state))return <BuyerOperations/>
+ if(perfil==="comprador"){
+  const {data:state,error:accessError}=await supabase.rpc("erp_acesso_estado")
+  if(!accessError&&(state?.master===true||isPilotBuyer(state))){
+   const query=await searchParams
+   return <BuyerStrategicDashboard client={supabase} master={state?.master===true} requested={typeof query?.filial==="string"?query.filial:""}/>
   }
   return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
  }
+ const {error:authz}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
+ if(authz)return <p role="alert">Acesso restrito a usuários autorizados de Compras.</p>
  if(perfil==="operador")redirect(PURCHASE_ADMIN+"#operacao")
  const financialAccess=await hasPurchaseFinancialAccess(supabase,user)
- if(perfil==="comprador"){
-  if(financialAccess)redirect(PURCHASE_MANAGEMENT)
-  return <BuyerOperations/>
- }
  if(perfil==="administracao")return <Administration financialAccess={financialAccess}/>
  if(!financialAccess)return <main className="erp-surface mx-auto max-w-3xl rounded-2xl p-6">
   <p role="alert" className="font-semibold">Acesso restrito ao perfil gerencial de Compras.</p>
@@ -61,6 +60,7 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
   <p className="mt-2 text-sm text-muted-foreground">Acompanhe a projeção para a rede e os pedidos internos que ainda aguardam vínculo no SISCOM.</p>
  </header>
  <div className="flex flex-wrap items-center justify-end gap-2">
+  <Link href={PURCHASE_ENTRY} className="rounded-lg border px-3 py-2 text-sm font-semibold text-primary">Painel do comprador</Link>
   <Link href="/compras/otb" className="rounded-lg border px-3 py-2 text-sm text-primary">Conferir fontes na OTB</Link>
   <PurchaseRefreshButton label="Atualizar painel" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/>
  </div>
@@ -69,19 +69,6 @@ async function Content({params}:{params:Promise<{perfil:string}>}){
  <Suspense fallback={<BuyerOrderProjection start={purchaseStart} loading/>}><BuyerCommitments supabase={supabase} month={purchaseStart}/></Suspense>
  </main>
 }
-function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-y-5 pb-12">
- <header className="erp-surface rounded-2xl p-6">
-  <p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento e operação</p>
-  <h1 className="mt-2 text-3xl font-bold">Meu painel</h1>
-  <p className="mt-2 text-sm text-muted-foreground">Consulte a reposição, monte pedidos e acompanhe as entregas.</p>
- </header>
- <section aria-label="Atalhos do comprador" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-  {purchasePortals.comprador.links.slice(1).filter(([,href])=>href!==BRANCH_REQUESTS_PATH).map(([label,href,description])=><Link key={href} href={href} className="erp-surface rounded-xl border p-5 transition hover:border-primary">
-   <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><ArrowRight size={16} className="shrink-0 text-primary" aria-hidden/></div>
-   <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
-  </Link>)}
- </section>
- </main>}
 const adminSections=[
  {id:"operacao",title:"Aprovações e exceções operacionais",description:"Conferir autorizações, vínculo e entregas. Apenas responsáveis autorizados.",links:[
   ...purchasePortals.operador.links,

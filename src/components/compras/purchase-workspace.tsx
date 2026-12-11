@@ -23,7 +23,7 @@ import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import {attendanceOtbReference,type AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { parseExpenseBudget238 } from "@/domains/compras/domain/expense-budget-238"
 
-export type PurchaseWorkspaceParams = { busca?: string; filial?: string; conferirOtb?: string; novo?: string; selecionados?: string }
+export type PurchaseWorkspaceParams = {situacao?:string; busca?: string; filial?: string; conferirOtb?: string; novo?: string; selecionados?: string }
 type WorkspaceMode = "order" | "consultation" | "expenses" | "need"
 const filiais = ["REDE","BDS","CG","RIO","CX","PG","AN"] as const
 const nomes = ["Rede consolidada","Bandeirantes","Campo Grande","Rio Verde","Coxim","Pedro Gomes","Anastácio"]

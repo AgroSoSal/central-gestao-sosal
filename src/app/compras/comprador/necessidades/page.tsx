@@ -59,7 +59,7 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  </main>
  const source=branch==="REDE"?data:network
  const transfers=source?.state==="ready"&&source.rows.some(r=>r.target!==null&&r.product.curvas_filiais!==undefined)?transferSummary(suggestTransfers(source.rows).filter(x=>branch==="REDE"||x.destination===branch)):null
- return <PurchaseNeedsBoard key={branch} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} isMaster={access.master===true} allowedBranches={allowedBranches} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>
+ return <PurchaseNeedsBoard key={JSON.stringify([branch,p.situacao,p.busca])} initialPriority={p.situacao} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} isMaster={access.master===true} allowedBranches={allowedBranches} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>
 }
 
 const branchNames:Record<string,string>={BDS:"Bandeirantes",CG:"Campo Grande",RIO:"Rio Verde",CX:"Coxim",PG:"Pedro Gomes",AN:"Anastácio"}

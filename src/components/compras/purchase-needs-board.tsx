@@ -1,4 +1,5 @@
 "use client"
+import {normalizeBoardPriority} from "@/domains/compras/domain/buyer-dashboard"
 import {needWorklistAction} from "@/domains/compras/domain/need-worklist"
 import type {transferSummary} from "@/domains/compras/domain/transfer-suggestions"
 import {Fragment,useCallback,useMemo,useState} from "react"
@@ -56,8 +57,8 @@ export function NeedBranchPicker({branch,allowedBranches}:{branch:string;allowed
  const router=useRouter(),run=usePurchaseTransition()
  return <label className="text-xs font-medium">Filial<select className="erp-field mt-1 block w-full min-w-0 px-3" value={branch} onChange={e=>{const filial=e.target.value;run(()=>router.push("/compras/comprador/necessidades?filial="+encodeURIComponent(filial)))}}>{branches.filter(([id])=>!allowedBranches||allowedBranches.includes(id)||id===branch).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label>
 }
-export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excluded,material,warnings,transfers,initialSearch="",isMaster=false,allowedBranches}:{rows:NeedRow[];branch:string;month:string;base:string;stockAt:string;ordersAt:string;excluded:number;material:number;warnings:string[];transfers:ReturnType<typeof transferSummary>|null;initialSearch?:string;isMaster?:boolean;allowedBranches?:readonly string[]}){
- const [search,setSearch]=useState(initialSearch),[line,setLine]=useState(""),[group,setGroup]=useState(""),[supplier,setSupplier]=useState(""),[abc,setAbc]=useState(""),[priority,setPriority]=useState("necessidade"),[page,setPage]=useState(0),[selected,setSelected]=useState<string[]>([])
+export function PurchaseNeedsBoard({rows,branch,month,base,stockAt,ordersAt,excluded,material,warnings,transfers,initialSearch="",initialPriority,isMaster=false,allowedBranches}:{rows:NeedRow[];branch:string;month:string;base:string;stockAt:string;ordersAt:string;excluded:number;material:number;warnings:string[];transfers:ReturnType<typeof transferSummary>|null;initialSearch?:string;initialPriority?:string;isMaster?:boolean;allowedBranches?:readonly string[]}){
+ const [search,setSearch]=useState(initialSearch),[line,setLine]=useState(""),[group,setGroup]=useState(""),[supplier,setSupplier]=useState(""),[abc,setAbc]=useState(""),[priority,setPriority]=useState<string>(normalizeBoardPriority(initialPriority)),[page,setPage]=useState(0),[selected,setSelected]=useState<string[]>([])
  const [sort,setSort]=useState("priority")
  const [showAdvanced,setShowAdvanced]=useState(false)
  const [expanded,setExpanded]=useState<string|null>(null)

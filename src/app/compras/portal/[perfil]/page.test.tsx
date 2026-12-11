@@ -22,6 +22,8 @@ vi.mock("next/server",()=>({connection:async()=>{}}))
 vi.mock("next/navigation",()=>({notFound:()=>{throw Error("not found")},redirect,useRouter:()=>({refresh:()=>{}})}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:createClient}))
 vi.mock("@/components/compras/purchase-loading",()=>({PurchaseRefreshButton:()=>null}))
+vi.mock("@/components/compras/buyer-strategic-dashboard",()=>({BuyerStrategicDashboard:({master}:{master:boolean})=><section aria-label="Atalhos do comprador"><h1>Painel do comprador</h1><p>{master?"Visão Master":"Visão operacional"}</p><a>Novo pedido de compra</a><a>Sugestões de transferências</a></section>}))
+
 vi.mock("@/domains/compras/server/load-otb-snapshot",()=>({
   loadOtbSnapshot:loadSnapshot,
   otbBuyingWindow:()=>({purchaseStart:"2027-01-01"}),
@@ -71,24 +73,29 @@ describe("portais de compras",()=>{
   expect(privileged).not.toContain("Painel gerencial de compras")
  })
  it("abre o painel operacional sem preparar nenhum dos blocos financeiros",async()=>{
-  const rpc=session()
+  const rpc=session({master:false,pilot:true})
   const view=await portal("comprador")
   const html=renderToStaticMarkup(view)
   expect(html).toContain("Novo pedido de compra")
   expect(html).not.toMatch(/verba|compromissos internos|saldo indicativo de compras/i)
-  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","erp_acesso_estado"])
+  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["erp_acesso_estado"])
   expect(loadSnapshot).not.toHaveBeenCalled()
  })
- it.each([{admin:true},{management:true}])("redireciona o atalho Meu painel para o gerencial com sessão autorizada %o",async(access)=>{
+ it.each([{admin:true},{management:true}])("Master consegue abrir a visão operacional sem trocar suas permissões %o",async(access)=>{
   session(access)
-  await expect(portal("comprador")).rejects.toThrow("redirect:/compras/portal/gerencial")
+  expect(renderToStaticMarkup(await portal("comprador"))).toContain("Visão Master")
   expect(loadSnapshot).not.toHaveBeenCalled()
  })
  it("mantém a navegação operacional se a permissão gerencial não for comprovada",async()=>{
-  session({editableManagement:true})
+  session({editableManagement:true,master:false,pilot:true})
   const html=renderToStaticMarkup(await portal("comprador"))
   expect(html).toContain("Atalhos do comprador")
   expect(html).not.toMatch(/verba|compromissos internos/i)
+ })
+ it("bloqueia o painel operacional sem Master ou comprador ativado",async()=>{
+  session({master:false,editableManagement:true})
+  expect(renderToStaticMarkup(await portal("comprador"))).toContain("Acesso restrito")
+  expect(loadSnapshot).not.toHaveBeenCalled()
  })
  it("não autoriza abrir o painel financeiro com papel editável pelo próprio usuário",async()=>{
   const rpc=session({editableManagement:true})

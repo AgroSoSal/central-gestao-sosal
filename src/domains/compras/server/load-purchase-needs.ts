@@ -64,8 +64,8 @@ export async function loadPurchaseNeeds(client:Client,branch:string,base:string,
  return {state:"ready" as const,...result,source,month,warnings:plan.state==="referencia"?[...(plan.unmappedItems>0?["Carteira de compras com itens sem classificação por subgrupo: metas sugeridas são parciais."]:[]),...(plan.partialProductionCosts>0?["Custos de produção própria incompletos; matéria-prima e produção não entram nas sugestões de revenda."]:[])]:["Plano de estoque indisponível; metas não presumidas."]}
 }
 
-export async function loadOperationalNeeds(client:Client,branch:string,base:string,month:string){
- const {data,error}=await client.rpc("compras_reposicao_operacional",{p_filial:branch,p_data_base:base})
+export async function loadOperationalNeeds(client:Client,branch:string,base:string,month:string,signal?:AbortSignal){
+ const {data,error}=await withDeadline(client.rpc("compras_reposicao_operacional",{p_filial:branch,p_data_base:base}),signal)
  const source=readNeedSource(data,error,base,branch)
  const coverage=describePurchaseCoverage(data,error,base,branch)
  if(!source||!Array.isArray(data?.metas_operacionais))return {state:"unavailable" as const,coverage,partial:readPartialPurchaseRuptures(data,error,base,branch),reason:"A carteira ou o plano da filial está indisponível para esta data-base."}

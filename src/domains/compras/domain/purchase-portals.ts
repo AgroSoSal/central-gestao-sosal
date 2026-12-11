@@ -1,3 +1,5 @@
+import { BRANCH_REQUESTS_PATH } from "./branch-requests"
+
 export const purchasePortals = {
  comprador:{title:"Portal do Comprador",description:"Planejar reposição, negociar, registrar pedidos e acompanhar entregas.",links:[
   ["Meu painel","/compras/portal/comprador","Atalhos para consultar a reposição, montar pedidos e acompanhar entregas."],
@@ -40,7 +42,7 @@ export function isPurchasePortal(value:string):value is PurchasePortal{
  return Object.prototype.hasOwnProperty.call(purchasePortals,value)
 }
 export function isBuyerPreviewPath(path:string){
- return purchasePortals.comprador.links.some(([,href])=>path===href||path.startsWith(href+"/"))
+ return path === BRANCH_REQUESTS_PATH || purchasePortals.comprador.links.some(([,href])=>path===href||path.startsWith(href+"/"))
 }
 
 export const PURCHASE_ENTRY="/compras/portal/comprador"

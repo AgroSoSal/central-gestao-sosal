@@ -1,7 +1,8 @@
+import { BRANCH_REQUESTS_PATH } from "./branch-requests"
 import { purchasePortals } from "./purchase-portals"
 
 export function buyerPortalAllowsPath(path: string): boolean {
-  return purchasePortals.comprador.links.some(([,href]) => href === path)
+  return path === BRANCH_REQUESTS_PATH || purchasePortals.comprador.links.some(([,href]) => href === path)
 }
 
 export function isCorporatePurchaseEmail(value: string): boolean {

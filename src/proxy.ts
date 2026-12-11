@@ -1,3 +1,4 @@
+import { isManagerRequestPath } from "@/domains/compras/domain/branch-requests"
 import { NextResponse, type NextRequest } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 import { browserSessionCookie, browserSessionOptions } from "@/lib/supabase/browser-session"
@@ -33,6 +34,7 @@ export async function proxy(request:NextRequest){
  if(!error&&data?.master===true)return response
  const buyer=!error&&isPilotBuyer(data)
  if(buyer&&buyerPortalAllowsPath(path))return response
+ if(!buyer&&!error&&isManagerRequestPath(path)&&data?.solicitacao?.status==="aprovado"&&data?.solicitacao?.cargo_aprovado==="gerente_filial")return response
  if(!buyer&&(path==="/metas-remuneracao"||path.startsWith("/metas-remuneracao/")))return response
  const target=request.nextUrl.clone()
  target.pathname=buyer?PURCHASE_ENTRY:"/metas-remuneracao";target.search=""

@@ -1,3 +1,4 @@
+import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
@@ -58,5 +59,5 @@ async function AuthenticatedWorkspace({ children }: { children: React.ReactNode 
   if(isPilotBuyer(raw))return <ShellLayout purchaseOnly>{children}</ShellLayout>
  const scope=state.solicitacao
   if(scope?.status!=="aprovado"||(!state.catalogo.diretoria&&!state.catalogo.lojas.length&&!state.catalogo.linhas.length))return <RequestAccess state={state}/>
-  return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-4 sm:px-8"><div><Link href="/metas-remuneracao" className="text-lg font-bold">Só Sal · Metas e remuneração</Link><p className="text-sm text-slate-600">{cargoLabels[scope.cargo_aprovado??scope.cargo]}{scope.loja_aprovada?" · "+scope.loja_aprovada:""}{scope.linha_aprovada?" · "+(state.catalogo.linhas.find(x=>x.chave===String(scope.linha_aprovada))?.nome??"Linha autorizada"):""}</p></div><ComprasSair/></header><main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main></div>
+  return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-4 sm:px-8"><div><Link href="/metas-remuneracao" className="text-lg font-bold">Só Sal · Metas e remuneração</Link><p className="text-sm text-slate-600">{cargoLabels[scope.cargo_aprovado??scope.cargo]}{scope.loja_aprovada?" · "+scope.loja_aprovada:""}{scope.linha_aprovada?" · "+(state.catalogo.linhas.find(x=>x.chave===String(scope.linha_aprovada))?.nome??"Linha autorizada"):""}</p></div><div className="flex flex-wrap items-center gap-3">{scope.cargo_aprovado==="gerente_filial"&&<Link href={BRANCH_REQUESTS_PATH} className="rounded-lg border px-3 py-2 text-sm font-semibold">Solicitar produtos</Link>}<ComprasSair/></div></header><main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main></div>
 }

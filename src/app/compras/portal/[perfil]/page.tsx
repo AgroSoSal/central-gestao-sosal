@@ -1,3 +1,4 @@
+import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import { MasterBuyerQueue } from "@/components/compras/buyer-workstation"
 import { isPilotBuyer } from "@/domains/compras/domain/buyer-onboarding"
 import { BuyerAutoRefresh } from "@/components/compras/buyer-auto-refresh"
@@ -74,6 +75,7 @@ function BuyerOperations(){return <main className="mx-auto max-w-[1240px] space-
   <h1 className="mt-2 text-3xl font-bold">Meu painel</h1>
   <p className="mt-2 text-sm text-muted-foreground">Consulte a reposição, monte pedidos e acompanhe as entregas.</p>
  </header>
+ <Link href={BRANCH_REQUESTS_PATH} className="erp-surface flex items-center justify-between gap-4 rounded-xl border p-5 transition hover:border-primary"><div><h2 className="font-bold">Solicitações das filiais</h2><p className="mt-1 text-sm text-muted-foreground">Veja os produtos pedidos pelos gerentes e acompanhe o atendimento.</p></div><ArrowRight size={18} aria-hidden/></Link>
  <section aria-label="Atalhos do comprador" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
   {purchasePortals.comprador.links.slice(1).map(([label,href,description])=><Link key={href} href={href} className="erp-surface rounded-xl border p-5 transition hover:border-primary">
    <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><ArrowRight size={16} className="shrink-0 text-primary" aria-hidden/></div>

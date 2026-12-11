@@ -25,18 +25,19 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  const loadNeeds=access.master?loadPurchaseNeeds:loadOperationalNeeds
  const p=await searchParams
  const scope=access.master?null:(await client.rpc("compras_minhas_filiais")).data as string[]|null
+ const allowedBranches=access.master?undefined:scope?.length===6?["REDE",...scope]:scope??[]
  const requested=["REDE","BDS","CG","RIO","CX","PG","AN"].find(b=>b===p.filial)??"REDE"
  const branch=scope&&!(requested==="REDE"&&scope.length===6)&&!scope.includes(requested)?scope[0]??"REDE":requested
  const {base,month}=needDates()
- const [data,network]=await Promise.all([loadNeeds(client,branch,base,month),branch==="REDE"?Promise.resolve(null):loadNeeds(client,"REDE",base,month).catch(()=>null)])
+ const [data,network]=await Promise.all([loadNeeds(client,branch,base,month),branch==="REDE"||(!access.master&&!allowedBranches?.includes("REDE"))?Promise.resolve(null):loadNeeds(client,"REDE",base,month).catch(()=>null)])
  if(data.state!=="ready")return <main className="mx-auto max-w-[1440px] space-y-4">
   <header className="erp-surface rounded-2xl border p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><p className="text-xs font-semibold uppercase tracking-widest text-primary">Planejamento de compras · carteira de reposição</p>
     <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Necessidade de compras</h1>
     <p className="mt-2 text-sm text-muted-foreground">A rede consolidada é consultada na abertura. Use o filtro apenas para ver uma filial.</p></div>
-    <div className="flex flex-wrap gap-2"><Link href="/compras/dashboard" className="inline-flex items-center rounded-lg border px-3 py-2 text-sm font-semibold text-primary">Ver gráficos de Compras</Link><PurchaseRefreshButton label="Atualizar consulta" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/></div>
-   </div><div className="mt-4 max-w-sm"><NeedBranchPicker branch={branch}/></div>
+    <div className="flex flex-wrap gap-2">{access.master&&<Link href="/compras/dashboard" className="inline-flex items-center rounded-lg border px-3 py-2 text-sm font-semibold text-primary">Ver gráficos de Compras</Link>}<PurchaseRefreshButton label="Atualizar consulta" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"/></div>
+   </div><div className="mt-4 max-w-sm"><NeedBranchPicker branch={branch} allowedBranches={allowedBranches}/></div>
   </header>
   <div role="alert" className="flex gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-foreground">
    <AlertTriangle className="size-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden/>
@@ -58,7 +59,7 @@ async function Content({searchParams}:{searchParams:Promise<PurchaseWorkspacePar
  </main>
  const source=branch==="REDE"?data:network
  const transfers=source?.state==="ready"&&source.rows.some(r=>r.target!==null&&r.product.curvas_filiais!==undefined)?transferSummary(suggestTransfers(source.rows).filter(x=>branch==="REDE"||x.destination===branch)):null
- return <PurchaseNeedsBoard key={branch} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>
+ return <PurchaseNeedsBoard key={branch} rows={data.rows} branch={branch} month={month} base={base} stockAt={data.source.estoque_atualizado} ordersAt={data.source.pedidos_atualizado} excluded={data.excluded} material={data.material} warnings={data.warnings} transfers={transfers} isMaster={access.master===true} allowedBranches={allowedBranches} initialSearch={typeof p.busca==="string"?p.busca.slice(0,60):""}/>
 }
 
 const branchNames:Record<string,string>={BDS:"Bandeirantes",CG:"Campo Grande",RIO:"Rio Verde",CX:"Coxim",PG:"Pedro Gomes",AN:"Anastácio"}

@@ -797,7 +797,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":buyerMode?"Enviar para análise do Master":"Registrar e avaliar pedido"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>}
   </fieldset>

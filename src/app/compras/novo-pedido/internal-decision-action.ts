@@ -4,10 +4,7 @@ import {createHmac} from "node:crypto"
 import {z} from "zod"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
-import {loadOtbSnapshot,otbBuyingWindow} from "@/domains/compras/server/load-otb-snapshot"
-import {attendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
-import {attendanceCashPreview2314,readAttendanceProjectedCosts} from "@/domains/compras/domain/attendance-finance-2314"
-import {buyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
+import {otbBuyingWindow} from "@/domains/compras/server/load-otb-snapshot"
 import {evaluateInternalOrder,type DecisionSources,type InternalReason,type InternalStatus} from "@/domains/compras/domain/internal-order-decision"
 
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/)
@@ -45,31 +42,12 @@ export async function decideNewPurchaseOrder(input:unknown):Promise<ActionResult
  const gate=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
  if(gate.error)return {ok:false,retry:gate.error.code!=="42501",message:"Não foi possível confirmar o perfil Master ativo."}
  const now=new Date(),{todayISO:base,purchaseStart:month}=otbBuyingWindow(now)
- const order={base,month,branch,items}
  const key=process.env.SOSAL_INTERNAL_ORDER_HMAC
- if(!key||!/^[0-9a-f]{64}$/.test(key))return {ok:false,retry:true,message:"O registro automático ainda não está configurado. Salve como rascunho para não perder o pedido."}
+ if(!key||!/^[0-9a-f]{64}$/.test(key))return {ok:false,retry:true,message:"O envio para revisão está indisponível. Salve como rascunho para não perder o pedido."}
  const commercial={filial:branch,itens:items,observacao:notes}
- let result=evaluateInternalOrder(order,{budget:null,cash:null,costs:[]})
- let classification: {produto_codigo:string;subgrupo:string}[]=[]
- // Budget and projected costs are recalculated here, never supplied by the client.
- try{
-  const signal=AbortSignal.timeout(14_000)
-  const [snapshot,commitments,projected]=await Promise.all([
-   loadOtbSnapshot(supabase,{view:"buyer",signal,now}),
-   supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:month,p_fim:month}).abortSignal(signal),
-   supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:base,p_codigos:items.map(i=>i.produto_codigo)}).abortSignal(signal),
-  ])
-  const ref=snapshot.automaticReference,coverage=attendanceOtbReference(ref,base)
-  if(ref.state==="referencia_parcial"&&coverage.state==="referencia"&&snapshot.buyerSourceFailures.length===0&&!commitments.error&&Array.isArray(commitments.data)){
-   const rows=commitments.data as {competencia:string;linha:number;valor:number|string}[]
-   const costs=readAttendanceProjectedCosts(projected.data,projected.error)
-   result=evaluateInternalOrder(order,{budget:buyerDecisionReference(ref.result.months[0],rows,coverage.complete),
-    cash:attendanceCashPreview2314(snapshot.forecast,snapshot.plannedSource,base,ref.firstDueMonth??null),
-    costs})
-   if(result.status==="APROVADO_INTERNO")classification=costs.filter(c=>items.some(i=>i.produto_codigo===c.code)).map(c=>({produto_codigo:c.code,subgrupo:c.group}))
-  }
- }catch{/* An unavailable source records EM_ANALISE, not a failure or a zero budget. */}
- const envelope=JSON.stringify({v:1,user:user.id,request,base,month,commercial,classification,decision:result,issued:Date.now()})
+ // A criação registra o pedido em revisão; verba e caixa só entram na deliberação posterior.
+ const decision={status:"EM_ANALISE",reasons:[],total:null}
+ const envelope=JSON.stringify({v:1,user:user.id,request,base,month,commercial,classification:[],decision,issued:Date.now()})
  const signature=createHmac("sha256",key).update(envelope,"utf8").digest("hex")
  const saved=await supabase.rpc("fn_gestao_pedido_decisao_interna_registrar",{p_envelope:envelope,p_assinatura:signature})
  if(saved.error||!saved.data)return {ok:false,retry:saved.error?.code!=="22023",message:saved.error?.code==="22023"

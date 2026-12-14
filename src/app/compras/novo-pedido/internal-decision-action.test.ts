@@ -32,6 +32,18 @@ describe("ação de decisão interna do Novo pedido",()=>{
   expect(await decideNewPurchaseOrder(valid)).toMatchObject({ok:false,retry:false})
   expect(rpc).not.toHaveBeenCalled()
  })
+ it("envia direto para revisão sem consultar OTB, inclusive se a primeira competência tiver saldo",async()=>{
+  const rpc=session().mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({
+   data:{estado:"EM_ANALISE",motivos:[],cotacao_id:42,pedido_id:null},error:null,
+  })
+  vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","a".repeat(64))
+  try{
+   expect(await decideNewPurchaseOrder({...valid,status:"APROVADO_INTERNO"})).toMatchObject({ok:true,status:"EM_ANALISE",cotacao_id:42,pedido_id:null})
+   expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","fn_gestao_pedido_decisao_interna_registrar"])
+   const envelope=JSON.parse(rpc.mock.calls[1][1].p_envelope)
+   expect(envelope).toMatchObject({request:valid.request,decision:{status:"EM_ANALISE",reasons:[],total:null},classification:[]})
+  }finally{vi.unstubAllEnvs()}
+ })
  it("sem chave provisionada não usa um caminho inseguro de gravação",async()=>{
   const rpc=session()
   vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","")

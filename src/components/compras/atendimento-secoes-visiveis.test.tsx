@@ -30,6 +30,17 @@ describe("seções do Novo Pedido", () => {
     expect(screen.queryByRole("region", { name: "Simulação automática da OTB" })).not.toBeInTheDocument()
   })
 
+  it("exibe impostos e frete opcionais sem somar ao total",()=>{
+    renderOrder()
+    for(const field of ["IPI (R$)","ICMS (R$)","ICMS-ST (R$)","Custo da transportadora (R$)"]){
+      const input=screen.getByLabelText(field)
+      expect(input).toBeVisible()
+      expect(input).not.toBeRequired()
+      fireEvent.change(input,{target:{value:"1.234,56"}})
+      expect(input).toHaveValue("1.234,56")
+    }
+    expect(screen.getByText(/não alteram o total negociado/i)).toBeVisible()
+  })
   it("preenche as parcelas enquanto a condição é digitada e preserva a opção manual",()=>{
     renderOrder()
     const terms=screen.getByLabelText("Condição de pagamento")

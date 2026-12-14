@@ -14,6 +14,7 @@ import {InternalOrderPanel,type InternalOrder} from "@/components/compras/intern
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {SavedOrderDecision} from "@/components/compras/saved-order-decision"
 import {ManualReleasePanel,type ManualRelease} from "@/components/compras/manual-release-panel"
+import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs"
 import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
 import {OrderSettlementPanel,type Settlement} from "@/components/compras/order-settlement-panel"
@@ -32,6 +33,7 @@ type StoredItem = {
   prazo_entrega_dias?:number|string|null
   chegada_prevista?:string|null
   rateio_filiais?:unknown
+  cabecalho_web?:unknown
 }
 type StoredQuote = {
   source:"COTACAO_RASCUNHO_238"
@@ -93,6 +95,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   const reserved=!!finance?.reserva&&!finance.reserva.estornada
   const releaseReady=!!internal?.ativo&&reviewRows[0]?.estado==="AGUARDANDO_VERBA"&&(!!manual||reserved)
   const showDecision=!!internal?.ativo&&!linked&&!reserved&&await hasPurchaseFinancialAccess(supabase,user)
+  const reportedCosts=declaredCostRows(quote?.itens[0]?.cabecalho_web)
   const settlement=linked&&finance?.reserva&&!finance.reserva.estornada?await supabase.rpc("fn_gestao_reserva_baixa_candidatos",{p_id:Number(id)}):null
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-5">
@@ -143,6 +146,10 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
           </tr>)}</tbody>
         </table></div>
       </section>
+      {reportedCosts.length>0&&<section className="erp-surface rounded-2xl p-5" aria-label="Impostos e frete informados">
+        <h2 className="font-bold">Impostos e frete informados</h2><p className="mt-1 text-sm text-muted-foreground">Valores para conferência. Não somados ao total comercial.</p>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-4">{reportedCosts.map(cost=><div key={cost.key}><dt className="text-xs text-muted-foreground">{cost.label}</dt><dd className="font-semibold">{cost.value}</dd></div>)}</dl>
+      </section>}
       {!linked&&!finance?.reserva&&<QuoteReviewPanel id={quote.id} records={reviewRows} enabled={!!reviews&&!reviews.error&&Array.isArray(reviews.data)}/>}
       <InternalOrderPanel id={quote.id} review={reviewRows[0]?.estado==="AGUARDANDO_VERBA"?reviewRows[0].id:null} record={internal} enabled={!!internalResult&&!internalResult.error&&Array.isArray(internalResult.data)} linked={!!linked}/>
       {showDecision&&internal&&<Suspense fallback={<PurchasePageLoading label="Recalculando OTB para este pedido..."/>}><SavedOrderDecision client={supabase} quote={quote} competencia={internal.competencia}/></Suspense>}

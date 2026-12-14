@@ -13,6 +13,7 @@ import { allocatePurchaseByBranch, PURCHASE_BRANCHES } from "@/domains/compras/d
 import { rankSuppliersByNeed } from "@/domains/compras/domain/supplier-priority-237"
 import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-comparison"
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
+import { declaredCostLabels, emptyDeclaredCosts, parseDeclaredCosts, restoreDeclaredCosts, type DeclaredCostInput } from "@/domains/compras/domain/purchase-declared-costs"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
@@ -110,6 +111,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [carrier,setCarrier] = useState("")
   const [address,setAddress] = useState("")
   const [taxNotes,setTaxNotes] = useState("")
+  const [declaredCosts,setDeclaredCosts] = useState<DeclaredCostInput>(emptyDeclaredCosts)
+  const parsedDeclaredCosts=parseDeclaredCosts(declaredCosts)
   const qtyInputs = useRef(new Map<string,HTMLInputElement>())
   const [inspectedCode, setInspectedCode] = useState<string | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<{
@@ -343,6 +346,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   async function saveDraft(operational=false) {
     if (!orderEntry || savedOrder!==null || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
+    if(!parsedDeclaredCosts.ok){setNotice("Confira o valor em "+declaredCostLabels[parsedDeclaredCosts.field]+".");return}
     if(operational&&(!singleSupplier||!["CIF","FOB"].includes(frete)||!chegadaEstimada||forecast?.status!=="projetado"||amount<=0||(branch==="REDE"&&allocation.some(a=>!a.parts||a.parts.reduce((s,v)=>s+v,0)!==a.qty)))){setNotice("Confira fornecedor, frete, chegada, condição de pagamento e rateio da rede.");return}
     const client=createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível; nada foi salvo."); return }
@@ -353,7 +357,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
             data_pedido: baseDate, finalidade: "Estoque", fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
-            informacoes_fiscais: taxNotes, parcelas: effectiveInstallments, primeira: primeiraParcela,
+            informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: primeiraParcela,
             intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
           produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
@@ -404,7 +408,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   async function resumeDraft(id: number) {
     if (inFlight.current || saving) return
-    if ((selectedProducts.length || fornecedor || comprador || notes || carrier || address || supplierCode || taxNotes || paymentTerms || deliveryDate) &&
+    if ((selectedProducts.length || fornecedor || comprador || notes || carrier || address || supplierCode || taxNotes || Object.values(declaredCosts).some(v=>v.trim()) || paymentTerms || deliveryDate) &&
         !window.confirm("Substituir o preenchimento atual pelo rascunho selecionado?")) return
     const client = createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível."); return }
@@ -440,7 +444,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setDeliveryDate(header.data_entrega_digitada || first.chegada_prevista || "")
       setNumeroParcelas(header.parcelas ?? "1"); setPrimeiraParcela(header.primeira ?? "90"); setIntervaloParcelas(header.intervalo ?? "30")
       setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
-      setAddress(header.endereco_entrega ?? ""); setTaxNotes(header.informacoes_fiscais ?? "")
+      setAddress(header.endereco_entrega ?? ""); setTaxNotes(header.informacoes_fiscais ?? ""); setDeclaredCosts(restoreDeclaredCosts(header))
       setNotes(data.observacao ?? ""); setBranchRows([]); setRateioError("")
       setNotice("Rascunho #" + id + " carregado. Salvar novamente cria uma nova versão.")
     } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
@@ -489,6 +493,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         installmentSummary ? "O número de parcelas é preenchido pela condição, que prevalece sobre os prazos manuais." : "Informe os prazos em dias separados por barras, como 30/60/90."}
     </span>}
   </div>
+  const declaredCostField=(key:keyof DeclaredCostInput)=><label key={key} className="text-xs">{declaredCostLabels[key]}
+    <input inputMode="decimal" className="erp-field mt-2 w-full px-3" placeholder="Opcional" maxLength={20}
+      aria-invalid={!parsedDeclaredCosts.ok&&parsedDeclaredCosts.field===key}
+      value={declaredCosts[key]} onChange={e=>setDeclaredCosts(old=>({...old,[key]:e.target.value}))}/>
+  </label>
   const shippingField = <label className="text-xs text-slate-300">Modalidade de frete
     <select value={frete} onChange={e=>setFrete(e.target.value)} className="erp-field mt-2 w-full px-3">
       <option value="CIF">CIF</option><option value="FOB">FOB</option><option value="A negociar">A negociar</option>
@@ -532,7 +541,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
   return <fieldset disabled={saving} className="min-w-0 space-y-5">
     {orderEntry&&allowDecisionTest&&<section aria-label="Teste da decisão automática" className="erp-surface rounded-xl border p-4">
@@ -568,10 +577,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             {termsField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{discountField}{shippingField}
             <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
             <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
+            {declaredCostField("frete")}
             <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>
           </div>
         </section>
         <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-observacoes"><h3 id="novo-pedido-observacoes" className="text-sm font-semibold text-foreground">Observações e informações fiscais</h3>
+          <p className="mt-2 text-xs text-muted-foreground">Informe os valores da cotação, se houver. Impostos e frete informados não alteram o total negociado.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">{(["ipi","icms","st"] as const).map(declaredCostField)}</div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
             <label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label>

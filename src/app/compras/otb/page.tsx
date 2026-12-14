@@ -1,3 +1,5 @@
+import { certificationCandidate } from "@/domains/compras/server/otb-certification"
+import { OtbCertificationPanel } from "@/components/compras/otb-certification-panel"
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {FinancialPremisesPanel} from "@/components/compras/financial-premises-panel"
 import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
@@ -57,8 +59,14 @@ export async function OtbContent() {
     <Link href="/compras/portal/comprador" className="mt-4 inline-block text-sm font-semibold text-primary">Voltar ao Meu painel</Link>
   </section>
 
-  const snapshot=await loadOtbSnapshot(supabase)
+  const [snapshot, officialBalance] = await Promise.all([
+    loadOtbSnapshot(supabase),
+    supabase.rpc("compras_otb_saldo_reservado"),
+  ])
+  const official = !officialBalance.error&&officialBalance.data&&Array.isArray(officialBalance.data.linhas)?officialBalance.data as {competencia:string;linhas:{linha:number;verba:number;reservado:number;disponivel:number}[]}:null
   const {lastClosedMonth,todayISO,firstOtbMonth,purchaseStart,baselineReference,pastDue,config,monthlyPlans,googleGoals,historical,readiness,drafts,apAudit,purchaseSource,historicalSource,stockPosition,consignedPosition,forecast,strictForecast,indicativeFinance,manualCash,historicalCash,indicativeMonths,seasonalHistory,abcProjection,subgroupPreview,abcCoverageMissing,tiedSource,plannedSource,automaticReference}=snapshot
+  const certification=certificationCandidate(snapshot)
+  const currentCertificate=readiness.error?null:((readiness.data as {certificado_calculo?:{id:number;vigente:boolean;aprovado_em:string}}|null)?.certificado_calculo??null)
   const commercialHorizon=buildCommercialScenarios({goals:googleGoals.error?[]:(googleGoals.data??[]) as GoogleMetaRow[],history:historical.error?null:historical.data,lastClosed:lastClosedMonth,start:firstOtbMonth,references:config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),plans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[]})
   const planHorizon=assessMonthlyPlanHorizon(config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[]),monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[],todayISO.slice(0,7)+"-01")
   const completePlanMonths=planHorizon.filter(row=>row.complete).length
@@ -67,6 +75,14 @@ export async function OtbContent() {
   const commitments=internal.error?null:Array.isArray(internal.data)?(internal.data as {competencia:string;linha:number;subgrupo:string;valor:number|string}[]):null
   const money=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
   return <>
+    <section className="erp-surface mx-auto mb-5 max-w-[1600px] space-y-3 rounded-2xl p-5" aria-label="Saldo para aprovação automática">
+      <h2 className="text-xl font-bold">Saldo para aprovação automática</h2>
+      {official?<><p className="text-sm text-muted-foreground">Competência {official.competencia.slice(0,7)}. É o saldo que o banco verifica ao reservar a verba.</p>
+      <table className="erp-table w-full text-left text-sm"><thead><tr><th>Linha</th><th>Verba aprovada</th><th>Reservado</th><th>Disponível</th></tr></thead>
+      <tbody>{official.linhas.map(row=><tr key={row.linha}><th scope="row">Linha {row.linha}</th><td>{money(row.verba)}</td><td>{money(row.reservado)}</td><td>{money(row.disponivel)}</td></tr>)}</tbody></table></>:
+      <p role="status" className="text-sm text-amber-200">{officialBalance.error?"Não foi possível confirmar o saldo de aprovação. Não considere o saldo igual a zero.":"Sem limite vigente para aprovação. Pedidos enviados ficam em análise do Master e não consomem verba."}</p>}
+    </section>
+    <OtbCertificationPanel {...certification} certified={currentCertificate}/>
     <FinancialPremisesPanel data={snapshot.financialPremises}/>
     {indicativeFinance.openingBasis==="extratos_auditados_conservador"&&<section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5"><h2 className="text-lg font-bold">Caixa gerencial auditado</h2><p className="mt-2 text-2xl font-bold text-cyan-200">{money(indicativeFinance.opening)}</p><p className="mt-2 text-xs text-amber-200">Menor saldo entre SISCOM e último extrato auditado de cada conta. Divergências e datas distintas permanecem sinalizadas; não é saldo bancário homologado.</p></section>}
     <section className="erp-surface mx-auto mb-5 max-w-[1600px] rounded-2xl p-5" aria-label="Cálculo automático da OTB"><h2 className="text-xl font-bold">OTB · cálculo automático Zacarini</h2><p className="mt-2 text-sm text-slate-300">O cálculo usa os dados disponíveis no Supabase e as fórmulas de caixa, giro, DDE e verba. Não exige homologação manual. As divergências permanecem visíveis e a emissão de pedidos no SISCOM continua separada.</p>{automaticReference.state==="referencia_parcial"?<div className="mt-4 grid gap-3 sm:grid-cols-3">{automaticReference.result.months.map(m=><div key={m.month} className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">{m.month.slice(0,7)} · {m.cashStatus}</p><p className="mt-2 text-xl font-bold text-cyan-200">{money(m.releasedTotal)}</p><p className="text-xs text-slate-400">Verba calculada</p></div>)}</div>:<p role="status" className="mt-3 text-sm text-amber-200">Cálculo indisponível: {automaticReference.reason}</p>}</section>

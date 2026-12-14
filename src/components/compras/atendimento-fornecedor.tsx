@@ -20,6 +20,7 @@ import { resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
+import { readBuyerOrderOutcome } from "@/domains/compras/domain/buyer-order-outcome"
 import { decideNewPurchaseOrder,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
 import { internalOrderLabels,internalReasonLabels } from "@/domains/compras/domain/internal-order-decision"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
@@ -64,7 +65,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const inFlight=useRef(false)
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
-  const [savedOrder,setSavedOrder]=useState<Extract<Awaited<ReturnType<typeof decideNewPurchaseOrder>>,{ok:true}>|null>(null)
+  const [savedOrder,setSavedOrder]=useState<Extract<Awaited<ReturnType<typeof decideNewPurchaseOrder>>,{ok:true}>&{reserveRecorded?:boolean}|null>(null)
   const [testResult,setTestResult]=useState("")
   async function runInternalTest(scenario:"dentro"|"fora"){
     if(saving||inFlight.current)return
@@ -373,9 +374,15 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const payload=JSON.stringify(args)
         if(operationRequest.current && operationRequest.current.payload!==payload){setNotice("Confira a tentativa anterior em Pedidos web antes de alterar o pedido.");return}
         operationRequest.current??={key:crypto.randomUUID(),payload}
-        const {data,error}=await buyerQuery("compras_comprador_gravar",{...args,p_requisicao:operationRequest.current.key})
-        if(error){operationRequest.current=null;setNotice(error.message);return}
-        if(operational)setSavedOrder({ok:true,test:false,status:"EM_ANALISE",reasons:[],cotacao_id:Number(data),pedido_id:null})
+        const {data,error}=await buyerQuery(operational?"compras_comprador_gravar_avaliar":"compras_comprador_gravar",{...args,p_requisicao:operationRequest.current.key})
+        if(error){if(!operational)operationRequest.current=null;setNotice(error.message);return}
+        if(operational){
+          const outcome=readBuyerOrderOutcome(data)
+          if(!outcome){setNotice("Não foi possível confirmar a situação. Consulte Pedidos web antes de reenviar.");return}
+          setSavedOrder({ok:true,test:false,status:outcome.estado==="RESERVA_FINANCEIRA"?"APROVADO_INTERNO":outcome.estado,
+            reasons:outcome.motivo?[outcome.motivo]:[],cotacao_id:outcome.cotacao_id,pedido_id:outcome.pedido_id,
+            reserveRecorded:outcome.estado==="RESERVA_FINANCEIRA"})
+        }
         else {operationRequest.current=null;setNotice("Rascunho #"+data+" salvo.");router.refresh()}
         return
       }
@@ -511,10 +518,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {!entries.some(x=>x.isMerchandise)&&<p className="p-4 text-sm text-muted-foreground">Nenhuma mercadoria encontrada.</p>}
   </section>
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
-    <h2 className="text-2xl font-bold">{internalOrderLabels[savedOrder.status]}</h2>
+    <h2 className="text-2xl font-bold">{savedOrder.reserveRecorded?"Aprovado · verba reservada":internalOrderLabels[savedOrder.status]}</h2>
     <p className="mt-2 text-sm">Protocolo #{savedOrder.cotacao_id}{savedOrder.pedido_id!==null?" · Pedido interno #"+savedOrder.pedido_id:""}</p>
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
-    <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
+    <p className="mt-3 text-sm text-muted-foreground">{savedOrder.reserveRecorded?"A verba foi abatida. Nada foi enviado ao SISCOM ou ao fornecedor.":"Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor."}</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
     <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
@@ -785,7 +792,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {!orderEntry && <label className="block text-xs font-semibold text-slate-300">Observações da negociação
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Fornecedor, frete, carga, descontos ou próximos contatos..." className="erp-field mt-2 w-full resize-y px-3 py-2"/>
           </label>}
-          <p className="basis-full text-xs leading-5 text-slate-400">{orderEntry ? "Registrar encaminha o pedido à análise do responsável. A previsão OTB não aprova a compra nem impede o registro." : "Simulação sem gravação. Para salvar um rascunho ou pedido interno, abra Novo pedido de compra."}</p>
+          <p className="basis-full text-xs leading-5 text-slate-400">{orderEntry ? buyerMode?"Ao enviar, o sistema avalia o pedido. Se faltarem dados do OTB, o pedido vai para análise do Master.":"Registrar avalia o pedido internamente. A previsão OTB não reserva verba por si só." : "Simulação sem gravação. Para salvar um rascunho ou pedido interno, abra Novo pedido de compra."}</p>
           {!orderEntry&&notice&&<p role="status" className="text-xs text-cyan-100">{notice}</p>}
           {orderEntry && <p className="text-[11px] text-slate-400">Salvar rascunho não grava um pedido interno nem atualiza o SISCOM.</p>}
         </div>
@@ -797,7 +804,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":buyerMode?"Enviar para análise do Master":"Registrar e avaliar pedido"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":buyerMode?"Enviar e avaliar pelo OTB":"Registrar e avaliar pedido"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>}
   </fieldset>

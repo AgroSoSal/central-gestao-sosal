@@ -6,6 +6,8 @@ import type {AtendimentoCheck} from "./purchase-attendance-validation"
 export const internalOrderLabels={APROVADO_INTERNO:"Aprovado internamente",REPROVADO:"Reprovado",EM_ANALISE:"Em análise"} as const
 export const internalReasonLabels={
   DADOS_INCOMPLETOS:"Não há dados suficientes para decidir automaticamente.",
+  OTB_INDISPONIVEL:"A verba vigente não está disponível para aprovação automática.",
+  CAIXA_OU_VERBA_INSUFICIENTE:"O pedido ultrapassa a verba da linha ou o limite de caixa.",
   PRAZO_MENOR_QUE_GIRO:"O prazo de pagamento é menor que o giro previsto.",
   VENCIMENTO_NAO_LIBERADO:"O primeiro vencimento é anterior à data liberada.",
   CAIXA_INSUFICIENTE:"As parcelas superam a projeção de caixa.",

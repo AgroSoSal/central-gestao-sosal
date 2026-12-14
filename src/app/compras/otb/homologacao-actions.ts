@@ -3,6 +3,7 @@ import {revalidatePath} from "next/cache"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {loadOtbSnapshot} from "@/domains/compras/server/load-otb-snapshot"
 import {certificationCandidate} from "@/domains/compras/server/otb-certification"
+import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 export type CertificationState={status:"idle"|"success"|"error";message:string}
 export async function certifyOtb(_previous:CertificationState,form:FormData):Promise<CertificationState>{
  const digest=String(form.get("digest")??""),note=String(form.get("evidencia")??"").trim()
@@ -12,7 +13,7 @@ export async function certifyOtb(_previous:CertificationState,form:FormData):Pro
  const {data:{user},error:authError}=await supabase.auth.getUser()
  if(authError||!user)return {status:"error",message:"Sessão expirada."}
  const {error:permission}=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
- if(permission)return {status:"error",message:"Somente Master ativo."}
+ if(permission||!await hasPurchaseFinancialAccess(supabase,user))return {status:"error",message:"Somente Master ativo."}
  try{
   const v=certificationCandidate(await loadOtbSnapshot(supabase))
   if(!v.candidate||v.blockers.length||v.digest!==digest)return {status:"error",message:"Fontes alteradas ou pendentes. Atualize a página e revise o cálculo."}

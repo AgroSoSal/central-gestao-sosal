@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { buyerOrderNotice, readBuyerOrderOutcome } from "@/domains/compras/domain/buyer-order-outcome"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -61,16 +62,17 @@ function Portfolio({branch}:{branch:string}){
  async function submitDraft(id:number){
   setBusy(true)
   try{
-   const result=await createSupabaseBrowserClient()?.rpc("compras_comprador_enviar_rascunho",{p_id:id})
-   if(!result||result.error)throw Error()
-   setMessage("Pedido #"+id+" enviado para análise do Master.");setRevision(v=>v+1)
+   const result=await buyerQuery("compras_comprador_enviar_avaliar",{p_id:id})
+   const outcome=readBuyerOrderOutcome(result.data)
+   if(result.error||!outcome)throw Error()
+   setMessage(buyerOrderNotice(outcome));setRevision(v=>v+1)
   }catch{setMessage("Falha ao enviar o rascunho. Tente novamente.")}finally{setBusy(false)}
  }
  return <><section className={panel}><h2 className="font-bold">Meus pedidos</h2>
  {orders.error||(!orders.data?"Carregando pedidos…":orders.data.length===0?"Nenhum pedido registrado nesta filial.":null)}
  {orders.data?.map(o=><div key={o.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm">
  <strong>#{o.id} · {o.fornecedor}</strong><span>{money.format(o.total)} · {o.estado.replaceAll("_"," ")}</span>
- {o.estado==="RASCUNHO"&&<button disabled={busy} className={button} onClick={()=>submitDraft(o.id)}>Enviar para análise</button>}</div>)}<p role="status">{message}</p></section>
+ {o.estado==="RASCUNHO"&&<button disabled={busy} className={button} onClick={()=>submitDraft(o.id)}>Enviar e avaliar pelo OTB</button>}</div>)}<p role="status">{message}</p></section>
  <section className={panel}><h2 className="font-bold">Carteira de pedidos da filial</h2>
  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setFilter(search.trim());setPage(1)}}><input aria-label="Buscar pedido, fornecedor ou produto" className={field} placeholder="Pedido, fornecedor ou produto" maxLength={100} value={search} onChange={e=>setSearch(e.target.value)}/><button className={button}>Buscar</button></form>
  {rows.error||(!rows.data?"Carregando carteira…":rows.data.length===0?"Nenhum item encontrado.":null)}
@@ -94,9 +96,11 @@ function OrderForm({branch}:{branch:string}){
   if(request.current.payload!==payload)request.current={payload,id:crypto.randomUUID()}
   setBusy(true)
   try{
-   const result=await buyerQuery("compras_comprador_gravar",{...args,p_requisicao:request.current.id,p_enviar:send})
+   const result=await buyerQuery(send?"compras_comprador_gravar_avaliar":"compras_comprador_gravar",{...args,p_requisicao:request.current.id,p_enviar:send})
    if(!result||result.error)throw Error(result?.error?.message)
-   setMessage((send?"Pedido enviado para análise do Master.":"Rascunho salvo.")+" Nº "+result.data);setDone(true)
+   const outcome=send?readBuyerOrderOutcome(result.data):null
+   if(send&&!outcome)throw Error()
+   setMessage(outcome?buyerOrderNotice(outcome):"Rascunho salvo. Nº "+result.data);setDone(true)
   }catch{setMessage("Não foi possível confirmar a gravação. Confira os campos e tente novamente.")}finally{setBusy(false)}
  }
  function add(p:Option){if(items.length<40&&!items.some(i=>i.codigo===p.codigo))setItems([...items,{...p,quantidade:"1",custo:""}])}

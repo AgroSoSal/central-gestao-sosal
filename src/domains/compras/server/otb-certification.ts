@@ -1,3 +1,4 @@
+import { PURCHASE_BUYER_SHARE } from "@/domains/compras/domain/purchase-budget-policy"
 import {createHash} from "node:crypto"
 import type {loadOtbSnapshot} from "./load-otb-snapshot"
 import {attendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
@@ -20,15 +21,15 @@ export function certificationCandidate(s:Snapshot):{candidate:CertificationCandi
  const projection=f.monthLabels.map((mes,i)=>({mes,pior_caixa_livre:Math.floor((ref.freeCashReconciliation.freeCashForOtb[i]-ref.existingOrderReserve!.cumulative[i])*100)/100,limite_acumulado:down(ref.cash.cumulativeLimits[i])}))
  const caps=ref.result.months.map(m=>({mes:m.month,teto:down(m.cashCap)}))
  const firstRows=lines.rows.filter(r=>r.month===caps[0].mes)
- const budgets=[1,2,3,4].map(linha=>{const r=firstRows.find(x=>x.line===linha);return {linha,saldo:r?down(Math.min(r.released*.9,r.balance)):0}})
+ const budgets=[1,2,3,4].map(linha=>{const r=firstRows.find(x=>x.line===linha);return {linha,saldo:r?down(Math.min(r.released*PURCHASE_BUYER_SHARE,r.balance)):0}})
  const sum=budgets.reduce((n,r)=>n+r.saldo,0)
- const maxBuyer=down(caps[0].teto*.9)
+ const maxBuyer=down(caps[0].teto*PURCHASE_BUYER_SHARE)
  const normalized=budgets.map(r=>({...r,saldo:down(sum>maxBuyer&&sum>0?r.saldo*maxBuyer/sum:r.saldo)}))
  const weeks=weekly.limits.map(w=>({data:w.data,limite:down(Math.min(w.limite,projection.find(m=>m.mes===w.data.slice(0,7)+"-01")?.limite_acumulado??0))}))
  if(weeks.length!==26||weeks.some((w,i)=>i>0&&w.limite<weeks[i-1].limite))blockers.push("Calendário semanal inconsistente.")
  const first=weekly.firstDueMonth>s.todayISO?weekly.firstDueMonth:s.todayISO
  if(first>weekly.endDate)blockers.push("Primeiro vencimento fora das 26 semanas.")
- const candidate={base:s.todayISO,opening:Math.round(opening*100)/100,floor:Math.round(f.safetyFloor*100)/100,first,projection,caps,lines:normalized,weeks,warnings:[...f.warnings,...ref.limitations,...s.indicativeFinance.extensions.map(e=>"Extensão sazonal "+e.target+" a partir de "+e.source), "Verba do comprador limitada a 90% do teto e ao saldo da linha; sem liberação automática da reserva da diretoria."]}
+ const candidate={base:s.todayISO,opening:Math.round(opening*100)/100,floor:Math.round(f.safetyFloor*100)/100,first,projection,caps,lines:normalized,weeks,warnings:[...f.warnings,...ref.limitations,...s.indicativeFinance.extensions.map(e=>"Extensão sazonal "+e.target+" a partir de "+e.source), "Verba do comprador limitada a 85% do teto e ao saldo da linha; sem liberação automática da reserva da diretoria."]}
  if([...projection.flatMap(r=>[r.pior_caixa_livre,r.limite_acumulado]),...caps.map(r=>r.teto),...normalized.map(r=>r.saldo),...weeks.map(r=>r.limite),candidate.opening,candidate.floor].some(v=>!Number.isFinite(v)||Math.abs(v)>1e12))return {candidate:null,blockers:[...blockers,"Valor financeiro fora dos limites."],digest:null}
  return {candidate,blockers,digest:createHash("sha256").update(JSON.stringify(candidate)).digest("hex")}
 }

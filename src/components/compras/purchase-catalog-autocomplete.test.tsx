@@ -30,6 +30,17 @@ describe("lista automática do catálogo de compras",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Adicionar Sal mineral"}))
   expect(add).toHaveBeenCalledWith(approved)
  })
+ it("usa o catálogo geral autorizado do comprador e inclui mercadoria de qualquer fornecedor",async()=>{
+  const add=vi.fn()
+  const row={...product("730","Sal pronto","1.NUTRIÇÃO"),fornecedor:"Outro fornecedor"}
+  rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:[row],error:null})})
+  render(<PurchaseCatalogAutocomplete branch="BDS" buyerMode addedCodes={[]} onAdd={add}/>)
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"730"}})
+  await waitForDebounce()
+  expect(rpc).toHaveBeenCalledWith("compras_comprador_catalogo",{p_busca:"730",p_filial:"BDS",p_limite:15})
+  fireEvent.click(screen.getByRole("button",{name:"Adicionar Sal pronto"}))
+  expect(add).toHaveBeenCalledWith(row)
+ })
  it("cancela e ignora resultado atrasado de outra busca ou filial",async()=>{
   let finish:(value:unknown)=>void=()=>{}
   const activeSignal=vi.fn((signal:AbortSignal)=>new Promise(resolve=>{finish=resolve;signal.addEventListener("abort",()=>{})}))

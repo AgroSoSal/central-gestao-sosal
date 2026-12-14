@@ -15,7 +15,7 @@ function renderOrder(withResult = false) {
   return render(<AtendimentoFornecedor
     products={withResult ? [product] : []} branch="CG" baseDate="2026-12-09" drafts={[]}
     ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} competencia="2027-01-01"
-    orderEntry catalogSearch={<label>Buscar no catálogo<input /></label>}
+    orderEntry suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]} catalogSearch={<label>Buscar no catálogo<input /></label>}
   />)
 }
 
@@ -48,6 +48,16 @@ describe("seções do Novo Pedido", () => {
     fireEvent.change(terms,{target:{value:""}})
     expect(installments).toHaveValue(2)
     expect(installments).not.toHaveAttribute("readonly")
+  })
+  it("mantém o catálogo geral como busca principal após selecionar outro fornecedor",()=>{
+    renderOrder(true)
+    fireEvent.change(screen.getByLabelText("Fornecedor confirmado"),{target:{value:"472"}})
+    expect(screen.getByRole("searchbox",{name:"Buscar produto para adicionar"})).toBeVisible()
+    expect(screen.getByLabelText("Buscar no catálogo")).toBeVisible()
+    expect(screen.queryByText(/consultando produtos de distribuidora lopes/i)).not.toBeInTheDocument()
+    expect(screen.getByRole("button",{name:/ver análise do fornecedor/i})).toHaveAttribute("aria-expanded","false")
+    fireEvent.click(screen.getByRole("button",{name:"Adicionar Produto de teste"}))
+    expect(screen.getByRole("button",{name:"Adicionado"})).toBeDisabled()
   })
   it("mantém a consulta visível depois de adicionar um item", () => {
     renderOrder(true)

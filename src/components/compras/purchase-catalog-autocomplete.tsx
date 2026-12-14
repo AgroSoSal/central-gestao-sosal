@@ -6,16 +6,17 @@ import type {AttendanceProduct} from "./atendimento-fornecedor"
 
 export const isPurchaseCatalogMerchandise=(product:Pick<AttendanceProduct,"grupo_subgrupo">)=>typeof product.grupo_subgrupo==="string"&&/^[1-4]\./.test(product.grupo_subgrupo)
 
-type State={query:string;branch:string;status:"ready"|"error";rows:AttendanceProduct[]}
-type Props={branch:string;addedCodes:readonly string[];onAdd:(product:AttendanceProduct)=>void}
+type State={query:string;branch:string;catalog:string;status:"ready"|"error";rows:AttendanceProduct[]}
+type Props={branch:string;buyerMode?:boolean;addedCodes:readonly string[];onAdd:(product:AttendanceProduct)=>void}
 
-export function PurchaseCatalogAutocomplete({branch,addedCodes,onAdd}:Props){
+export function PurchaseCatalogAutocomplete({branch,buyerMode=false,addedCodes,onAdd}:Props){
  const inputId=useId(),resultId=useId(),helpId=useId()
  const [text,setText]=useState("")
  const [show,setShow]=useState(true)
  const [state,setState]=useState<State>()
  const term=text.trim()
- const current=state?.query===term&&state.branch===branch?state:undefined
+ const catalog=buyerMode?"compras_comprador_catalogo":"fn_compras_atendimento_catalogo"
+ const current=state?.query===term&&state.branch===branch&&state.catalog===catalog?state:undefined
  const loading=show&&term.length>=2&&!current
 
  useEffect(()=>{
@@ -27,21 +28,21 @@ export function PurchaseCatalogAutocomplete({branch,addedCodes,onAdd}:Props){
    requestTimeout=setTimeout(()=>{
     if(!active)return
     controller.abort()
-    setState({query:term,branch,status:"error",rows:[]})
+    setState({query:term,branch,catalog,status:"error",rows:[]})
    },8_000)
    try{
     const client=createSupabaseBrowserClient()
     if(!client)throw new Error("Catálogo indisponível")
-    const {data,error}=await client.rpc("fn_compras_atendimento_catalogo",{p_busca:term,p_filial:branch,p_limite:15}).abortSignal(controller.signal)
+    const {data,error}=await client.rpc(catalog,{p_busca:term,p_filial:branch,p_limite:15}).abortSignal(controller.signal)
     if(error||!Array.isArray(data))throw new Error("Catálogo indisponível")
     const rows=(data as AttendanceProduct[]).filter((row,i,all)=>typeof row?.produto_cod==="string"&&row.produto_cod.length>0&&all.findIndex(r=>r?.produto_cod===row.produto_cod)===i)
-    if(active&&!controller.signal.aborted)setState({query:term,branch,status:"ready",rows})
+    if(active&&!controller.signal.aborted)setState({query:term,branch,catalog,status:"ready",rows})
    }catch{
-    if(active&&!controller.signal.aborted)setState({query:term,branch,status:"error",rows:[]})
+    if(active&&!controller.signal.aborted)setState({query:term,branch,catalog,status:"error",rows:[]})
    }finally{clearTimeout(requestTimeout)}
   },280)
   return()=>{active=false;clearTimeout(timeout);clearTimeout(requestTimeout);controller.abort()}
- },[branch,show,term])
+ },[branch,catalog,show,term])
 
  return <div>
   <label className="block text-sm font-semibold" htmlFor={inputId}>Buscar produto para adicionar</label>
@@ -49,7 +50,7 @@ export function PurchaseCatalogAutocomplete({branch,addedCodes,onAdd}:Props){
    <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3 text-primary"/>
    <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder="Código, descrição, marca ou fornecedor" aria-describedby={helpId} aria-controls={show&&term.length>=2?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
   </div>
-  <p id={helpId} className="mt-1 text-xs text-muted-foreground">Digite 2 caracteres. Verde permite adicionar ao pedido; a aprovação financeira acontece depois.</p>
+  <p id={helpId} className="mt-1 text-xs text-muted-foreground">Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres.</p>
   {show&&term.length>=2&&<div id={resultId} className="mt-2 overflow-hidden rounded-xl border bg-background">
    {loading?<p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin"/> Buscando no catálogo…</p>
     :current?.status==="error"?<p role="status" className="p-3 text-sm text-muted-foreground">Não foi possível consultar o catálogo. Ajuste a busca ou use a consulta completa abaixo.</p>

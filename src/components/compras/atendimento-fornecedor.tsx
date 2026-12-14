@@ -78,6 +78,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
+  const [supplierAnalysisKey,setSupplierAnalysisKey] = useState<string|null>(null)
   const [comprador,setComprador] = useState("")
   const [rateioLoading,setRateioLoading] = useState(false)
   const [rateioError,setRateioError] = useState("")
@@ -445,7 +446,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
     finally { inFlight.current = false; setSaving(false) }
   }
-  const supplierForProducts=selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
+  const supplierForProducts=!buyerMode&&selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
+  const supplierKey=supplierForProducts?branch+":"+supplierForProducts.codigo:null
+  const analysisOpen=supplierKey!==null&&supplierKey===supplierAnalysisKey
   const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
     <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
       const value = e.target.value
@@ -579,12 +582,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       </div>}
       {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
     </div>
-    {orderEntry&&supplierForProducts&&<SupplierCatalogSection key={branch+":"+supplierForProducts.codigo} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
-    {orderEntry&&selectedSupplier&&!supplierForProducts&&<p className="erp-surface rounded-xl p-4 text-sm">Fornecedor selecionado pelo código {selectedSupplier.codigo}. Como há outros cadastros com o mesmo nome, adicione os produtos pelo catálogo geral.</p>}
     {orderEntry ? <>
       <section className="erp-surface rounded-2xl p-5" aria-labelledby="novo-pedido-adicionar-produto">
         <h2 id="novo-pedido-adicionar-produto" className="text-sm font-bold text-foreground">Adicionar produto</h2>
-        <div className="mt-4"><PurchaseCatalogAutocomplete branch={branch} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
+        <div className="mt-4"><PurchaseCatalogAutocomplete branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
         <section className="mt-4 border-t border-border pt-4" aria-labelledby="novo-pedido-catalogo">
          <h3 id="novo-pedido-catalogo" className="text-sm font-semibold text-foreground">Consulta completa do catálogo</h3>
          <div className="mt-3">{catalogSearch}</div>
@@ -611,6 +612,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       </section>}
         </section>
       </section>
+      {supplierForProducts&&<section className="erp-surface space-y-3 rounded-2xl p-4">
+        <button type="button" aria-expanded={analysisOpen} className="rounded-lg border px-3 py-2 text-sm font-semibold"
+          onClick={()=>setSupplierAnalysisKey(analysisOpen?null:supplierKey)}>{analysisOpen?"Ocultar análise do fornecedor":"Ver análise do fornecedor"} · {supplierForProducts.nome}</button>
+        {analysisOpen&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
+      </section>}
       <section className="erp-surface overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-white">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>

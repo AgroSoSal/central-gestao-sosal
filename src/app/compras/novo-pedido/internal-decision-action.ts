@@ -22,7 +22,7 @@ const item=z.object({
  rateio_filiais:z.array(z.number().int().min(0).max(100_000_000)).length(6).nullable(),
  cabecalho_web:z.object({data_pedido:date,finalidade:z.literal("Estoque"),fornecedor_codigo:z.string().max(100),
   transportadora:z.string().max(500),endereco_entrega:z.string().max(500),informacoes_fiscais:z.string().max(2000),
-  custos_informados_centavos:z.strictObject({ipi:costCents,icms:costCents,st:costCents,frete:costCents}).optional(),
+  custos_informados_centavos:z.strictObject({ipi:costCents,icms:costCents,st:costCents,outros:costCents,frete:costCents}).optional(),
   parcelas:z.string().max(16),primeira:z.string().max(16),intervalo:z.string().max(16),
   condicao_digitada:z.string().max(120),data_entrega_digitada:z.union([date,z.literal("")])}).optional(),
 })

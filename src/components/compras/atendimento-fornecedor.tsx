@@ -582,8 +582,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           </div>
         </section>
         <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-observacoes"><h3 id="novo-pedido-observacoes" className="text-sm font-semibold text-foreground">Observações e informações fiscais</h3>
-          <p className="mt-2 text-xs text-muted-foreground">Informe os valores da cotação, se houver. Impostos e frete informados não alteram o total negociado.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">{(["ipi","icms","st"] as const).map(declaredCostField)}</div>
+          <p className="mt-2 text-xs text-muted-foreground">Informe os valores da cotação, se houver. Use Outros para impostos não listados. Impostos e frete informados não alteram o total negociado.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">{(["ipi","icms","st","outros"] as const).map(declaredCostField)}</div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
             <label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label>

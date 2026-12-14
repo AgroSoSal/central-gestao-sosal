@@ -33,7 +33,8 @@ try{
  create table painel.gestao_pedido_revisoes(cotacao_id bigint,estado text,motivo text,registrado_por uuid);
  `)
  await c.query(await readFile("supabase/migrations/20261214193800_custos_informados_pedido_compra.sql","utf8"))
- const values={ipi:250,icms:0,st:750,frete:1830}
+ await c.query(await readFile("supabase/migrations/20261214194100_outros_impostos_pedido_compra.sql","utf8"))
+ const values={ipi:250,icms:0,st:750,outros:120,frete:1830}
  const header={custos_informados_centavos:values}
  const forMaster={produto_codigo:"1",quantidade:2,custo_unitario:35,desconto_percentual:0,cabecalho_web:header}
  const forBuyer={codigo:"1",quantidade:2,custo:35,desconto:0,cabecalho_web:header}
@@ -45,7 +46,7 @@ try{
  assert.equal((await c.query("select estado from painel.gestao_pedido_revisoes where cotacao_id=$1",[two])).rows[0].estado,"EM_REVISAO")
  const {cabecalho_web:unused,...legado}=forMaster
  assert.ok(await master([legado]))
- for(const costs of [{frete:-1},{ipi:"50"},{icms:0.4},{st:100000000000},{extra:0},[],null]){
+ for(const costs of [{frete:-1},{outros:-1},{ipi:"50"},{icms:0.4},{st:100000000000},{extra:0},[],null]){
   const invalid={custos_informados_centavos:costs}
   await assert.rejects(master([{...forMaster,cabecalho_web:invalid}]),{code:"22023"})
   await assert.rejects(buyer([{...forBuyer,cabecalho_web:invalid}]),{code:"22023"})

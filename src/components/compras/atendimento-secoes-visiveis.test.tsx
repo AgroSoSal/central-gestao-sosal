@@ -32,7 +32,7 @@ describe("seções do Novo Pedido", () => {
 
   it("exibe impostos e frete opcionais sem somar ao total",()=>{
     renderOrder()
-    for(const field of ["IPI (R$)","ICMS (R$)","ICMS-ST (R$)","Custo da transportadora (R$)"]){
+    for(const field of ["IPI (R$)","ICMS (R$)","ICMS-ST (R$)","Outros (R$)","Custo da transportadora (R$)"]){
       const input=screen.getByLabelText(field)
       expect(input).toBeVisible()
       expect(input).not.toBeRequired()

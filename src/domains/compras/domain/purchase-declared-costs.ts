@@ -1,9 +1,9 @@
-export const declaredCostLabels = { ipi:"IPI (R$)", icms:"ICMS (R$)", st:"ICMS-ST (R$)", frete:"Custo da transportadora (R$)" } as const
+export const declaredCostLabels = { ipi:"IPI (R$)", icms:"ICMS (R$)", st:"ICMS-ST (R$)", outros:"Outros (R$)", frete:"Custo da transportadora (R$)" } as const
 type CostField = keyof typeof declaredCostLabels
 export type DeclaredCostInput = Record<CostField,string>
 export type DeclaredCostCents = Partial<Record<CostField,number>>
 export const DECLARED_COST_MAX_CENTS = 99999999999
-export const emptyDeclaredCosts: DeclaredCostInput = {ipi:"",icms:"",st:"",frete:""}
+export const emptyDeclaredCosts: DeclaredCostInput = {ipi:"",icms:"",st:"",outros:"",frete:""}
 const fields = Object.keys(declaredCostLabels) as CostField[]
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{}
 const validCents=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=DECLARED_COST_MAX_CENTS

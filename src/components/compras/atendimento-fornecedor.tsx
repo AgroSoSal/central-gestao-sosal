@@ -202,17 +202,20 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const units=chosen.reduce((sum,x)=>sum+x.qty,0)
   const hasExplicitTerms=orderEntry&&paymentTerms.trim()!==""
   const installmentSummary=hasExplicitTerms?purchaseOrderInstallmentSummary(paymentTerms):null
-  const effectiveInstallments=installmentSummary?String(installmentSummary.count):numeroParcelas
+  const effectiveInstallments=orderEntry?(installmentSummary?String(installmentSummary.count):""):numeroParcelas
+  const intervalLabel=installmentSummary&&!installmentSummary.needsSchedule?
+    installmentSummary.count===1?"Sem intervalo":installmentSummary.intervalDays===null?"Variável":String(installmentSummary.intervalDays):""
   const qtdParcelas=Number(effectiveInstallments)
   const primeiro=Number(primeiraParcela)
   const intervalo=Number(intervaloParcelas)
   const prazo=Number(prazoEntrega)
   const prazoEntregaValido=prazoEntrega.trim()!==""&&Number.isInteger(prazo)&&prazo>=0&&prazo<=365
-  const prazoValido=Number.isInteger(qtdParcelas)&&qtdParcelas>=1&&qtdParcelas<=10
+  const prazoManualValido=Number.isInteger(qtdParcelas)&&qtdParcelas>=1&&qtdParcelas<=10
     &&Number.isInteger(primeiro)&&primeiro>=0&&primeiro<=3650
     &&Number.isInteger(intervalo)&&intervalo>=0&&intervalo<=3650
     &&prazoEntregaValido
-  const termos=paymentTerms.trim()||(prazoValido?Array.from({length:qtdParcelas},(_,i)=>String(primeiro+i*intervalo)).join("/"):"")
+  const prazoValido=orderEntry?prazoEntregaValido&&hasExplicitTerms:prazoManualValido
+  const termos=paymentTerms.trim()||(!orderEntry&&prazoManualValido?Array.from({length:qtdParcelas},(_,i)=>String(primeiro+i*intervalo)).join("/"):"")
   const chegadaEstimada=(()=>{
     if(deliveryDate)return deliveryDate
     if(!prazoEntregaValido||!validTestDate(baseDate))return null
@@ -357,8 +360,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
             data_pedido: baseDate, finalidade: "Estoque", fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
-            informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: primeiraParcela,
-            intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
+            informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),
+            intervalo: installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays), condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
           produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
           // Persistidos junto à cotação, sem alterar a validação de custos do banco.
@@ -440,7 +443,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setFornecedor(first.fornecedor === "Fornecedor a confirmar" ? "" : first.fornecedor ?? "")
       setComprador(first.comprador ?? ""); setDiscount(String(first.desconto_percentual ?? 0))
       setFrete(first.frete ?? "CIF"); setPrazoEntrega(String(first.prazo_entrega_dias ?? 7))
-      setPaymentTerms(header.condicao_digitada ?? first.condicao_pagamento ?? "")
+      setPaymentTerms(header.condicao_digitada || first.condicao_pagamento || "")
       setDeliveryDate(header.data_entrega_digitada || first.chegada_prevista || "")
       setNumeroParcelas(header.parcelas ?? "1"); setPrimeiraParcela(header.primeira ?? "90"); setIntervaloParcelas(header.intervalo ?? "30")
       setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
@@ -477,20 +480,22 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>{setPrazoEntrega(e.target.value);if(orderEntry)setDeliveryDate("")}} className="erp-field mt-2 w-full px-3"/>
   </label>
   const installmentsField = <label className="text-xs text-slate-300">Nº de parcelas
-    <input type="number" min="1" max="10" value={hasExplicitTerms?(installmentSummary?effectiveInstallments:""):numeroParcelas}
-      readOnly={hasExplicitTerms} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+    <input type="number" min="1" max="10" value={effectiveInstallments}
+      readOnly={orderEntry} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const firstInstallmentField = <label className="text-xs text-slate-300">Primeira parcela após entrega (dias)
     <input type="number" min="0" max="3650" value={primeiraParcela} onChange={e=>setPrimeiraParcela(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const installmentIntervalField = <label className="text-xs text-slate-300">Intervalo entre parcelas (dias)
-    <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+    {orderEntry
+      ? <input type="text" value={intervalLabel} readOnly className="erp-field mt-2 w-full px-3" placeholder="Pela condição de pagamento"/>
+      : <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>}
   </label>
   const termsField = <div><label className="text-xs text-slate-300">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}
-    <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: 30/60/90 ou ent/30/60" aria-describedby={hasExplicitTerms?"novo-pedido-parcelas-ajuda":undefined} /></label>
-    {hasExplicitTerms&&<span id="novo-pedido-parcelas-ajuda" className="mt-1 block text-xs text-muted-foreground">
+    <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: 30/60/90 ou ent/30/60" aria-describedby={orderEntry?"novo-pedido-parcelas-ajuda":undefined} /></label>
+    {orderEntry&&<span id="novo-pedido-parcelas-ajuda" className="mt-1 block text-xs text-muted-foreground">
       {installmentSummary?.needsSchedule ? "Quantidade identificada. Informe os prazos de cada parcela, separados por barras." :
-        installmentSummary ? "O número de parcelas é preenchido pela condição, que prevalece sobre os prazos manuais." : "Informe os prazos em dias separados por barras, como 30/60/90."}
+        installmentSummary ? "As parcelas e o intervalo são calculados pela condição de pagamento." : "Informe os prazos em dias separados por barras, como 30/60/90."}
     </span>}
   </div>
   const declaredCostField=(key:keyof DeclaredCostInput)=><label key={key} className="text-xs">{declaredCostLabels[key]}
@@ -574,7 +579,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </div>
         <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-condicoes"><h3 id="novo-pedido-condicoes" className="text-sm font-semibold text-foreground">Condições comerciais e transporte</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {termsField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{discountField}{shippingField}
+            {termsField}{installmentsField}{installmentIntervalField}{discountField}{shippingField}
             <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
             <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
             {declaredCostField("frete")}

@@ -1,8 +1,8 @@
 /**
  * Gestão Zacarini 2.3.8 – aba "Verba Comprador", linhas 5:16 e 20:145.
  *
- * Política Só Sal vigente: 85% comprador / 15% diretoria, confirmada em 08/12/2026.
- * A proporção histórica 90/10 é preservada exclusivamente para regressão de planilhas antigas.
+ * Regra efetiva da Zacarini 2.3.14: 90% comprador / 10% diretoria.
+ * A proporção anterior 85/15 só é usada quando fornecida explicitamente.
  * A verba do comprador é calculada após a trava financeira, com proteção
  * de subgrupo com DDE inicial inferior a 30 dias e limite por linha.
  *
@@ -74,7 +74,7 @@ export function calculateBuyerBudget238(input: Buyer238Input): Buyer238Result {
     throw new RangeError("Número de dias inválido.")
   }
   finite(input.share, "OTB!R24", 0)
-  if (!isSupportedBuyerShare(input.share)) throw new RangeError("Proporção inválida: 85% vigente; 90% apenas para regressão histórica.")
+  if (!isSupportedBuyerShare(input.share)) throw new RangeError("Proporção inválida: 90% da Zacarini 2.3.14; 85% apenas para cenários anteriores.")
   const buckets = new Map<string, {
     desired:number; protected:number; afterCashCut:number;
     availableAfterExcess:number; buyer:number; allocatedToSubgroups:number;

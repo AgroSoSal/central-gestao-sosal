@@ -1,7 +1,7 @@
 import {dashboardReference,type DashboardReferenceRow} from "./dashboard-zacarini-237"
 import {PURCHASE_BUYER_SHARE} from "./purchase-budget-policy"
 type Premise={code:string;label:string;reference:number|null;observed:number|null;effective:number|null;unit:"percent"|"money"|"days";source:string;coverage:number|null;policy:"politica"|"conservadora"|"referencia"|"pendente"}
-export type FinancialPremises={base:string;start:string|null;end:string|null;rows:Premise[];references:DashboardReferenceRow[];warnings:string[];authorizesPurchases:false}
+export type FinancialPremises={base:string;start:string|null;end:string|null;rows:Premise[];references:DashboardReferenceRow[];warnings:string[];profile:"referencia"|"conservador";authorizesPurchases:false}
 const numeric=(v:unknown):number|null=>typeof v==="number"||typeof v==="string"&&v.trim()!==""?Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null:null
 const object=(v:unknown):Record<string,unknown>|null=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:null
 const monthAt=(base:string,delta:number)=>{const [y,m]=base.split("-").map(Number);return new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,10)}
@@ -9,7 +9,7 @@ const monthAt=(base:string,delta:number)=>{const [y,m]=base.split("-").map(Numbe
  * intactas; jamais aumenta caixa com uma estimativa histórica ou presume ausência=zero.
  * Prazo observado: carteira aberta, valor pendente ponderado, apenas condições explícitas.
  * Folha, impostos não abrangidos e curva de recebimento exigem fontes específicas. */
-export function resolveFinancialPremises(base:string,refs:readonly DashboardReferenceRow[],raw:unknown,error:unknown):FinancialPremises{
+export function resolveFinancialPremises(base:string,refs:readonly DashboardReferenceRow[],raw:unknown,error:unknown,profile:FinancialPremises["profile"]="conservador"):FinancialPremises{
  const source=!error?object(raw):null
  const start=monthAt(base,-3),end=monthAt(base,0)
  const valid=source?.data_base===base&&source.inicio===start&&source.fim_exclusivo===end
@@ -22,11 +22,11 @@ export function resolveFinancialPremises(base:string,refs:readonly DashboardRefe
   const reference=ref(code)
   let effective=reference,policy:Premise["policy"]=reference===null?"pendente":"referencia"
   if(mode==="policy"&&policyValue!==undefined&&reference!==null){effective=policyValue;policy="politica"}
-  if(reference!==null&&observed!==null&&mode==="max"){effective=Math.max(reference,observed);policy="conservadora"}
-  if(reference!==null&&observed!==null&&mode==="min"){effective=Math.min(reference,Math.floor(observed));policy="conservadora"}
+  if(profile==="conservador"&&reference!==null&&observed!==null&&mode==="max"){effective=Math.max(reference,observed);policy="conservadora"}
+  if(profile==="conservador"&&reference!==null&&observed!==null&&mode==="min"){effective=Math.min(reference,Math.floor(observed));policy="conservadora"}
   if(mode==="observe")policy="pendente"
   if(effective!==null&&effective!==reference)overrides.set(code,{value:effective,source:sourceName})
-  rows.push({code,label,reference,observed,effective,unit,source:sourceName,coverage,policy})
+  rows.push({code,label,reference,observed,effective,unit,source:profile==="referencia"&&(mode==="min"||mode==="max")?"Usa a premissa 2.3.14; o observado é exibido separadamente.":sourceName,coverage,policy})
  }
  const validHistory=h.length===3&&h.every((r,i)=>r&&r.mes===monthAt(start,i)&&Number(r.filiais)===6&&Number(r.linhas)===4&&numeric(r.faturamento)!==null&&Number(r.faturamento)>0&&["despesas","tributos","pessoal"].every(k=>numeric(r[k])!==null))
  const sum=(key:string)=>h.reduce((s,r)=>s+Number(r?.[key]),0)
@@ -34,7 +34,7 @@ export function resolveFinancialPremises(base:string,refs:readonly DashboardRefe
  const expense=sales&&sales>0?sum("despesas")/sales:null
  const tax=sales&&sales>0?sum("tributos")/sales:null
  add("minimo_caixa","Caixa mínimo de segurança","money",null,"Política: referência 2.3.14, não homologada.",null,"policy",1000000)
- add("otb_comprador_pct","Participação do comprador","percent",null,"Política Só Sal: 85% comprador / 15% diretoria.",null,"policy",PURCHASE_BUYER_SHARE)
+ add("otb_comprador_pct","Participação do comprador","percent",null,"Política Só Sal: 90% comprador / 10% diretoria.",null,"policy",PURCHASE_BUYER_SHARE)
  add("fator_vendas_previstas","Cenário de vendas","percent",null,"Premissa de cenário Zacarini, não é realizado.",null)
  add("despesas_pct","Despesas operacionais / faturamento","percent",expense,"3 meses fechados: caixa, despesas operacionais sem pessoal / saídas brutas linhas 1–4. Usa o maior entre histórico e referência.",validHistory?1:null,"max")
  add("impostos_pct","Tributos registrados / faturamento","percent",tax,"3 meses fechados: caixa, tributos registrados. Não garante cobertura fiscal integral; usa o maior entre histórico e referência.",validHistory?1:null,"max")
@@ -54,8 +54,9 @@ export function resolveFinancialPremises(base:string,refs:readonly DashboardRefe
  }
  add("prazo_materia_prima","Prazo matéria-prima","days",null,"Referência específica; não substituir pelo prazo global de Nutrição.",null,"observe")
  if(!validHistory)warnings.push("Histórico dos três meses incompleto; despesas e tributos mantêm referência.")
- warnings.push("Histórico de desembolsos é amostra observada, não comprovação de cobertura integral. Sem redução de despesas/tributos nem alongamento de prazo a partir da amostra.")
+ if(profile==="referencia")warnings.push("No motor da planilha, as observações não substituem as premissas de caixa e prazo da versão 2.3.14.")
+ else warnings.push("Histórico de desembolsos é amostra observada, não comprovação de cobertura integral. Sem redução de despesas/tributos nem alongamento de prazo a partir da amostra.")
  warnings.push("Recebimentos, pessoal/encargos, recuperação de vencidos e orçamento extraordinário ainda requerem fontes específicas. Não há autorização automática.")
  const references=refs.map(r=>{const o=r.versao==="2.3.14"&&r.competencia===null?overrides.get(r.codigo):undefined;return o?{...r,valor:o.value,situacao:"referencia" as const,origem_calculo:o.source}:r})
- return {base,start:valid?start:null,end:valid?end:null,rows,references,warnings,authorizesPurchases:false}
+ return {profile,base,start:valid?start:null,end:valid?end:null,rows,references,warnings,authorizesPurchases:false}
 }

@@ -28,6 +28,8 @@ export type OtbAutomaticReference238 =
       authorizesPurchases:false
       result:OtbResult
       cash:OtbWorstCashResult
+      /** Projeção 12M!C630:N632: gerada pelas necessidades já realimentadas. */
+      cumulativeDues:readonly (readonly number[])[]
       freeCashReconciliation:OtbFreeCash238
       existingOrderReserve?:Extract<OrderReserve2314,{state:"calculado"}>
       firstDueMonth?:string|null
@@ -144,6 +146,10 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
      forecast.monthlyCmvByLine.noventa.some(row=>row.length!==4||row.some(v=>!validAmount(v)))){
      return unavailable("Série financeira mensal ou competências de estoque não coincidem.")
   }
+  // OTB!B11: extra da diretoria é um parâmetro, não parte da abertura.
+  const selectedBuffer=dashboardReference(references,"otb_caixa_extra_diretoria",null).valor
+  const cashBuffer=selectedBuffer??0
+  if(!validAmount(cashBuffer))return unavailable("Caixa extra da diretoria inválido.")
   const terms=[1,2,3,4].map(i=>dashboardReference(references,`prazo_pagamento_linha_${i}`,null).valor)
   if(terms.some(x=>x===null||!Number.isSafeInteger(x)||x<0||x>365)) {
     return unavailable("Prazos por linha da Projeção 12M ausentes ou inválidos.")
@@ -167,15 +173,13 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
     return unavailable("Projeção de produção própria P incompleta; não estimar matéria-prima como zero.")
   }
   const rawProduction=[0,1,2].map(i=>sourceProduction.reduce((sum,r)=>sum+r.months![i].forecastCost,0))
-  const denominator=forecast.monthlyCmvByLine.noventa[3].reduce((s,v)=>s+v,0)
-  const productionShare=denominator>0?rawProduction[2]/denominator:NaN
-  if(!validAmount(productionShare)||productionShare>1.2) {
-    return unavailable("Sem fator verificável para o CMV futuro da produção própria.")
-  }
-  const mpCostForForecastIndex=(index:number)=>{
-    if(index>=1&&index<=3)return rawProduction[index-1]
-    return forecast.monthlyCmvByLine.noventa[index].reduce((s,v)=>s+v,0)*productionShare
-  }
+  // BQ/BR/BS173: a MP herda o CMV/dia futuro de cada grupo P.
+  // Não extrapolar a participação da produção no CMV total (muda o mix sazonal).
+  const mpForwardDaily=rawProduction.map((_,i)=>sourceProduction.reduce((sum,row)=>{
+    const daily=row.months![i].forwardDailyCost
+    return validAmount(daily)?sum+daily:NaN
+  },0))
+  if(mpForwardDaily.some(v=>!validAmount(v)))return unavailable("CMV diário futuro da produção própria incompleto.")
   // OTB!I173/J173: posição de MP + núcleos/premix (M) e todos os pedidos
   // anteriores ainda pendentes desses subgrupos. Excluir Segurar/Cancelar
   // já é responsabilidade da RPC, não há desconto implícito de recebimento.
@@ -188,16 +192,8 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   const mpCurrentCosts:number[]=[]
   const mpTargetStocks:number[]=[]
   for(let monthIndex=0;monthIndex<3;monthIndex++){
-    const i=monthIndex+1
-    const currentCost=mpCostForForecastIndex(i)*factorConsumption238
-    let forwardCost=0
-    let forwardDays=0
-    for(let offset=1;offset<=3;offset++){
-      const future=i+offset
-      forwardCost+=mpCostForForecastIndex(future)*factorConsumption238
-      forwardDays+=(endMonthMs(forecast.monthLabels[future])-isoMs(forecast.monthLabels[future]))/DAY+1
-    }
-    const target=mp.targets[monthIndex].days*forwardCost/forwardDays
+    const currentCost=rawProduction[monthIndex]*factorConsumption238
+    const target=mp.targets[monthIndex].days*mpForwardDaily[monthIndex]*factorConsumption238
     if(![currentCost,target].every(validAmount))return unavailable("Projeção de matéria-prima inválida.")
     mpCurrentCosts.push(currentCost)
     mpTargetStocks.push(target)
@@ -272,10 +268,11 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
   if(reserve?.state==="indisponivel")return unavailable(reserve.reason)
   let firstDueMonth:string|null=null
   let caps!:OtbWorstCashResult
-  let result:OtbResult
+  let cumulativeDues:readonly (readonly number[])[]=[]
+  let result!:OtbResult
   let freeCashReconciliation:OtbFreeCash238
   try{
-    // Recalcula a verba MP e seus vencimentos até ficarem compatíveis com
+    // Recalcula MP e mercadorias até os vencimentos ficarem compatíveis com
     // a verba efetivamente liberada de cada mês. Fator de caixa e necessidade
     // dependem um do outro; em caso de não convergência, falhar fechado.
     freeCashReconciliation=calculateFreeCashForOtb238(forecast,terms as number[])
@@ -289,11 +286,12 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
         forecastMonths:forecast.monthLabels,otbMonths,
         needsByMonthLine:monthLines,paymentDays:terms as number[],
       })
+      cumulativeDues=dues
       firstDueMonth=forecast.monthLabels[dues[0].findIndex(v=>v>0)]??null
       caps=calculateWorstCaseOtbCaps({
         source:"PROJECAO_12M_SOSAL_ESTIMATIVA_238",
         forecastStart:forecast.monthLabels[0],
-        cashBuffer:0,
+        cashBuffer,
         worstFreeCash:freeCashReconciliation.freeCashForOtb.map((v,i)=>v-(reserve?.state==="calculado"?reserve.cumulative[i]:0)),
         monthlyNeeds:monthLines.map(row=>row.reduce((total,value)=>total+value,0)),
         cumulativeDues:dues,
@@ -302,31 +300,39 @@ export function buildOtbAutomaticReference238(input:AutomaticInput238):OtbAutoma
       if(updated.some(value=>!validAmount(value))){
         return unavailable("Matéria-prima sem projeção física verificável.")
       }
-      if(updated.every((value,i)=>Math.abs(value-mpNeeds[i])<0.001)){
+      const candidate=calculateOtb({
+        source:"OTB_SOSAL_PREVIA_NAO_HOMOLOGADA_ZACARINI_2314",
+        baseDate,months:otbMonths,cashCaps:caps.cashCaps,
+        mpNeeds:[mpNeeds[0],mpNeeds[1],mpNeeds[2]],mpRecorded,mpTiedSales,
+        buyerShare:PURCHASE_BUYER_SHARE,subgroups:merchandise,
+        materialBuyer:{line:"Linha 1",name:mp.name,openingStock:initialMpOpening,forecastCost:[mpCurrentCosts[0],mpCurrentCosts[1],mpCurrentCosts[2]],
+          targetStock:[mpTargetStocks[0],mpTargetStocks[1],mpTargetStocks[2]]},
+      })
+      const currentNeeds=new Map<string,number[]>()
+      candidate.months.forEach((month,i)=>month.subgroups.forEach(row=>{
+        const key=row.line.slice(6)+"\0"+row.name
+        const values=currentNeeds.get(key)??[]
+        values[i]=row.need
+        currentNeeds.set(key,values)
+      }))
+      const sameMerchandise=[...currentNeeds].every(([key,values])=>
+        values.every((value,i)=>Math.abs(value-(dueNeedBySubgroup.get(key)?.[i]??NaN))<0.001))
+      if(sameMerchandise&&updated.every((value,i)=>Math.abs(value-mpNeeds[i])<0.001)){
+        result=candidate
         converged=true
         break
       }
+      for(const [key,values] of currentNeeds)dueNeedBySubgroup.set(key,values)
       mpNeeds=updated
     }
     if(!converged)return unavailable(
-      "OTB: trava de caixa e necessidade de matéria-prima não convergiram; evitar teto inconsistente.")
-    const mpTriple:OtbTriple<number>=[mpNeeds[0],mpNeeds[1],mpNeeds[2]]
-    result=calculateOtb({
-      source:"OTB_SOSAL_PREVIA_AUTOMATICA_NAO_HOMOLOGADA_238",
-      baseDate,months:otbMonths,cashCaps:caps.cashCaps,mpNeeds:mpTriple,
-      mpRecorded,mpTiedSales,
-      buyerShare:PURCHASE_BUYER_SHARE,subgroups:merchandise,
-      materialBuyer:{
-        line:"Linha 1",name:mp.name,openingStock:initialMpOpening,
-        forecastCost:[mpCostForForecastIndex(1),mpCostForForecastIndex(2),mpCostForForecastIndex(3)],
-      },
-    })
+      "OTB: trava de caixa e necessidades de MP e mercadorias não convergiram.")
   }catch(error){
     return unavailable(error instanceof Error?error.message:"Não foi possível calcular a trava da Projeção 12M.")
   }
   const mpTriple:OtbTriple<number>=[mpNeeds[0],mpNeeds[1],mpNeeds[2]]
   return {
-    state:"referencia_parcial",authorizesPurchases:false,result,cash:caps,
+    state:"referencia_parcial",authorizesPurchases:false,result,cash:caps,cumulativeDues,
     freeCashReconciliation,firstDueMonth,
     ...(reserve?.state==="calculado"?{existingOrderReserve:reserve}:{}),
     mpMethod:"PRODUCAO_P_MULTIPLICADA_H12_ESTOQUE_MP_COM_PEDIDOS",

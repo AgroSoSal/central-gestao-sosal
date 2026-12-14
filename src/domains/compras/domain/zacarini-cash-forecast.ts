@@ -1,3 +1,4 @@
+import {modelPaymentFractions} from "./otb-model-payment-30d"
 import { type DashboardReferenceRow } from "./dashboard-zacarini-237"
 import { plannedValue, type MonthlyPlan } from "./otb-monthly-plan"
 import type { PartialCashSeries } from "./dashboard-cash-contracts"
@@ -258,6 +259,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
       return line.cmv90 > 0 ? line.estoque*90/line.cmv90 : 0
     })
     const purchasePayments = new Array<number>(dayCount).fill(0)
+    const modelMonthlyPayments = new Array<number>(12).fill(0)
     const purchases = new Array<number>(12).fill(0)
     const purchasesByLine = Array.from({length:12},()=>[0,0,0,0])
     for (let m=0;m<12;m++) {
@@ -283,6 +285,9 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
         const delay = config[`prazo_pagamento_linha_${l}`]
         const dueIndex = Math.round((activeStart+delay*DAY-todayMs)/DAY)
         if (dueIndex>=0 && dueIndex<dayCount) purchasePayments[dueIndex] += toOrder
+        const {offset,first,second}=modelPaymentFractions(delay)
+        if(m+offset<12)modelMonthlyPayments[m+offset]+=toOrder*first
+        if(m+offset+1<12)modelMonthlyPayments[m+offset+1]+=toOrder*second
       }
     }
     monthlyNewPurchases[scenario] = purchases
@@ -331,8 +336,12 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
             comprasNovasVencidas:0,extraSaudeNaoRecebido:0,saldoFinal:balance,
           }
         }
+        // A agenda real continua usando datas contratuais. Só a reposição
+        // estimada da projeção mensal usa as frações de 30 dias da planilha.
+        const activeDays=monthLength(ms)-(month===0?dayInMonth(todayMs)-1:0)
+        const modelPayment=source==="monthly"?modelMonthlyPayments[month]/activeDays:purchasePayments[day]
         balance += ar+newReceipts+recovered-ap-
-          invoicing*(config.despesas_pct+config.impostos_pct)-personnel-(buy?purchasePayments[day]:0)
+          invoicing*(config.despesas_pct+config.impostos_pct)-personnel-(buy?modelPayment:0)
         if (source==="monthly" && buy) {
           const row=ledger[month]
           row.titulosReceber+=ar
@@ -342,7 +351,7 @@ export function buildZacariniCashForecast(input: CashForecastInput): CashForecas
           row.despesas+=invoicing*config.despesas_pct
           row.impostos+=invoicing*config.impostos_pct
           row.pessoal+=personnel
-          row.comprasNovasVencidas+=purchasePayments[day]
+          row.comprasNovasVencidas+=modelPayment
           row.saldoFinal=balance
         }
         if ((day+1)%7===0 && source==="weekly") weeklyEnds.push(balance)

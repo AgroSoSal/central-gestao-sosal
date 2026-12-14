@@ -1,3 +1,4 @@
+import {modelPaymentFractions} from "./otb-model-payment-30d"
 import type { CashForecastResult, CashScenario } from "./zacarini-cash-forecast"
 
 /**
@@ -23,7 +24,6 @@ export type OtbFreeCash238 = {
   authorizesPurchases: false
 }
 
-const DAY = 86400000
 function monthAt(start: string, offset: number): string {
   const [y, m] = start.split("-").map(Number)
   return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 10)
@@ -65,23 +65,18 @@ export function calculateFreeCashForOtb238(
     }
   }
 
-  const baseYear = Number(months[0].slice(0, 4))
-  const baseMonth = Number(months[0].slice(5, 7))
   const returnedPaymentsByScenario={} as Record<CashScenario,number[]>
   for (const scenario of scenarios) {
     const refundAtDue = new Array<number>(12).fill(0)
     // OTB calcula os meses 1–3; não devolve compras do mês-base nem 4–12.
     for (let purchaseMonth = 1; purchaseMonth <= 3; purchaseMonth++) {
-      const [year, month] = months[purchaseMonth].split("-").map(Number)
-      const purchaseStart = Date.UTC(year, month - 1, 1)
       for (let line = 0; line < 4; line++) {
         const amount = scenarioPurchases[scenario][purchaseMonth][line]
         if (amount === 0) continue
-        const due = new Date(purchaseStart + paymentDays[line] * DAY)
-        const dueMonthIndex = (due.getUTCFullYear() - baseYear) * 12 +
-          due.getUTCMonth() - (baseMonth - 1)
-        if (dueMonthIndex < 0 || dueMonthIndex >= 12) continue
-        refundAtDue[dueMonthIndex] += amount
+        const {offset,first,second}=modelPaymentFractions(paymentDays[line])
+        const index=purchaseMonth+offset
+        if(index<12)refundAtDue[index]+=amount*first
+        if(index+1<12)refundAtDue[index+1]+=amount*second
       }
     }
     let accumulated = 0

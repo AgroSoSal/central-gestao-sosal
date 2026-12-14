@@ -31,9 +31,9 @@ export function OtbBuyer238Panel({month, simulated, compact=false}:{month:OtbMon
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#25354e] p-5 sm:p-7">
       <div>
         <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-cyan-300"><Layers3 size={15}/> Verba Comprador · Zacarini 2.3.8</p>
-        <h2 className="mt-2 text-xl font-bold text-white">Cortes após a reserva de 15%, por DDE e saldo da linha</h2>
+        <h2 className="mt-2 text-xl font-bold text-white">Cortes após a reserva de 10%, por DDE e saldo da linha</h2>
         <p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">
-          A política vigente da Só Sal reserva 85% ao comprador e 15% à diretoria.
+          A política vigente da Só Sal reserva 90% ao comprador e 10% à diretoria.
           Mantém subgrupos com DDE inicial abaixo de 30 dias, corta os demais quando o teto aperta,
           e aplica por linha o saldo depois dos excessos e pedidos. Este cálculo não aprova compras.
         </p>
@@ -45,13 +45,13 @@ export function OtbBuyer238Panel({month, simulated, compact=false}:{month:OtbMon
     {!budget?<p role="status" className="p-6 text-xs text-amber-200">Verba do comprador não calculada: há valores, linhas ou classificações inconsistentes.</p>:
       <>
         <div className="grid gap-3 border-b border-slate-800 p-5 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Necessidade × 85% · mercadorias classificadas S</p><p className="mt-2 text-xl font-bold tabular-nums">{money.format(budget.desired)}</p></div>
+          <div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Necessidade × 90% · mercadorias classificadas S</p><p className="mt-2 text-xl font-bold tabular-nums">{money.format(budget.desired)}</p></div>
           <div className="rounded-xl border border-slate-700 p-4"><p className="text-xs text-slate-400">Verba protegida · DDE inferior a 30 dias</p><p className="mt-2 text-xl font-bold tabular-nums">{money.format(budget.protected)}</p></div>
           <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4"><p className="text-xs text-slate-400">Após cortes por linha · referência</p><p className="mt-2 text-xl font-bold tabular-nums text-cyan-200">{money.format(budget.buyerTotal)}</p></div>
         </div>
         <div className="overflow-x-auto"><table className="erp-table w-full min-w-[850px] text-left text-xs">
           <thead className="bg-[#121e30] uppercase tracking-wide text-slate-400"><tr>
-            <th className="p-4">Linha</th><th className="p-4 text-right">Necessidade 85%</th><th className="p-4 text-right">DDE protegido</th><th className="p-4 text-right">Após trava caixa</th><th className="p-4 text-right">Saldo após excesso</th><th className="p-4 text-right">Verba comprador</th>
+            <th className="p-4">Linha</th><th className="p-4 text-right">Necessidade 90%</th><th className="p-4 text-right">DDE protegido</th><th className="p-4 text-right">Após trava caixa</th><th className="p-4 text-right">Saldo após excesso</th><th className="p-4 text-right">Verba comprador</th>
           </tr></thead>
           <tbody className="divide-y divide-slate-800">{budget.lines.map(line=><tr key={line.line}>
             <td className="p-4 font-bold text-cyan-300">{line.line}</td>
@@ -84,7 +84,7 @@ export function OtbBuyer238Panel({month, simulated, compact=false}:{month:OtbMon
                   <th className="p-3">Linha / subgrupo</th>
                   <th className="p-3">Tipo</th>
                   <th className="p-3 text-right">DDE inicial</th>
-                  <th className="p-3 text-right">Necessidade × 85%</th>
+                  <th className="p-3 text-right">Necessidade × 90%</th>
                   <th className="p-3 text-right">Após trava de caixa</th>
                   <th className="p-3 text-right">Verba comprador</th>
                 </tr>

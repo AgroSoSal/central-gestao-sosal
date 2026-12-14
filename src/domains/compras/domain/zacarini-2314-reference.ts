@@ -36,7 +36,7 @@ const fixed:DashboardReferenceRow[]=[
  row("decimo_terceiro_parcela_1",240730.33333333334,"Fluxo de Caixa","B78"),row("decimo_terceiro_parcela_2",399282.66666666663,"Fluxo de Caixa","B79"),
  row("despesas_pct",.054236782505730767,"Fluxo de Caixa","B114",null,"%"),row("impostos_pct",.02317773936869344,"Fluxo de Caixa","B115",null,"%"),
  row("dde_alvo_rede",60,"Projeção 12M","B8",null,"dias"),row("otb_mp_dde_final",35,"OTB","H11",null,"dias"),
- row("otb_mp_consumo",1,"OTB","H12",null,"%"),row("otb_comprador_pct",.9,"OTB","R24",null,"%"),
+ row("otb_caixa_extra_diretoria",0,"OTB","B11"),row("otb_mp_consumo",1,"OTB","H12",null,"%"),row("otb_comprador_pct",.9,"OTB","R24",null,"%"),
  ...[.349,.228,.31,.113].map((v,i)=>row("curva_recebimento_faixa_"+(i+1),v,"Fluxo de Caixa","G"+(206+i),null,"%")),
  ...[3,6,12,20].map((v,i)=>row("atraso_recebimento_semanas_"+(i+1),v,"Fluxo de Caixa","I"+(206+i),null,"semanas")),
  ...zacarini2314Parameters.paymentDays.map((v,i)=>row("prazo_pagamento_linha_"+(i+1),v,"Premissas 12M","G"+(77+i),null,"dias")),

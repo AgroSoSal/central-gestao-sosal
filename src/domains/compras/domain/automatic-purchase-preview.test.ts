@@ -6,9 +6,9 @@ const month=calculateOtb({source:"QA",baseDate:"2026-12-08",months:["2027-01-01"
 const reference=buyerDecisionReference(month,[{competencia:month.month,linha:1,valor:100}],true)!
 const request:AtendimentoInput={tipo:"Mercadoria",valor:500,diasPMP:90,custoDiarioPrevisto:100,primeiroVencimento:"2027-04-01",primeiraDataLiberada:"2027-02-01",parcelas:[{vencimento:"2027-04-01",valor:500}],limitesAcumulados:[{data:"2027-02-01",limite:1000}],verbasPorLinha:[{linha:"1",valor:500,saldo:0}],quantidadeOrfa:false,itensInvalidos:false}
 describe("decisão automática em modo de simulação",()=>{
- it("usa a mesma verba 85/15 e deduz compromissos",()=>{
-  expect(buyerBudgetForMonth238(month).buyerTotal).toBe(3400)
-  expect(reference.lines[0]).toEqual({line:1,budget:850,committed:100,available:750})
+ it("usa a mesma verba 90/10 e deduz compromissos",()=>{
+  expect(buyerBudgetForMonth238(month).buyerTotal).toBe(3600)
+  expect(reference.lines[0]).toEqual({line:1,budget:900,committed:100,available:800})
  })
  it("atende regras com saldo calculado, ignorando saldo enviado",()=>{
   const r=simulatePurchaseDecision(request,reference)
@@ -16,7 +16,7 @@ describe("decisão automática em modo de simulação",()=>{
   expect(r.authorizesPurchases).toBe(false)
  })
  it("bloqueia excesso mesmo com saldo informado artificialmente alto",()=>{
-  const r=simulatePurchaseDecision({...request,valor:800,parcelas:[{vencimento:"2027-04-01",valor:800}],verbasPorLinha:[{linha:"1",valor:800,saldo:999999}]},reference)
+  const r=simulatePurchaseDecision({...request,valor:801,parcelas:[{vencimento:"2027-04-01",valor:801}],verbasPorLinha:[{linha:"1",valor:801,saldo:999999}]},reference)
   expect(r.state).toBe("bloquearia")
   expect(r.checks.validacoes.find(c=>c.celula==="K25")?.estado).toBe("erro")
  })

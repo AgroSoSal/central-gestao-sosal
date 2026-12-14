@@ -55,6 +55,7 @@ export type OtbInput = {
     name: string
     openingStock: number
     forecastCost: OtbTriple<number>
+    targetStock?: OtbTriple<number>
   }
 }
 
@@ -170,13 +171,14 @@ export function calculateOtb(input: OtbInput): OtbResult {
   if(input.mpRecorded!==undefined) requireTriple(input.mpRecorded, "MP já gravada", 0)
   if(input.mpTiedSales!==undefined) requireTriple(input.mpTiedSales, "MP venda casada aprovada", 0)
   requireNumber(input.buyerShare, "parcela do comprador", 0, 1)
-  if (!isSupportedBuyerShare(input.buyerShare)) throw new RangeError("OTB: proporção inválida (85% vigente; 90% apenas para regressão histórica).")
+  if (!isSupportedBuyerShare(input.buyerShare)) throw new RangeError("OTB: proporção inválida (90% da Zacarini 2.3.14; 85% apenas para cenários anteriores).")
   if (!Array.isArray(input.subgroups)) throw new RangeError("OTB: subgrupos não disponíveis.")
   if(input.materialBuyer){
     const mp=input.materialBuyer
     if(!mp.line?.trim()||!mp.name?.trim()) throw new RangeError("OTB: nome ou linha de MP inválidos.")
     requireNumber(mp.openingStock,"estoque inicial da matéria-prima")
     requireTriple(mp.forecastCost,"CMV de produção para MP",0)
+    if(mp.targetStock) requireTriple(mp.targetStock,"estoque-alvo de MP",0)
   }
 
   const seen = new Set<string>()
@@ -216,7 +218,8 @@ export function calculateOtb(input: OtbInput): OtbResult {
       name:input.materialBuyer.name,
       openingStock:materialOpening,
       forecastCost:input.materialBuyer.forecastCost[monthIndex],
-      need:mpNeed,released:mpReleased,freeBalance:mpFreeBalance,
+      need:mpNeed,released:mpReleased,
+      freeBalance:mpFreeBalance-Math.max(0,materialOpening-input.materialBuyer.forecastCost[monthIndex]-(input.materialBuyer.targetStock?.[monthIndex]??Infinity)),
     }:undefined
     const remainingForMerchandise = Math.max(0, cashCap - mpReleased)
 

@@ -1,5 +1,7 @@
 import {createHash} from "node:crypto"
 import type {loadOtbSnapshot} from "./load-otb-snapshot"
+import { buyerBudgetForMonth238 } from "@/domains/compras/domain/automatic-purchase-preview"
+import { PURCHASE_BUYER_SHARE } from "@/domains/compras/domain/purchase-budget-policy"
 import {attendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import {attendanceCashPreview2314} from "@/domains/compras/domain/attendance-finance-2314"
 type Snapshot=Awaited<ReturnType<typeof loadOtbSnapshot>>
@@ -19,11 +21,12 @@ export function certificationCandidate(s:Snapshot):{candidate:CertificationCandi
  if(f.safetyFloor<1000000)blockers.push("Piso inferior à referência de R$ 1 milhão.")
  const projection=f.monthLabels.map((mes,i)=>({mes,pior_caixa_livre:Math.floor((ref.freeCashReconciliation.freeCashForOtb[i]-ref.existingOrderReserve!.cumulative[i])*100)/100,limite_acumulado:down(ref.cash.cumulativeLimits[i])}))
  const caps=ref.result.months.map(m=>({mes:m.month,teto:down(m.cashCap)}))
- const firstRows=lines.rows.filter(r=>r.month===caps[0].mes)
- const budgets=[1,2,3,4].map(linha=>{const r=firstRows.find(x=>x.line===linha);return {linha,saldo:r?down(Math.min(r.released*.9,r.balance)):0}})
- const sum=budgets.reduce((n,r)=>n+r.saldo,0)
- const maxBuyer=down(caps[0].teto*.9)
- const normalized=budgets.map(r=>({...r,saldo:down(sum>maxBuyer&&sum>0?r.saldo*maxBuyer/sum:r.saldo)}))
+ const distribution=buyerBudgetForMonth238(ref.result.months[0])
+ const normalized=[1,2,3,4].map(linha=>({linha,saldo:down(distribution.lines.find(x=>x.line==="Linha "+linha)?.buyer??0)}))
+ if(distribution.lines.length!==4||distribution.protectedAboveCashCap||
+  normalized.reduce((sum,line)=>sum+line.saldo,0)>down(caps[0].teto*PURCHASE_BUYER_SHARE)+0.0001){
+  blockers.push("A verba de referência da planilha excede o teto certificável. Nenhuma reserva foi liberada.")
+ }
  const weeks=weekly.limits.map(w=>({data:w.data,limite:down(Math.min(w.limite,projection.find(m=>m.mes===w.data.slice(0,7)+"-01")?.limite_acumulado??0))}))
  if(weeks.length!==26||weeks.some((w,i)=>i>0&&w.limite<weeks[i-1].limite))blockers.push("Calendário semanal inconsistente.")
  const first=weekly.firstDueMonth>s.todayISO?weekly.firstDueMonth:s.todayISO

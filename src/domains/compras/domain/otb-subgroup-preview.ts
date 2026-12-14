@@ -30,7 +30,7 @@ export type PreviewSubgroupInput = {
 
 export type PreviewTarget = {days:number;source:"plano"|"linha"}
 export type PreviewSubgroupMonth = {
-  month:string;openingStock:number;forecastCost:number;targetStock:number;need:number;closingStock:number
+  month:string;openingStock:number;forecastCost:number;targetStock:number;need:number;closingStock:number;forwardDailyCost?:number
 }
 export type PreviewSubgroupRow = {
   line:number;name:string;kind:OtbSubgroupKind237;stockCost:number;cmv90d:number|null;share:number|null
@@ -54,6 +54,9 @@ function monthISO(value:unknown):value is string {
   const d=new Date(`${value}T00:00:00Z`)
   return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value
 }
+// Linha 173: MP é soma da produção P, não mais um peso comercial da linha 1.
+const isAggregateMaterial=(line:number,name:string,kind:OtbSubgroupKind237)=>
+ line===1&&kind==="S"&&name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().includes("MATERIA PRIMA")
 function monthDays(value:string){const [year,month]=value.split("-").map(Number);return new Date(Date.UTC(year,month,0)).getUTCDate()}
 function nonnegative(value:unknown):value is number{return typeof value==="number"&&Number.isFinite(value)&&value>=0}
 function parsedDays(value:unknown):number|null {
@@ -124,7 +127,7 @@ export function buildOtbSubgroupPreview(input:PreviewSubgroupInput):OtbSubgroupP
   const unmatchedPlanGroups=plannedNames.filter(name=>!canonicalByPlan.has(name)).sort((a,b)=>a.localeCompare(b,"pt-BR"))
   const seasonality=input.historicalSales===undefined?"cmv_90d":hasAbc?"venda_abc_237":"venda_entregue"
   const seasonal=input.historicalSales===undefined?null:calculateOtbSeasonalWeights({
-    groups:input.positions.map(row=>({line:row.line as 1|2|3|4,name:row.subgroup,
+    groups:input.positions.filter(row=>!isAggregateMaterial(row.line,row.subgroup,row.kind??classifyOtbSubgroup237(row.subgroup))).map(row=>({line:row.line as 1|2|3|4,name:row.subgroup,
       projected90Sales:hasAbc?row.projectedSales90d!:row.cmv90d??0})),
     historical:input.historicalSales,
     minimumHistoricalSales:5000,
@@ -143,16 +146,18 @@ export function buildOtbSubgroupPreview(input:PreviewSubgroupInput):OtbSubgroupP
   for(let line=1;line<=4;line++){
     const groups=byLine.get(line)??[]
     if(!groups.length){totals[line]=[null,null,null];continue}
-    const completeCmv=groups.every(g=>g.cmv90d!==null)
-    const lineCmv=completeCmv?groups.reduce((sum,g)=>sum+g.cmv90d!,0):0
-    const lineAbcSales=hasAbc?groups.reduce((sum,g)=>sum+g.projectedSales90d!,0):0
+    const salesGroups=groups.filter(g=>!isAggregateMaterial(line,g.subgroup,g.kind??classifyOtbSubgroup237(g.subgroup)))
+    const completeCmv=salesGroups.every(g=>g.cmv90d!==null)
+    const lineCmv=completeCmv?salesGroups.reduce((sum,g)=>sum+g.cmv90d!,0):0
+    const lineAbcSales=hasAbc?salesGroups.reduce((sum,g)=>sum+g.projectedSales90d!,0):0
     for(const group of groups){
       const kind=group.kind??classifyOtbSubgroup237(group.subgroup)
       const targets:PreviewTarget[]=[]
-      let issue:string|null=kind==="N"?"Subgrupo sem classificação S/P/M da Zacarini.":hasAbc?
+      const aggregateMaterial=isAggregateMaterial(line,group.subgroup,kind)
+      let issue:string|null=aggregateMaterial?null:kind==="N"?"Subgrupo sem classificação S/P/M da Zacarini.":hasAbc?
         lineAbcSales<=0?"Vendas projetadas ABC zeradas na linha.":null:
         !completeCmv||lineCmv<=0?"CMV histórico incompleto na linha.":null
-      if(hasAbc&&group.projectedSales90d===0&&group.projectedCmv90d!>0){
+      if(!aggregateMaterial&&hasAbc&&group.projectedSales90d===0&&group.projectedCmv90d!>0){
         issue="Custo ABC positivo sem venda projetada do subgrupo."
       }
       for(const month of input.months){
@@ -164,7 +169,7 @@ export function buildOtbSubgroupPreview(input:PreviewSubgroupInput):OtbSubgroupP
         if(days===null)issue=issue??"Meta DDE ausente para uma competência."
         else targets.push({days,source:values.length===1?"plano":"linha"})
       }
-      const share=issue===null?hasAbc?group.projectedSales90d!/lineAbcSales:group.cmv90d!/lineCmv:null
+      const share=issue===null?aggregateMaterial?0:hasAbc?group.projectedSales90d!/lineAbcSales:group.cmv90d!/lineCmv:null
       const seasonalWeights=bySeasonalGroup.get(`${line}\0${group.subgroup}`)??null
       let opening=group.stockCost
       const months:PreviewSubgroupMonth[]=[]
@@ -178,24 +183,50 @@ export function buildOtbSubgroupPreview(input:PreviewSubgroupInput):OtbSubgroupP
           const nextCosts=[1,2,3].reduce((sum,offset)=>sum+
             monthlySource[forecastIndex+offset][line-1]*(seasonalWeights?.[i+1]??share)*factor,0)
           const nextDays=[1,2,3].reduce((sum,offset)=>sum+monthDays(input.referenceMonths[forecastIndex+offset]),0)
-          const targetStock=targets[i].days*nextCosts/nextDays
+          const forwardDailyCost=nextCosts/nextDays
+          const targetStock=targets[i].days*forwardDailyCost
           // OTB!S/AB/AK compra somente os grupos C='S'. Produção própria
           // e núcleo/premix têm consumo, mas não geram compras de mercadoria.
           const need=kind==="S"?Math.max(0,cost+targetStock-opening):0
           const closingStock=Math.max(0,opening+need-cost)
           if(![cost,targetStock,need,closingStock].every(Number.isFinite)){issue="Projeção numérica fora dos limites.";break}
-          months.push({month:input.months[i],openingStock:opening,forecastCost:cost,targetStock,need,closingStock})
+          months.push({month:input.months[i],openingStock:opening,forecastCost:cost,targetStock,need,closingStock,forwardDailyCost})
           opening=closingStock
         }
       }
       rows.push({line,name:group.subgroup,kind,stockCost:group.stockCost,cmv90d:group.cmv90d,share,
         projectedSales90d:hasAbc?group.projectedSales90d!:null,
         projectedCmv90d:hasAbc?group.projectedCmv90d!:null,
-        curveAShare:hasAbc&&group.projectedSales90d!>0&&group.curveASales90d!==undefined?
-          group.curveASales90d/group.projectedSales90d!:null,
+        // OTB!H: IFERROR de venda zero = 0. O saldo físico do grupo ainda
+        // integra os excessos da linha, mesmo sem previsão de giro.
+        curveAShare:hasAbc&&group.curveASales90d!==undefined?
+          (group.projectedSales90d!>0?group.curveASales90d/group.projectedSales90d!:0):null,
         targets,months:issue===null&&months.length===3?months:null,issue,seasonalWeights})
     }
     const current=rows.filter(r=>r.line===line)
+    // A prévia física não trata o agregado de MP como venda de mercadoria.
+    // Aqui, sem carteira/trava financeira, usa consumo unitário da produção;
+    // a referência operacional calcula novamente com H12, carteira e teto.
+    const aggregate=current.find(r=>isAggregateMaterial(line,r.name,r.kind))
+    const production=current.filter(r=>r.kind==="P")
+    if(aggregate?.months){
+      if(!production.length||production.some(p=>!p.months)){
+        aggregate.issue="Consumo de produção própria indisponível para a matéria-prima."
+        aggregate.months=null
+      }else{
+        let opening=aggregate.stockCost+current.filter(r=>r.kind==="M").reduce((sum,r)=>sum+r.stockCost,0)
+        aggregate.months=aggregate.months.map((m,i)=>{
+          const forecastCost=production.reduce((sum,r)=>sum+r.months![i].forecastCost,0)
+          const forwardDailyCost=production.reduce((sum,r)=>sum+r.months![i].forwardDailyCost!,0)
+          const targetStock=forwardDailyCost*aggregate.targets[i].days
+          const need=Math.max(0,forecastCost+targetStock-opening)
+          const row={...m,openingStock:opening,forecastCost,forwardDailyCost,targetStock,need,
+            closingStock:Math.max(0,opening+need-forecastCost)}
+          opening=row.closingStock
+          return row
+        })
+      }
+    }
     totals[line]=current.every(row=>row.months!==null)
       ?[0,1,2].map(i=>{
         const sum=current.reduce((total,row)=>total+row.months![i].need,0)

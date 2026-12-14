@@ -47,7 +47,7 @@ function forecast():CashForecastResult {
 function preview():OtbSubgroupPreview {
  const m=[months[1],months[2],months[3]] as const
  const data=(cost:number,stock:number,need:number)=>m.map(month=>({
-  month,openingStock:stock,forecastCost:cost,targetStock:cost,need,closingStock:stock,
+  month,openingStock:stock,forecastCost:cost,targetStock:cost,need,closingStock:stock,forwardDailyCost:cost/30,
  }))
  return {state:"calculado",months:m,authorizesPurchases:false,
    rows:[
@@ -120,7 +120,7 @@ describe("OTB operacional automática, sem liberação",()=>{
   expect(out.rawMaterialNeeds[0]).toBeGreaterThan(0)
   expect(out.mpPriorOrders).toBe(10000)
   expect(out.freeCashReconciliation.safetyFloor).toBe(500000)
-  expect(out.freeCashReconciliation.returnedPaymentsTotal).toBe(123000)
+  expect(out.freeCashReconciliation.returnedPaymentsTotal).toBeCloseTo(123000,2)
   expect(out.freeCashReconciliation.freeCashForOtb[0]).toBe(2500000)
   expect(out.cash.source).toContain("ESTIMATIVA_238")
   expect(out.result.months[0].subgroups.find(s=>s.name==="1.LINHA NUTRIÇÃO / MINERAL")?.openingStock).toBe(22000)
@@ -242,4 +242,17 @@ it("despesas e investimentos ficam na reserva de caixa, não viram falta de subg
  const incomplete=buildOtbAutomaticReference238({...input,existingOrderCalendar:{...calendar,itemCount:orders.items-1}})
  if(incomplete.state!=="referencia_parcial")throw Error(incomplete.reason)
  expect(incomplete.orderSummary.unmatchedSubgroups).toBe(2)
+})
+
+it("retroalimenta a necessidade de mercadoria do mês 2 com a compra efetivamente liberada no mês 1",()=>{
+ const p=preview(),f=forecast()
+ if(p.state!=="calculado"||f.state!=="simulado")throw Error("fixture indisponível")
+ f.monthlyWorst=months.map(()=>-3000000)
+ const result=buildOtbAutomaticReference238({baseDate:"2026-11-24",preview:p,forecast:f,references:refs,orders:openOrders(),tiedSales})
+ if(result.state!=="referencia_parcial")throw Error(result.reason)
+ const m2=result.result.months[1]
+ const physicalNeed=m2.needMerchandise+m2.mpNeed
+ // B619:B622 soma a necessidade que realmente consta em AB, mais casadas.
+ // Todos os prazos vencem dentro do horizonte desta fixture.
+ expect(result.cumulativeDues[1].at(-1)).toBeCloseTo(physicalNeed,2)
 })

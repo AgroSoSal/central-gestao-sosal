@@ -20,10 +20,10 @@ describe("premissas financeiras observadas",()=>{
   expect(find(r,"prazo_pagamento_linha_1").effective).toBe(40)
   expect(find(r,"prazo_pagamento_linha_4").effective).toBe(146)
  })
- it("não altera referências originais e mantém política 85/15",()=>{
+ it("não altera referências originais e usa o percentual de 90/10 da Zacarini 2.3.14",()=>{
   const r=resolveFinancialPremises(base,refs,raw,null)
   expect(dashboardReference(refs,"otb_comprador_pct",null).valor).toBe(.9)
-  expect(dashboardReference(r.references,"otb_comprador_pct",null).valor).toBe(.85)
+  expect(dashboardReference(r.references,"otb_comprador_pct",null).valor).toBe(.9)
   expect(find(r,"minimo_caixa").effective).toBe(1000000)
  })
  it("ignora prazos com cobertura insuficiente ou defasados",()=>{

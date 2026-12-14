@@ -17,6 +17,24 @@ export function buyerBudgetForMonth238(month:OtbMonth){
  }
  return calculateBuyerBudget238({month:month.month,cashCap:month.cashCap,daysInMonth:new Date(Date.UTC(year,mon,0)).getUTCDate(),share:PURCHASE_BUYER_SHARE,subgroups,lines})
 }
+/** Painel OTB G/H/I. "Gravado" é competência do pedido (V/AE/AN),
+ * não a agenda por data de pagamento. A fórmula é espelho do Excel,
+ * inclusive quando um limite de linha já considerou parte dos gravados.
+ * Não use este saldo de exibição para aprovar ou reservar. */
+export function workbookBuyerMonthBalance(month:OtbMonth){
+ const allocation=buyerBudgetForMonth238(month)
+ const recorded=month.lines.reduce((sum,line)=>sum+line.recorded,0)+month.mpRecorded
+ const budgetCents=cents(allocation.buyerTotal),recordedCents=cents(recorded)
+ if(!Number.isSafeInteger(budgetCents)||!Number.isSafeInteger(recordedCents)||recordedCents<0)throw new Error("Saldo OTB fora da faixa segura.")
+ const repeatsRecorded=allocation.lines.some(line=>{
+  const mp=month.materialBuyer?.line===line.line
+  const lineRecorded=(month.lines.find(row=>row.line===line.line)?.recorded??0)+(mp?month.mpRecorded:0)
+  return lineRecorded>0&&line.buyer+0.005<line.afterCashCut&&line.buyer===Math.max(line.protected,Math.max(0,line.availableAfterExcess))
+ })
+ return {budgetCents,recordedCents,balanceCents:budgetCents-recordedCents,repeatsRecorded,
+  review:allocation.protectedAboveCashCap||(month.mpNeed>0&&!month.materialBuyer)}
+}
+
 /** Only indicative: never persist an authorization from this result. */
 export function buyerDecisionReference(month:OtbMonth,commitments:BuyerCommitment[]|null,coverageComplete:boolean,warnings:string[]=[]):BuyerDecisionReference|null{
  try{

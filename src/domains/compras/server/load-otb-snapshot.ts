@@ -148,7 +148,7 @@ export async function loadOtbSnapshot(supabase:Client,options:SnapshotOptions={}
   const recovered = recovery.error ? null : resolveReceivablesRecovery((recovery.data ?? []) as RecoverableReceivablesLine[])
   const pastDue=readOverduePayables2314(overduePayables.data,overduePayables.error,todayISO,weeks.error?null:weeks.data?.[0]?.ultima_importacao_pagar)
   const financeReference=config.error?[]:withZacarini2314((config.data??[]) as DashboardReferenceRow[])
-  const financialPremises=resolveFinancialPremises(todayISO,financeReference,observedPremises.data,observedPremises.error)
+  const financialPremises=resolveFinancialPremises(todayISO,financeReference,observedPremises.data,observedPremises.error,"referencia")
   const forecastInput = {
     today:todayISO, monthlyPlans:monthlyPlans.error?null:(monthlyPlans.data??[]) as MonthlyPlan[], references:financialPremises.references,
     contracts:partialCash, overdue:recovered?.eligible ?? null,pastDuePayables:pastDue?.amount??null,

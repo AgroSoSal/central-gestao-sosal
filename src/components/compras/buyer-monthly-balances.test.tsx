@@ -13,22 +13,22 @@ const source={siscom_atualizado_em:"2026-12-09T14:37:02Z",rows:[
  {competencia:"2027-03-01",siscom:100,web:null},
 ]}
 describe("saldos mensais de compras",()=>{
- it("desconta integralmente os vencimentos SISCOM e web do total indicativo mostrado",()=>{
+ it("reproduz o saldo da competência, sem usar a agenda de vencimentos como compra gravada",()=>{
   const projection=readBuyerOrderProjection(start,source)
   const result=monthlyBuyerBalance(months[0],projection.months[0])
   const budget=Math.round(buyerBudgetForMonth238(months[0]).buyerTotal*100)
-  expect(result).toMatchObject({budget,siscom:145362243,web:5025,total:145367268,balance:budget-145367268})
-  expect(result.balance).toBeLessThan(0)
+  expect(result).toMatchObject({budget,siscom:145362243,web:5025,total:145367268,recorded:10000,balance:budget-10000})
+  expect(result.balance).toBeGreaterThan(0)
  })
- it("mantém zero confirmado e não inventa saldo quando uma fonte falta",()=>{
+ it("a agenda indisponível não apaga saldo por competência; OTB ausente não vira zero",()=>{
   const {months:payments}=readBuyerOrderProjection(start,source)
   expect(monthlyBuyerBalance(months[1],payments[1])).toMatchObject({web:0,total:2500})
-  expect(monthlyBuyerBalance(months[2],payments[2])).toMatchObject({siscom:10000,web:null,total:null,balance:null})
+  expect(monthlyBuyerBalance(months[2],payments[2])).toMatchObject({siscom:10000,web:null,total:null,recorded:0,balance:Math.round(buyerBudgetForMonth238(months[2]).buyerTotal*100)})
   expect(monthlyBuyerBalance(undefined,payments[0]).balance).toBeNull()
  })
  it("renderiza série, meses, sinais e valores dos cartões com o mesmo recorte",()=>{
   const html=renderToStaticMarkup(<BuyerMonthlyBalances start={start} months={months} projection={source}/>)
-  for(const label of ["jan. de 2027","fev. de 2027","mar. de 2027","Saldo projetado","SISCOM + Web","Indisponível","Linha de zero"])expect(html).toContain(label)
+  for(const label of ["jan. de 2027","fev. de 2027","mar. de 2027","Saldo de referência","SISCOM + Web","Indisponível","Linha de zero"])expect(html).toContain(label)
   expect(html.replace(/\u00a0/g," ")).toContain("R$ 1.453.672,68")
   expect(html).toContain("data-series=\"balance\"")
   expect(html).not.toContain("Verba após SISCOM")
@@ -59,10 +59,10 @@ describe("escala visual dos saldos",()=>{
  it("usa largura fluida e uma área negativa distinta sem alterar o valor do cartão",()=>{
   const html=renderToStaticMarkup(<BuyerMonthlyBalances start={start} months={months} projection={source}/>)
   expect(html).toContain('preserveAspectRatio="none"')
-  expect(html).toContain('data-negative-zone')
+  expect(html).not.toContain('data-negative-zone')
   expect(html).toContain('data-plot')
-  expect(html).toContain('Vencimentos acima da OTB')
-  expect(html).toContain('Pedidos SISCOM')
+  expect(html).toContain('A agenda não é descontada')
+  expect(html).toContain('pedidos SISCOM')
   expect(html).not.toContain('Verba indicativa')
  })
 })

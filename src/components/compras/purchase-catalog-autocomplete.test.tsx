@@ -44,17 +44,32 @@ describe("lista automática do catálogo de compras",()=>{
  it("cancela e ignora resultado atrasado de outra busca ou filial",async()=>{
   let finish:(value:unknown)=>void=()=>{}
   const activeSignal=vi.fn((signal:AbortSignal)=>new Promise(resolve=>{finish=resolve;signal.addEventListener("abort",()=>{})}))
-  rpc.mockReturnValueOnce({abortSignal:activeSignal}).mockReturnValueOnce({abortSignal:vi.fn().mockResolvedValue({data:[product("100","Resultado novo","2.SAÚDE")],error:null})})
+  rpc.mockReturnValueOnce({abortSignal:activeSignal}).mockReturnValueOnce({abortSignal:vi.fn().mockResolvedValue({data:[{...product("100","Resultado novo","2.SAÚDE"),estoque_qtde:7}],error:null})})
   const {rerender}=render(<PurchaseCatalogAutocomplete branch="CG" addedCodes={["100"]} onAdd={vi.fn()}/>)
   fireEvent.change(screen.getByRole("searchbox"),{target:{value:"aa"}})
   await waitForDebounce()
   rerender(<PurchaseCatalogAutocomplete branch="BDS" addedCodes={["100"]} onAdd={vi.fn()}/>)
   expect(activeSignal.mock.calls[0][0].aborted).toBe(true)
   await waitForDebounce()
-  await act(async()=>{finish({data:[product("200","Resultado antigo","3.OUTROS")],error:null})})
+  await act(async()=>{finish({data:[{...product("200","Resultado antigo","3.OUTROS"),estoque_qtde:42}],error:null})})
   expect(screen.queryByText("Resultado antigo")).not.toBeInTheDocument()
-  expect(screen.getByText("Resultado novo")).toBeInTheDocument()
+  expect(screen.getByText("Resultado novo").closest("li")).toHaveTextContent("Estoque (BDS): 7")
+  expect(screen.queryByText("Estoque (CG): 42")).not.toBeInTheDocument()
   expect(screen.getByRole("button",{name:"Adicionar Resultado novo"})).toBeDisabled()
+ })
+ it("mostra o saldo de estoque retornado no catálogo da filial, inclusive zero, sem confundir com pedidos pendentes",async()=>{
+  const rows=[
+   {...product("100","Saldo fracionado","1.NUTRIÇÃO"),estoque_qtde:"1234.125",pedido_pendente_qtde:999},
+   {...product("200","Saldo zerado","1.NUTRIÇÃO"),estoque_qtde:0},
+   {...product("300","Saldo desconhecido","1.NUTRIÇÃO"),estoque_qtde:null},
+  ]
+  rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:rows,error:null})})
+  render(<PurchaseCatalogAutocomplete branch="CG" buyerMode addedCodes={[]} onAdd={vi.fn()}/>)
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"saldo"}})
+  await waitForDebounce()
+  expect(screen.getByText("Saldo fracionado").closest("li")).toHaveTextContent("Estoque (CG): 1.234,125")
+  expect(screen.getByText("Saldo zerado").closest("li")).toHaveTextContent("Estoque (CG): 0")
+  expect(screen.getByText("Saldo desconhecido").closest("li")).toHaveTextContent("Estoque (CG): não informado")
  })
  it("não sinaliza elegibilidade quando a consulta erra",async()=>{
   rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({error:{code:"57014"},data:[product("100","Resposta incompleta","1.NUTRIÇÃO")]})})

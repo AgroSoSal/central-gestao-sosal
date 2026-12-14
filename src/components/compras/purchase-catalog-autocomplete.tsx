@@ -6,6 +6,12 @@ import type {AttendanceProduct} from "./atendimento-fornecedor"
 
 export const isPurchaseCatalogMerchandise=(product:Pick<AttendanceProduct,"grupo_subgrupo">)=>typeof product.grupo_subgrupo==="string"&&/^[1-4]\./.test(product.grupo_subgrupo)
 
+const stockFormatter = new Intl.NumberFormat("pt-BR", {maximumFractionDigits: 6})
+function formatCatalogStock(value: AttendanceProduct["estoque_qtde"] | undefined) {
+ const amount = typeof value === "string" && value.trim() ? Number(value) : value
+ return typeof amount === "number" && Number.isFinite(amount) ? stockFormatter.format(amount) : "não informado"
+}
+
 type State={query:string;branch:string;catalog:string;status:"ready"|"error";rows:AttendanceProduct[]}
 type Props={branch:string;buyerMode?:boolean;addedCodes:readonly string[];onAdd:(product:AttendanceProduct)=>void}
 
@@ -63,6 +69,7 @@ export function PurchaseCatalogAutocomplete({branch,buyerMode=false,addedCodes,o
       <div className="min-w-0">
        <p className={eligible?"font-semibold text-emerald-800 dark:text-emerald-300":"font-semibold text-red-800 dark:text-red-300"}>{product.descricao||product.produto_cod}</p>
        <p className="mt-1 text-xs text-muted-foreground">{[product.produto_cod,product.marca,product.fornecedor].filter(Boolean).join(" · ")}</p>
+       <p className="mt-1 text-xs text-foreground">Estoque ({branch === "REDE" ? "rede" : branch}): <span className="font-semibold tabular-nums">{formatCatalogStock(product.estoque_qtde)}</span></p>
        <p className={eligible?"mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300":"mt-1 inline-flex items-center gap-1 rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-800 dark:text-red-300"}><StatusIcon size={14} aria-hidden/>{eligible?"Elegível para adicionar":"Não elegível"}</p>
       </div>
       <button type="button" onClick={()=>{onAdd(product);setText("");setState(undefined)}} aria-label={"Adicionar "+(product.descricao||product.produto_cod)} disabled={!eligible||added||addedCodes.length>=40} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">

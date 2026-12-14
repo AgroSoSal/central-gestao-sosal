@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
-import { AlertTriangle, Calculator, CheckCircle2, CircleHelp, PackageSearch, Plus, Trash2 } from "lucide-react"
+import { AlertTriangle, Calculator, CheckCircle2, CircleHelp, PackageSearch, Trash2 } from "lucide-react"
 import { negotiatedPurchase, suggestedPurchaseQuantity } from "@/domains/compras/domain/purchase-zacarini-237"
 import { forecastPurchasePayments, purchaseOrderInstallmentSummary } from "@/domains/compras/domain/purchase-payment-forecast"
 import { allocatePurchaseByBranch, PURCHASE_BRANCHES } from "@/domains/compras/domain/purchase-branch-allocation"
@@ -38,7 +38,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; catalogSearch?: React.ReactNode; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
+  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; initialCatalogQuery?: string; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -59,7 +59,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],catalogSearch,suppliers=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
@@ -602,32 +602,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry ? <>
       <section className="erp-surface rounded-2xl p-5" aria-labelledby="novo-pedido-adicionar-produto">
         <h2 id="novo-pedido-adicionar-produto" className="text-sm font-bold text-foreground">Adicionar produto</h2>
-        <div className="mt-4"><PurchaseCatalogAutocomplete branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
-        <section className="mt-4 border-t border-border pt-4" aria-labelledby="novo-pedido-catalogo">
-         <h3 id="novo-pedido-catalogo" className="text-sm font-semibold text-foreground">Consulta completa do catálogo</h3>
-         <div className="mt-3">{catalogSearch}</div>
-      {products.length > 0 && <section className="erp-surface rounded-2xl p-5 sm:p-6">
-        <h2 className="text-lg font-bold text-white">Resultados do catálogo</h2>
-        <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
-          {products.map(product => {
-            const added = selectedProducts.some(row => row.product.produto_cod === product.produto_cod)
-            const merchandise = isPurchaseCatalogMerchandise(product)
-            return <li key={product.produto_cod} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className={merchandise?"text-sm font-semibold text-emerald-800 dark:text-emerald-300":"text-sm font-semibold text-red-800 dark:text-red-300"}>{product.descricao || product.produto_cod}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{merchandise?"Elegível para adicionar":"Não elegível"}</p>
-                <p className="mt-1 text-xs text-slate-400">{[product.produto_cod, product.marca, product.fornecedor].filter(Boolean).join(" · ")}</p>
-              </div>
-              <button type="button" onClick={() => addProduct(product)} disabled={added || !merchandise || selectedProducts.length >= 40}
-                aria-label={added ? undefined : "Adicionar " + (product.descricao || product.produto_cod)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 px-3 py-2 text-xs font-semibold text-cyan-200 disabled:opacity-50">
-                {!added && merchandise && <Plus size={14} />}{added ? "Adicionado" : merchandise ? "Adicionar" : "Fora de mercadorias"}
-              </button>
-            </li>
-          })}
-        </ul>
-      </section>}
-        </section>
+        <div className="mt-4"><PurchaseCatalogAutocomplete initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
       </section>
       {supplierForProducts&&<section className="erp-surface space-y-3 rounded-2xl p-4">
         <button type="button" aria-expanded={analysisOpen} className="rounded-lg border px-3 py-2 text-sm font-semibold"

@@ -160,22 +160,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
       <NovoPedidoHeader key={filial} branch={filial} branches={availableBranches.map(code => ({ code, name: nomes[filiais.indexOf(code)] }))} />
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor key={filial} orderEntry buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} catalogSearch={<>
-        <PurchaseQueryForm action="/compras/novo-pedido" scroll={false} className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="filial" value={filial} />
-          <label className="min-w-0 basis-full text-sm font-semibold sm:flex-1">
-            Buscar no catálogo
-            <div className="relative mt-2">
-              <Search size={17} className="pointer-events-none absolute left-3 top-3 text-cyan-400" />
-              <input name="busca" required minLength={2} maxLength={60} key={busca}
-                defaultValue={busca} placeholder="Código, descrição, marca ou fornecedor" className="erp-field w-full pl-10 pr-3" />
-            </div>
-          </label>
-          <button type="submit" className="h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 text-sm font-bold text-white">Buscar produtos</button>
-        </PurchaseQueryForm>
-        {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Catálogo indisponível. Tente buscar novamente.</p> :
-          busca.length >= 2 && products.length === 0 && <p role="status" className="mt-3 text-sm text-slate-400">Nenhum produto encontrado para “{busca}”.</p>}
-      </>} products={products} branch={filial} baseDate={baseDate}
+      <AtendimentoFornecedor key={filial} orderEntry buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} decisionReference={decisionReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>

@@ -15,18 +15,21 @@ function renderOrder(withResult = false) {
   return render(<AtendimentoFornecedor
     products={withResult ? [product] : []} branch="CG" baseDate="2026-12-09" drafts={[]}
     ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} competencia="2027-01-01"
-    orderEntry suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]} catalogSearch={<label>Buscar no catálogo<input /></label>}
+    initialQuantities={withResult ? {"101":"3"} : {}} orderEntry suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]}
   />)
 }
 
 describe("seções do Novo Pedido", () => {
-  it("exibe os campos comerciais, fiscais e as duas buscas desde a abertura", () => {
+  it("exibe os campos comerciais, fiscais e uma única busca desde a abertura", () => {
     const { container } = renderOrder()
     expect(container.querySelector("details")).toBeNull()
-    for (const name of ["Transportadora", "Observações do pedido", "Informações fiscais para conferência", "Buscar no catálogo"]) {
+    for (const name of ["Transportadora", "Observações do pedido", "Informações fiscais para conferência"]) {
       expect(screen.getByLabelText(name)).toBeVisible()
     }
     expect(screen.getByRole("heading", { name: "Adicionar produto" })).toBeVisible()
+    expect(screen.getByRole("searchbox", { name: "Buscar produto para adicionar" })).toBeVisible()
+    expect(screen.queryByLabelText("Buscar no catálogo")).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Consulta completa do catálogo" })).not.toBeInTheDocument()
     expect(screen.queryByRole("region", { name: "Simulação automática da OTB" })).not.toBeInTheDocument()
   })
 
@@ -73,16 +76,15 @@ describe("seções do Novo Pedido", () => {
     renderOrder(true)
     fireEvent.change(screen.getByLabelText("Fornecedor confirmado"),{target:{value:"472"}})
     expect(screen.getByRole("searchbox",{name:"Buscar produto para adicionar"})).toBeVisible()
-    expect(screen.getByLabelText("Buscar no catálogo")).toBeVisible()
+    expect(screen.queryByLabelText("Buscar no catálogo")).not.toBeInTheDocument()
     expect(screen.queryByText(/consultando produtos de distribuidora lopes/i)).not.toBeInTheDocument()
     expect(screen.getByRole("button",{name:/ver análise do fornecedor/i})).toHaveAttribute("aria-expanded","false")
-    fireEvent.click(screen.getByRole("button",{name:"Adicionar Produto de teste"}))
-    expect(screen.getByRole("button",{name:"Adicionado"})).toBeDisabled()
+    expect(screen.queryByRole("heading",{name:"Resultados do catálogo"})).not.toBeInTheDocument()
   })
-  it("mantém a consulta visível depois de adicionar um item", () => {
+  it("mantém itens trazidos da carteira de necessidades", () => {
     renderOrder(true)
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar Produto de teste" }))
-    expect(screen.getByLabelText("Buscar no catálogo")).toBeVisible()
-    expect(screen.getByRole("button", { name: "Adicionado" })).toBeDisabled()
+    expect(screen.getByRole("spinbutton",{name:"Quantidade 101"})).toHaveValue(3)
+    expect(screen.queryByLabelText("Buscar no catálogo")).not.toBeInTheDocument()
+    expect(screen.getByRole("searchbox",{name:"Buscar produto para adicionar"})).toBeVisible()
   })
 })

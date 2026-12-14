@@ -19,6 +19,6 @@ describe("Novo pedido: casos de teste",()=>{
  it("o comprador não recebe os botões de teste da gestão",()=>{
   render(<AtendimentoFornecedor {...props}/>)
   expect(screen.queryByRole("button",{name:"Testar aprovação"})).not.toBeInTheDocument()
-  expect(screen.getByRole("button",{name:"Registrar e avaliar pedido"})).toBeDisabled()
+  expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeDisabled()
  })
 })

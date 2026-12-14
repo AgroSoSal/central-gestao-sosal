@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 import { AlertTriangle, Calculator, CheckCircle2, CircleHelp, PackageSearch, Plus, Trash2 } from "lucide-react"
 import { negotiatedPurchase, suggestedPurchaseQuantity } from "@/domains/compras/domain/purchase-zacarini-237"
-import { forecastPurchasePayments } from "@/domains/compras/domain/purchase-payment-forecast"
+import { forecastPurchasePayments, purchaseOrderInstallmentSummary } from "@/domains/compras/domain/purchase-payment-forecast"
 import { allocatePurchaseByBranch, PURCHASE_BRANCHES } from "@/domains/compras/domain/purchase-branch-allocation"
 import { rankSuppliersByNeed } from "@/domains/compras/domain/supplier-priority-237"
 import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-comparison"
@@ -196,7 +196,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const referenceMonth=referenceRows[0]?.month
   const lineSpent=(line:number)=>chosen.filter(x=>x.p.linha===line).reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const units=chosen.reduce((sum,x)=>sum+x.qty,0)
-  const qtdParcelas=Number(numeroParcelas)
+  const hasExplicitTerms=orderEntry&&paymentTerms.trim()!==""
+  const installmentSummary=hasExplicitTerms?purchaseOrderInstallmentSummary(paymentTerms):null
+  const effectiveInstallments=installmentSummary?String(installmentSummary.count):numeroParcelas
+  const qtdParcelas=Number(effectiveInstallments)
   const primeiro=Number(primeiraParcela)
   const intervalo=Number(intervaloParcelas)
   const prazo=Number(prazoEntrega)
@@ -349,7 +352,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
             data_pedido: baseDate, finalidade: "Estoque", fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
-            informacoes_fiscais: taxNotes, parcelas: numeroParcelas, primeira: primeiraParcela,
+            informacoes_fiscais: taxNotes, parcelas: effectiveInstallments, primeira: primeiraParcela,
             intervalo: intervaloParcelas, condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
           produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
@@ -467,7 +470,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>{setPrazoEntrega(e.target.value);if(orderEntry)setDeliveryDate("")}} className="erp-field mt-2 w-full px-3"/>
   </label>
   const installmentsField = <label className="text-xs text-slate-300">Nº de parcelas
-    <input type="number" min="1" max="10" value={numeroParcelas} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
+    <input type="number" min="1" max="10" value={hasExplicitTerms?(installmentSummary?effectiveInstallments:""):numeroParcelas}
+      readOnly={hasExplicitTerms} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const firstInstallmentField = <label className="text-xs text-slate-300">Primeira parcela após entrega (dias)
     <input type="number" min="0" max="3650" value={primeiraParcela} onChange={e=>setPrimeiraParcela(e.target.value)} className="erp-field mt-2 w-full px-3"/>
@@ -475,9 +479,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const installmentIntervalField = <label className="text-xs text-slate-300">Intervalo entre parcelas (dias)
     <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
-  const termsField = <label className="text-xs text-slate-300">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}
-    <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: ent/30/60 ou 10x" />
-  </label>
+  const termsField = <div><label className="text-xs text-slate-300">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}
+    <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: 30/60/90 ou ent/30/60" aria-describedby={hasExplicitTerms?"novo-pedido-parcelas-ajuda":undefined} /></label>
+    {hasExplicitTerms&&<span id="novo-pedido-parcelas-ajuda" className="mt-1 block text-xs text-muted-foreground">
+      {installmentSummary?.needsSchedule ? "Quantidade identificada. Informe os prazos de cada parcela, separados por barras." :
+        installmentSummary ? "O número de parcelas é preenchido pela condição, que prevalece sobre os prazos manuais." : "Informe os prazos em dias separados por barras, como 30/60/90."}
+    </span>}
+  </div>
   const shippingField = <label className="text-xs text-slate-300">Modalidade de frete
     <select value={frete} onChange={e=>setFrete(e.target.value)} className="erp-field mt-2 w-full px-3">
       <option value="CIF">CIF</option><option value="FOB">FOB</option><option value="A negociar">A negociar</option>
@@ -542,7 +550,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Calculator size={16} className="text-primary"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</h2>
       {orderEntry ? <div className="mt-3 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {supplierField}{buyerField}{termsField}
+          {supplierField}{buyerField}
           <div className="text-xs text-slate-400">Filial · Data · Finalidade
             <p className="mt-3 text-sm font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p>
           </div>
@@ -554,7 +562,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </div>
         <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-condicoes"><h3 id="novo-pedido-condicoes" className="text-sm font-semibold text-foreground">Condições comerciais e transporte</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {discountField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{shippingField}
+            {termsField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{discountField}{shippingField}
             <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
             <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
             <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>

@@ -104,6 +104,18 @@ function paymentDays(value: string | null): { days: number[]; source: "fornecida
   return { days, source: "fornecida", issue: null }
 }
 
+/** Contagem exibida no formulário. Um "Nx" informa quantidade, não datas. */
+export function purchaseOrderInstallmentSummary(value: string): { count: number; needsSchedule: boolean } | null {
+  const raw = value.trim()
+  if (!raw) return null
+  const parsed = paymentDays(raw)
+  if (parsed.days.length) return { count: parsed.days.length, needsSchedule: false }
+
+  const label = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ")
+  const countOnly = /^(?:(?:cartao(?: de credito)?|em) )?([1-9]|10)\s*(?:x|parcelas?)$/.exec(label)
+  return countOnly ? { count: Number(countOnly[1]), needsSchedule: true } : null
+}
+
 /** Calcula somente o saldo ainda não entregue. AP vazia é projetada por regra financeira, não aprovada operacionalmente. */
 export function forecastPurchasePayments(input: PurchasePaymentInput): PurchasePaymentForecast {
   const operational = operationalDecision(input.decision)

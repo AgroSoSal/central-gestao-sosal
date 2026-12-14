@@ -16,7 +16,7 @@ import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
-import { resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
+import { resolveOrderSupplier, resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
@@ -316,7 +316,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const marcas=[...new Set(chosen.map(x=>x.p.marca).filter(Boolean))]
   const marca=marcas.length===1?marcas[0]!:"Marcas diversas"
   const fornecedores=[...new Set(chosen.map(x=>x.p.fornecedor).filter(Boolean))]
-  const fornecedorProposto=fornecedor.trim()||(fornecedores.length===1?fornecedores[0]!:"Fornecedor a confirmar")
+  const selectedSupplier=orderEntry?resolveOrderSupplier(fornecedor,suppliers)??(supplierCode ? resolveOrderSupplier(supplierCode+" · "+fornecedor,suppliers) : null):null
+  const fornecedorProposto=selectedSupplier?.nome??(fornecedor.trim()||(fornecedores.length===1?fornecedores[0]!:"Fornecedor a confirmar"))
   const singleSupplier=fornecedor.trim().length>0||(fornecedores.length===1
     &&chosen.every(x=>x.p.fornecedor===fornecedores[0]))
   const mensagens=chosen.length&&!invalid?formatSupplierOrder({
@@ -441,16 +442,20 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
     finally { inFlight.current = false; setSaving(false) }
   }
-  const selectedSupplier=orderEntry?resolveSupplier(fornecedor,suppliers):null
+  const supplierForProducts=selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
   const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
     <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
       const value = e.target.value
-      const match = orderEntry ? resolveSupplier(value,suppliers) : null
-      setFornecedor(match?.nome ?? value)
+      const match = orderEntry ? resolveOrderSupplier(value,suppliers) : null
+      setFornecedor(match && value.includes(" · ") ? match.nome : value)
       if (orderEntry) setSupplierCode(match?.codigo ?? "")
+    }} onBlur={()=>{
+      if(!orderEntry||!selectedSupplier)return
+      setFornecedor(selectedSupplier.nome)
+      setSupplierCode(selectedSupplier.codigo)
     }} maxLength={150} placeholder={orderEntry ? "Código ou nome do fornecedor" : "Razão social ou nome do fornecedor"} className="erp-field mt-2 w-full px-3"/>
     {orderEntry && <datalist id="fornecedores-do-pedido">{suppliers.map(s=><option key={s.codigo+"|"+s.nome} value={s.codigo+" · "+s.nome} label={s.nome}/>)}</datalist>}
-    {orderEntry && fornecedor.trim() && !selectedSupplier && <span className="mt-1 block text-[11px] text-muted-foreground">Selecione o fornecedor no catálogo para abrir a consulta de produtos.</span>}
+    {orderEntry && fornecedor.trim() && !selectedSupplier && <span className="mt-1 block text-[11px] text-muted-foreground">Selecione uma opção pelo código ou pelo nome completo do fornecedor.</span>}
   </label>
   const buyerField = <label className="text-xs text-slate-300">Comprador
     <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
@@ -566,7 +571,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       </div>}
       {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
     </div>
-    {orderEntry&&selectedSupplier&&<SupplierCatalogSection key={branch+":"+selectedSupplier.codigo} branch={branch} supplier={selectedSupplier} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
+    {orderEntry&&supplierForProducts&&<SupplierCatalogSection key={branch+":"+supplierForProducts.codigo} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
+    {orderEntry&&selectedSupplier&&!supplierForProducts&&<p className="erp-surface rounded-xl p-4 text-sm">Fornecedor selecionado pelo código {selectedSupplier.codigo}. Como há outros cadastros com o mesmo nome, adicione os produtos pelo catálogo geral.</p>}
     {orderEntry ? <>
       <section className="erp-surface rounded-2xl p-5" aria-labelledby="novo-pedido-adicionar-produto">
         <h2 id="novo-pedido-adicionar-produto" className="text-sm font-bold text-foreground">Adicionar produto</h2>

@@ -4,6 +4,14 @@ import type {NeedRow} from "./purchase-needs"
 
 export type PurchaseSupplier={codigo:string;nome:string}
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toUpperCase()
+// O pedido pode selecionar um código inequívoco, mesmo se dois códigos compartilham o nome.
+export function resolveOrderSupplier(value:string,suppliers:readonly PurchaseSupplier[]){
+ const term=normalize(value)
+ if(!term)return null
+ const exact=suppliers.filter(s=>normalize(s.codigo)===term||normalize(s.codigo+" · "+s.nome)===term)
+ if(exact.length)return exact.length===1&&suppliers.filter(s=>normalize(s.codigo)===normalize(exact[0].codigo)).length===1?exact[0]:null
+ return resolveSupplier(value,suppliers)
+}
 export function resolveSupplier(value:string,suppliers:readonly PurchaseSupplier[]){
  const term=normalize(value)
  if(!term)return null

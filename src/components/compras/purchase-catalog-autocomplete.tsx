@@ -51,7 +51,7 @@ export function PurchaseCatalogAutocomplete({branch,compact=false,initialQuery="
    try{
     const client=createSupabaseBrowserClient()
     if(!client)throw new Error("Catálogo indisponível")
-    const {data,error}=await client.rpc(catalog,{p_busca:term,p_filial:branch,p_limite:15}).abortSignal(controller.signal)
+    const {data,error}=await client.rpc(catalog,{p_busca:term,p_filial:branch,p_limite:15,...(compact?{p_campos:"codigo_descricao"}:{})}).abortSignal(controller.signal)
     if(error||!Array.isArray(data))throw new Error("Catálogo indisponível")
     const rows=(data as AttendanceProduct[]).filter((row,i,all)=>typeof row?.produto_cod==="string"&&row.produto_cod.length>0&&all.findIndex(r=>r?.produto_cod===row.produto_cod)===i)
     if(!active||controller.signal.aborted)return
@@ -78,7 +78,7 @@ export function PurchaseCatalogAutocomplete({branch,compact=false,initialQuery="
   <label className="block text-sm font-semibold" htmlFor={inputId}>{compact?"Buscar produto ou serviço":"Buscar produto para adicionar"}</label>
   <div className="relative mt-2">
    <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3 text-primary"/>
-   <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(!compact&&e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder="Código, descrição, marca ou fornecedor" aria-describedby={helpId} aria-controls={enabled?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
+   <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(!compact&&e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder={compact?"Nome ou código do item":"Código, descrição, marca ou fornecedor"} aria-describedby={helpId} aria-controls={enabled?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
   </div>
   <p id={helpId} className={compact?"sr-only":"mt-1 text-xs text-muted-foreground"}>{compact?"Consulte o catálogo geral e refine a lista digitando. São mostrados até 15 itens por busca.":"Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres."}</p>
   {enabled&&<div id={resultId} aria-busy={loading} className={compact?"novo-pedido-results":"mt-2 overflow-hidden rounded-xl border bg-background"}>

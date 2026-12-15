@@ -818,3 +818,70 @@ aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {backgr
 .novo-pedido-item-table .novo-pedido-col-total { width: 8.25rem; }
 .novo-pedido-item-table .novo-pedido-col-action { width: 3.75rem; }
 .novo-pedido-item-table tbody tr:not(.novo-pedido-empty-row) > :is(th,td) { overflow-wrap: anywhere; }
+
+/* Catálogo fixo do Novo Pedido, separado dos itens já incluídos. */
+.novo-pedido-order-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+  min-width: 0;
+}
+.novo-pedido-order-grid .novo-pedido-lookup {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  gap: 0;
+  flex: 1;
+}
+.novo-pedido-catalog-heading {
+  border-bottom: 1px solid #d6e1ed;
+  padding: .625rem .75rem;
+  background: #edf2f8;
+  border-radius: .5rem .5rem 0 0;
+}
+.novo-pedido-order-grid .novo-pedido-product-bar { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.novo-pedido-order-grid .novo-pedido-lookup > label { margin: .45rem .75rem 0; font-size: .75rem; }
+.novo-pedido-order-grid .novo-pedido-lookup > :not(.novo-pedido-results).relative { margin: .22rem .75rem .5rem; }
+.novo-pedido-order-grid .novo-pedido-results {
+  position: relative;
+  inset: auto;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #d6e1ed;
+  background: #fff;
+  border-radius: 0 0 .5rem .5rem;
+}
+.novo-pedido-order-grid .novo-pedido-catalog-list { min-height: 0; max-height: 15rem; flex: 1; }
+.novo-pedido-catalog-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .45rem;
+  padding: .42rem .75rem;
+  font-size: .77rem;
+  line-height: 1rem;
+  border-color: #e1e9f3;
+}
+.novo-pedido-catalog-row:nth-child(even) { background-color: #f8fafc; }
+.novo-pedido-catalog-row:hover, .novo-pedido-catalog-row:focus-within { background-color: #eaf2fb; }
+.novo-pedido-catalog-row p { overflow-wrap: anywhere; }
+.novo-pedido-catalog-row button { min-height: 1.8rem; padding: .25rem .48rem; border-color: #c4d4e7; }
+.novo-pedido-catalog-row button:enabled { background: #fff; color: #174478; }
+@media (min-width: 1024px) and (min-height: 640px) {
+  .novo-pedido-workbench > .novo-pedido-order-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: clamp(16rem, 26%, 24rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .novo-pedido-order-grid .novo-pedido-items { min-height: 0; }
+  .novo-pedido-order-grid .novo-pedido-catalog-list { max-height: none; }
+}
+@media (min-width: 1024px) and (max-width: 1219px) {
+  .novo-pedido-order-grid .novo-pedido-item-body:has(aside) { grid-template-columns: minmax(0, 1fr) 10rem; }
+}

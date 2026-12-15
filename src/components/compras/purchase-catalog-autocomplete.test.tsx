@@ -10,6 +10,35 @@ afterEach(()=>{cleanup();vi.useRealTimers()})
 async function waitForDebounce(){await act(async()=>{await vi.advanceTimersByTimeAsync(300)})}
 
 describe("lista automática do catálogo de compras",()=>{
+ it("abre o catálogo no Novo Pedido, mantém a lista visível e filtra desde a primeira letra",async()=>{
+  const row=product("100","Sal mineral","1.NUTRIÇÃO")
+  const other=product("200","Vacina","2.SAÚDE")
+  const add=vi.fn()
+  rpc.mockImplementation((name:string,args:{p_busca?:string})=>({abortSignal:vi.fn().mockResolvedValue({
+    data:name==="compras_catalogo_estoque_rede"?[{produto_cod:"100",estoque_rede:23}]:args.p_busca==="s"?[row]:[row,other],error:null,
+  })}))
+  const {rerender}=render(<PurchaseCatalogAutocomplete compact branch="CG" buyerMode addedCodes={[]} onAdd={add}/>)
+  expect(screen.getByRole("status")).toHaveTextContent("Consultando o catálogo")
+  await waitForDebounce()
+  expect(rpc).toHaveBeenCalledWith("compras_comprador_catalogo",{p_busca:"",p_filial:"CG",p_limite:15})
+  expect(screen.getByText("Vacina")).toBeVisible()
+  const field=screen.getByRole("searchbox")
+  fireEvent.change(field,{target:{value:"s"}})
+  fireEvent.keyDown(field,{key:"Escape"})
+  fireEvent.blur(field)
+  await waitForDebounce()
+  expect(rpc).toHaveBeenCalledWith("compras_comprador_catalogo",{p_busca:"s",p_filial:"CG",p_limite:15})
+  expect(screen.queryByText("Vacina")).not.toBeInTheDocument()
+  expect(screen.getByText("Estoque da rede:").parentElement).toHaveTextContent("23")
+  fireEvent.click(screen.getByRole("button",{name:"Adicionar Sal mineral"}))
+  expect(add).toHaveBeenCalledWith(row)
+  expect(field).toHaveValue("s")
+  rerender(<PurchaseCatalogAutocomplete compact branch="CG" buyerMode addedCodes={["100"]} onAdd={add}/>)
+  expect(screen.getByRole("button",{name:"Adicionar Sal mineral"})).toBeDisabled()
+  fireEvent.change(field,{target:{value:""}})
+  await waitForDebounce()
+  expect(screen.getByText("Vacina")).toBeVisible()
+ })
  it("debounce com duas letras; marca elegibilidade sem autorizar compra",async()=>{
   const add=vi.fn(),approved=product("100","Sal mineral","1.NUTRIÇÃO")
   rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:[approved,product("200","Frete","5.DESPESAS"),product("300","Sem grupo",null)],error:null})})

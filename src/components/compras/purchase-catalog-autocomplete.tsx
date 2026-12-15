@@ -20,13 +20,15 @@ export function PurchaseCatalogAutocomplete({branch,compact=false,initialQuery="
  const [text,setText]=useState(initialQuery)
  const [show,setShow]=useState(true)
  const [state,setState]=useState<State>()
+ const [retries,setRetries]=useState(0)
  const term=text.trim()
  const catalog=buyerMode?"compras_comprador_catalogo":"fn_compras_atendimento_catalogo"
  const current=state?.query===term&&state.branch===branch&&state.catalog===catalog?state:undefined
- const loading=show&&term.length>=2&&!current
+ const enabled=compact||(show&&term.length>=2)
+ const loading=enabled&&!current
 
  useEffect(()=>{
-  if(!show||term.length<2)return
+  if(!enabled)return
   let active=true
   const controller=new AbortController()
   let requestTimeout:ReturnType<typeof setTimeout>|undefined
@@ -59,36 +61,34 @@ export function PurchaseCatalogAutocomplete({branch,compact=false,initialQuery="
    }catch{
     if(active&&!controller.signal.aborted)setState(results?{query:term,branch,catalog,status:"ready",rows:results,networkStock:new Map()}:{query:term,branch,catalog,status:"error",rows:[]})
    }finally{clearTimeout(requestTimeout)}
-  },280)
+  },compact&&!term?0:280)
   return()=>{active=false;clearTimeout(timeout);clearTimeout(requestTimeout);controller.abort()}
- },[branch,catalog,show,term])
+ },[branch,catalog,compact,enabled,retries,term])
 
- return <div className={compact?"novo-pedido-lookup":undefined} onBlur={compact?e=>{
-  if(!e.currentTarget.contains(e.relatedTarget))setShow(false)
- }:undefined}>
+ return <div className={compact?"novo-pedido-lookup":undefined}>
   <label className="block text-sm font-semibold" htmlFor={inputId}>Buscar produto para adicionar</label>
   <div className="relative mt-2">
    <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3 text-primary"/>
-   <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder="Código, descrição, marca ou fornecedor" aria-describedby={helpId} aria-controls={show&&term.length>=2?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
+   <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(!compact&&e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder="Código, descrição, marca ou fornecedor" aria-describedby={helpId} aria-controls={enabled?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
   </div>
-  <p id={helpId} className={compact?"sr-only":"mt-1 text-xs text-muted-foreground"}>Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres.</p>
-  {show&&term.length>=2&&<div id={resultId} className={compact?"novo-pedido-results overflow-hidden rounded-md border bg-background shadow-lg":"mt-2 overflow-hidden rounded-xl border bg-background"}>
-   {loading?<p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin"/> Buscando no catálogo…</p>
-    :current?.status==="error"?<p role="status" className="p-3 text-sm text-muted-foreground">Não foi possível consultar o catálogo. Ajuste a busca para tentar novamente.</p>
+  <p id={helpId} className={compact?"sr-only":"mt-1 text-xs text-muted-foreground"}>{compact?"Consulte o catálogo geral e refine a lista digitando. São mostrados até 15 produtos por busca.":"Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres."}</p>
+  {enabled&&<div id={resultId} aria-busy={loading} className={compact?"novo-pedido-results":"mt-2 overflow-hidden rounded-xl border bg-background"}>
+   {loading?<p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin"/> {compact&&!term?"Consultando o catálogo…":"Buscando no catálogo…"}</p>
+    :current?.status==="error"?<p role="status" className="p-3 text-sm text-muted-foreground">Não foi possível consultar o catálogo. {compact?<button type="button" onClick={()=>{setState(undefined);setRetries(n=>n+1)}} className="ml-1 font-semibold underline">Tentar novamente</button>:"Ajuste a busca para tentar novamente."}</p>
     :current&&!current.rows.length?<p role="status" className="p-3 text-sm text-muted-foreground">Nenhum produto encontrado.</p>
-    :current?<ul aria-label="Produtos encontrados" className="max-h-72 divide-y overflow-y-auto">{current.rows.map(product=>{
+    :current?<ul aria-label="Produtos encontrados" className={compact?"novo-pedido-catalog-list divide-y overflow-y-auto":"max-h-72 divide-y overflow-y-auto"}>{current.rows.map(product=>{
      const eligible=isPurchaseCatalogMerchandise(product)
      const added=addedCodes.includes(product.produto_cod)
      const StatusIcon=eligible?CheckCircle2:XCircle
-     return <li key={product.produto_cod} className="flex flex-wrap items-center justify-between gap-2 p-3">
+     return <li key={product.produto_cod} className={compact?"novo-pedido-catalog-row":"flex flex-wrap items-center justify-between gap-2 p-3"}>
       <div className="min-w-0">
        <p className={eligible?"font-semibold text-emerald-800 dark:text-emerald-300":"font-semibold text-red-800 dark:text-red-300"}>{product.descricao||product.produto_cod}</p>
        <p className="mt-1 text-xs text-muted-foreground">{[product.produto_cod,product.marca,product.fornecedor].filter(Boolean).join(" · ")}</p>
        <p className="mt-1 text-xs text-foreground">Estoque da rede: <span className="font-semibold tabular-nums">{current.networkStock?formatCatalogStock(current.networkStock.get(product.produto_cod)):"consultando…"}</span></p>
-       <p className={eligible?"mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300":"mt-1 inline-flex items-center gap-1 rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-800 dark:text-red-300"}><StatusIcon size={14} aria-hidden/>{eligible?"Elegível para adicionar":"Não elegível"}</p>
+       <p className={compact?"sr-only":eligible?"mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300":"mt-1 inline-flex items-center gap-1 rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-800 dark:text-red-300"}><StatusIcon size={14} aria-hidden/>{eligible?"Elegível para adicionar":"Não elegível"}</p>
       </div>
-      <button type="button" onClick={()=>{onAdd(product);setText("");setState(undefined)}} aria-label={"Adicionar "+(product.descricao||product.produto_cod)} disabled={!eligible||added||addedCodes.length>=40} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">
-       {eligible&&!added&&<Plus size={14} aria-hidden/>}{added?"Adicionado":eligible?"Adicionar":"Fora de mercadorias"}
+      <button type="button" onClick={()=>{onAdd(product);if(!compact){setText("");setState(undefined)}}} aria-label={"Adicionar "+(product.descricao||product.produto_cod)} disabled={!eligible||added||addedCodes.length>=40} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">
+       {eligible&&!added&&<Plus size={14} aria-hidden/>}{added?"Adicionado":eligible?"Adicionar":compact?"Não elegível":"Fora de mercadorias"}
       </button>
      </li>
     })}</ul>:null}

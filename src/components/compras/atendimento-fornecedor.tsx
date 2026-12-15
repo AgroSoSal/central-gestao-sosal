@@ -707,8 +707,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
       </div>}
     </section>
-    <section className="erp-surface novo-pedido-product-bar relative z-10 rounded-lg border px-3 py-2" aria-labelledby="novo-pedido-adicionar-produto">
-      <h2 id="novo-pedido-adicionar-produto" className="sr-only">Adicionar produto</h2>
+    <div className="novo-pedido-order-grid">
+    <section className="erp-surface novo-pedido-product-bar min-w-0 rounded-lg border" aria-labelledby="novo-pedido-adicionar-produto">
+      <h2 id="novo-pedido-adicionar-produto" className="novo-pedido-catalog-heading text-sm font-bold">Catálogo de produtos</h2>
       <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>
     </section>
       <section className="erp-surface novo-pedido-items flex min-h-0 flex-col overflow-hidden rounded-lg border" aria-label="Grade do pedido">
@@ -728,7 +729,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <tbody>{entries.length===0&&<tr className="novo-pedido-empty-row"><td colSpan={6}>
                 <div className="novo-pedido-empty">
                   <PackageSearch size={21} aria-hidden="true"/>
-                  <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Busque um produto acima para incluir o primeiro item.</p></div>
+                  <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Selecione um produto no catálogo para incluir o primeiro item.</p></div>
                 </div>
               </td></tr>}{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
@@ -766,6 +767,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           </div>
         {invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
       </section>
+    </div>
     <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>

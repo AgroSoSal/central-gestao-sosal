@@ -19,8 +19,8 @@ export function reviewCoverage(stock:number|null,sales:number|null,period:number
  if(stock===null||sales===null||period<=0)return {days:null,tone:"neutral",label:"Dados indisponíveis"}
  if(sales<=0)return {days:null,tone:"neutral",label:"Sem giro no período"}
  const days=Math.max(0,stock)*period/sales
- if(target===null||target<0)return {days,tone:"neutral",label:"Meta indisponível"}
  if(stock<=0)return {days,tone:"red",label:"Ruptura"}
+ if(target===null||target<0)return {days,tone:"neutral",label:"Sem meta cadastrada"}
  if(days>=target)return {days,tone:"green",label:"Na meta ou acima"}
  if(days<=15)return {days,tone:"red",label:"Cobertura crítica"}
  return {days,tone:"yellow",label:"Abaixo da meta"}
@@ -36,4 +36,15 @@ export function reviewCurves(raw:unknown,branch:string){
 
 export const commercialStatus:Record<string,string>={
  EM_REVISAO:"Aguardando decisão",EM_ANALISE:"Aguardando decisão",AGUARDANDO_VERBA:"Etapa financeira anterior",AUTORIZADO_SISCOM:"Autorizado para lançar no SISCOM",REPROVADO:"Reprovado",DEVOLVIDO:"Devolvido",CANCELADO:"Cancelado",
+}
+
+/** The coverage query reports explicit zero for sold items absent from a fully loaded branch. */
+export function reviewStock(direct:unknown,stockFromCoverage:unknown,coverageComplete:boolean){
+ return reviewNumber(direct)??(coverageComplete&&reviewNumber(stockFromCoverage)===0?0:null)
+}
+export function reviewTarget(calculated:unknown,configured:{days:unknown;month:unknown}|undefined,month:string){
+ const planned=reviewNumber(calculated)
+ if(planned!==null&&planned>=0)return {days:planned,reference:false}
+ const days=configured?.month===month?reviewNumber(configured.days):null
+ return days!==null&&days>=0?{days,reference:true}:{days:null,reference:false}
 }

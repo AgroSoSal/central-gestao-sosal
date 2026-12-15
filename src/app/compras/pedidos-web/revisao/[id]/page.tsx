@@ -9,7 +9,7 @@ import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs"
 import {loadPurchaseNeeds,needDates,readPurchaseNeedsRaw} from "@/domains/compras/server/load-purchase-needs"
 import type {NeedProduct} from "@/domains/compras/domain/purchase-needs"
-import {commercialReviewPath,commercialStatus,reviewCoverage,reviewCurves,reviewNumber,reviewTone} from "@/domains/compras/domain/commercial-review"
+import {commercialReviewPath,commercialStatus,reviewCoverage,reviewCurves,reviewNumber,reviewStock,reviewTarget,reviewTone} from "@/domains/compras/domain/commercial-review"
 
 type Item={produto_codigo:string;descricao?:string;quantidade:number|string;custo_unitario:number|string;desconto_percentual:number|string;fornecedor?:string;condicao_pagamento?:string;frete?:string;chegada_prevista?:string;comprador?:string;rateio_filiais?:unknown;cabecalho_web?:unknown}
 type Quote={id:number;filial:string;total:number|string;observacao?:string;itens:Item[]}
@@ -78,32 +78,37 @@ type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
  const {base,month}=needDates()
  const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
- const [raw,stocks]=await Promise.all([
+ const [raw,stocks,configured]=await Promise.all([
   codes.length?readPurchaseNeedsRaw(client,quote.filial,base,codes):null,
   client.rpc("fn_gestao_revisao_estoque_itens",{p_id:quote.id}),
+  codes.length?client.rpc("fn_compras_dde_plano_237",{p_codigos:codes,p_mes:month}):null,
  ])
  const byStock=new Map<string,number|null>((!stocks.error&&Array.isArray(stocks.data)?stocks.data:[]).map(r=>[String(r.produto_codigo),reviewNumber(r.estoque)]))
  const source=!raw?.error&&raw?.data?.base===base&&raw.data.filial===quote.filial?raw.data:null
  const branches=quote.filial==="REDE"?6:1
  const abcOk=source?.abc_filiais===branches
+ const comparable=abcOk&&source?.estoque_filiais===branches
  const byCode=new Map<string,NeedProduct>((Array.isArray(source?.itens)?source.itens as NeedProduct[]:[]).map(r=>[r.produto_cod,r]))
- const need=raw&&source&&byCode.size?await loadPurchaseNeeds(client,quote.filial,base,month,codes,raw):null
+ const need=raw&&source&&byCode.size?await loadPurchaseNeeds(client,quote.filial,base,month,codes,raw,AbortSignal.timeout(4500)).catch(()=>null):null
  const targets=new Map(need?.state==="ready"?need.rows.map(r=>[r.product.produto_cod,r.target]):[])
+ const configuredByCode=new Map<string,{days:unknown;month:unknown}>(!configured?.error&&Array.isArray(configured?.data)?configured.data.map(r=>[String(r.produto_codigo),{days:r.dde_meta,month:r.competencia}]):[])
  return <section className="erp-surface overflow-hidden rounded-xl border">
   <header className="p-4"><h2 className="font-bold">Itens e cobertura de estoque</h2><p className="mt-1 text-xs text-muted-foreground">Posição da filial do pedido · DDE físico pelo giro dos últimos 90 dias · Curva ABC histórica por filial · Base {base.split("-").reverse().join("/")}</p></header>
   <div className="overflow-x-auto"><table className="erp-table w-full min-w-[780px] text-left text-sm">
    <thead><tr>{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE / Meta","Cobertura"].map(v=><th key={v} scope="col" className="p-3">{v}</th>)}</tr></thead>
    <tbody>{quote.itens.map((item,i)=>{
     const r=byCode.get(item.produto_codigo)
-    const stock=byStock.get(item.produto_codigo)??null,sales=abcOk?reviewNumber(r?.venda_qtde_90d):null
-    const target=targets.get(item.produto_codigo)??null
-    const dde=reviewCoverage(stock,sales,90,target)
+    const sales=abcOk?reviewNumber(r?.venda_qtde_90d):null
+    const stock=reviewStock(byStock.get(item.produto_codigo),r?.estoque_qtde,comparable&&sales!==null&&sales>0)
+    const target=reviewTarget(targets.get(item.produto_codigo),configuredByCode.get(item.produto_codigo),month)
+    const dde=reviewCoverage(stock,sales,90,target.days)
+    const curve=abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"
     return <tr key={item.produto_codigo+"-"+i} className="border-t"><th scope="row" className="p-3">{item.descricao||item.produto_codigo}<span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
      <td className="p-3 tabular-nums">{num(reviewNumber(item.quantidade))}</td><td className="p-3 tabular-nums">{price(item.custo_unitario)}</td><td className="p-3 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
-     <td className="p-3 tabular-nums">{num(stock)}</td><td className="p-3">{abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"}</td>
-     <td className="whitespace-nowrap p-3 tabular-nums">{num(dde.days)} / {num(target)} dias</td><td className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
+     <td className="p-3 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">Sem registro</span>:num(stock)}</td><td className="p-3">{curve==="—"?<span className="text-xs text-muted-foreground">Sem classificação</span>:curve}</td>
+     <td className="whitespace-nowrap p-3 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">DDE indisponível</span>:num(dde.days)+" dias"}<span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
    })}</tbody>
   </table></div>
-  <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou até 15 dias abaixo da meta. Sem dados ou sem giro não recebe cor. Serviços não têm cobertura de estoque.</p>
+  <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou até 15 dias abaixo da meta. Sem giro apurado ou sem meta (exceto ruptura) não recebe cor. A meta cadastrada é a referência mensal, usada quando o plano não retorna um valor. Serviços não têm cobertura de estoque.</p>
  </section>
 }

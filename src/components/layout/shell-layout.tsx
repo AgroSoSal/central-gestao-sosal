@@ -8,6 +8,7 @@ import { LayoutDashboard, ClipboardCheck, MessageSquareText, ShoppingCart, FileT
 import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { getPurchaseCommandLinks,isBuyerPreviewPath,PURCHASE_ADMIN,PURCHASE_ENTRY,PURCHASE_MANAGEMENT,PURCHASE_REVIEW_QUEUE } from "@/domains/compras/domain/purchase-portals"
+import { isCommercialReviewPath } from "@/domains/compras/domain/commercial-review"
 import { Sidebar, MobileBackdrop } from "@/components/nav/sidebar"
 import { Header } from "@/components/nav/header"
 import {PurchaseLinkStatus} from "@/components/compras/purchase-loading"
@@ -42,7 +43,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
   }, [])
 
   const reviewAccess=purchaseReview&&!purchaseOnly
-  if(purchaseOnly || isBuyerPreviewPath(pathname) || (purchaseManagement && pathname===PURCHASE_MANAGEMENT) || (reviewAccess && pathname===PURCHASE_REVIEW_QUEUE)){
+  if(purchaseOnly || isBuyerPreviewPath(pathname) || (purchaseManagement && pathname===PURCHASE_MANAGEMENT) || (reviewAccess && isCommercialReviewPath(pathname))){
     return <div className={cn("erp-workspace min-h-screen bg-background",pathname==="/compras/novo-pedido"&&"novo-pedido-shell")}>
       <header className={cn("border-b border-border bg-background/95 shadow-sm backdrop-blur-xl",
         pathname !== "/compras/novo-pedido" && "sticky top-0 z-30")}>

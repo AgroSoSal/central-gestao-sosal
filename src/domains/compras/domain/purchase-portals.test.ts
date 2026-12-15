@@ -37,7 +37,7 @@ describe("entrada oficial de compras",()=>{
 })
 
 describe("atalho de revisão de pedidos",()=>{
- const queue="/compras/pedidos-web/gerenciar"
+ const queue="/compras/pedidos-web/revisao"
  it("mostra a fila entre Pedidos web e Follow-up para Master e Diretoria",()=>{
   const links=getPurchaseCommandLinks({reviewAccess:true,purchaseOnly:false})
   const pos=links.findIndex(([,href])=>href===queue)

@@ -1,0 +1,109 @@
+import {Suspense} from "react"
+import Link from "next/link"
+import {connection} from "next/server"
+import {ArrowLeft} from "lucide-react"
+import {ComprasLogin} from "@/components/compras/compras-auth"
+import {CommercialDecisionForm} from "@/components/compras/commercial-decision-form"
+import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
+import {createSupabaseServerClient} from "@/lib/supabase/server"
+import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs"
+import {loadPurchaseNeeds,needDates,readPurchaseNeedsRaw} from "@/domains/compras/server/load-purchase-needs"
+import type {NeedProduct} from "@/domains/compras/domain/purchase-needs"
+import {commercialReviewPath,commercialStatus,reviewCoverage,reviewCurves,reviewNumber,reviewTone} from "@/domains/compras/domain/commercial-review"
+
+type Item={produto_codigo:string;descricao?:string;quantidade:number|string;custo_unitario:number|string;desconto_percentual:number|string;fornecedor?:string;condicao_pagamento?:string;frete?:string;chegada_prevista?:string;comprador?:string;rateio_filiais?:unknown;cabecalho_web?:unknown}
+type Quote={id:number;filial:string;total:number|string;observacao?:string;itens:Item[]}
+type Revision={id:number;estado:string;motivo:string;registrado_em:string}
+const format=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2})
+const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
+const num=(v:number|null)=>v===null?"—":format.format(v)
+const price=(v:unknown)=>{const n=reviewNumber(v);return n===null?"—":money.format(n)}
+const date=(v:string)=>new Date(v).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})
+const queue= commercialReviewPath+"?situacao=aprovacao"
+
+export default function Page({params}:{params:Promise<{id:string}>}){
+ return <Suspense fallback={<PurchasePageLoading label="Carregando revisão do pedido…"/>}><Content params={params}/></Suspense>
+}
+async function Content({params}:{params:Promise<{id:string}>}){
+ await connection()
+ const client=await createSupabaseServerClient()
+ if(!client)return <ComprasLogin configured={false}/>
+ const {data:{user},error:authError}=await client.auth.getUser()
+ if(authError||!user)return <ComprasLogin configured/>
+ const {id}=await params
+ if(!/^[1-9]\d{0,14}$/.test(id))return <p role="alert">Número de pedido inválido.</p>
+ const p_id=Number(id)
+ const access=await client.rpc("erp_acesso_estado")
+ if(access.error||access.data?.master!==true)return <p role="alert">Acesso restrito ao Master ativo.</p>
+ const [detail,history]=await Promise.all([
+  client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id}),
+  client.rpc("fn_gestao_pedido_revisoes_listar",{p_id}),
+ ])
+ const q=detail.data as Partial<Quote>|null
+ if(detail.error||q?.id!==p_id||typeof q.filial!=="string"||!Array.isArray(q.itens)||q.itens.length<1||q.itens.length>40)
+  return <main className="erp-surface rounded-xl p-5"><Link href={queue}>Voltar à fila de revisão</Link><p role="alert">Pedido não encontrado ou indisponível.</p></main>
+ const quote=q as Quote
+ const historyOk=!history.error&&Array.isArray(history.data)
+ const revisions=historyOk?history.data as Revision[]:[]
+ const latest=revisions[0]
+ const first=quote.itens[0]
+ const reportedCosts=declaredCostRows(first.cabecalho_web)
+ const head=first.cabecalho_web&&typeof first.cabecalho_web==="object"?first.cabecalho_web as Record<string,unknown>:{}
+ const supplierCode=typeof head.fornecedor_codigo==="string"?head.fornecedor_codigo:null
+ const facts=[["Fornecedor",[supplierCode,first.fornecedor].filter(Boolean).join(" · ")||"—"],["Comprador",first.comprador||"—"],["Filial",quote.filial],["Pagamento",first.condicao_pagamento||"—"],["Entrega",first.chegada_prevista||"—"],["Frete",first.frete||"—"],["Total",price(quote.total)]]
+ return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">
+  <header className="erp-surface rounded-xl border p-4">
+   <Link href={queue} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16}/> Voltar à fila</Link>
+   <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">Revisão do pedido #{p_id}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
+   <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>)}</dl>
+   {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}
+   {quote.observacao&&<p className="mt-3 text-sm"><strong>Observação:</strong> {quote.observacao}</p>}
+  </header>
+  <Suspense fallback={<PurchasePageLoading label="Consultando estoque, curva e cobertura…"/>}><ReviewItems client={client} quote={quote}/></Suspense>
+  {quote.filial==="REDE"&&<section className="erp-surface rounded-xl border p-4">
+   <h2 className="font-bold">Rateio por filial</h2>
+   <ul className="mt-2 space-y-1 text-sm">{quote.itens.map((item,i)=><li key={item.produto_codigo+"-"+i}><strong>{item.produto_codigo}</strong>: {Array.isArray(item.rateio_filiais)&&item.rateio_filiais.length===6?item.rateio_filiais.map((v,index)=>{const qtd=reviewNumber(v);return qtd!==null&&qtd>0?["BDS","CG","RIO","CX","PG","AN"][index]+" "+num(qtd):null}).filter(Boolean).join(" · ")||"Não informado":"Não informado"}</li>)}</ul>
+  </section>}
+  {latest?.estado==="EM_REVISAO"&&historyOk&&<CommercialDecisionForm id={p_id} revision={latest.id}/>}
+  {latest?.estado==="AUTORIZADO_SISCOM"&&<section className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">
+   <h2 className="font-bold">Lançamento manual autorizado</h2>
+   <p className="mt-1">{quote.filial==="REDE"?"Lance separadamente nas filiais e quantidades do rateio abaixo. Não faça um único lançamento para a Rede.":"Use os dados deste pedido para conferir e lançar na filial "+quote.filial+"."} A autorização não é um lançamento concluído.</p>
+  </section>}
+  {latest?.estado==="AGUARDANDO_VERBA"&&<p className="erp-surface rounded-xl border p-4 text-sm">Registro da etapa financeira anterior. <Link className="font-semibold underline" href={"/compras/atendimento/rascunho/"+p_id}>Consultar registro</Link></p>}
+  {!historyOk&&<p role="alert">Histórico indisponível. Decisões bloqueadas.</p>}
+  {!!revisions.length&&<details className="erp-surface rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Histórico de revisão</summary><ol className="mt-2 space-y-2">{revisions.map(r=><li key={r.id} className="border-t pt-2 text-sm"><strong>{commercialStatus[r.estado]??r.estado}</strong> · {date(r.registrado_em)}<p>{r.motivo}</p></li>)}</ol></details>}
+ </main>
+}
+type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
+async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
+ const {base,month}=needDates()
+ const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
+ const [raw,stocks]=await Promise.all([
+  codes.length?readPurchaseNeedsRaw(client,quote.filial,base,codes):null,
+  client.rpc("fn_gestao_revisao_estoque_itens",{p_id:quote.id}),
+ ])
+ const byStock=new Map<string,number|null>((!stocks.error&&Array.isArray(stocks.data)?stocks.data:[]).map(r=>[String(r.produto_codigo),reviewNumber(r.estoque)]))
+ const source=!raw?.error&&raw?.data?.base===base&&raw.data.filial===quote.filial?raw.data:null
+ const branches=quote.filial==="REDE"?6:1
+ const abcOk=source?.abc_filiais===branches
+ const byCode=new Map<string,NeedProduct>((Array.isArray(source?.itens)?source.itens as NeedProduct[]:[]).map(r=>[r.produto_cod,r]))
+ const need=raw&&source&&byCode.size?await loadPurchaseNeeds(client,quote.filial,base,month,codes,raw):null
+ const targets=new Map(need?.state==="ready"?need.rows.map(r=>[r.product.produto_cod,r.target]):[])
+ return <section className="erp-surface overflow-hidden rounded-xl border">
+  <header className="p-4"><h2 className="font-bold">Itens e cobertura de estoque</h2><p className="mt-1 text-xs text-muted-foreground">Posição da filial do pedido · DDE físico pelo giro dos últimos 90 dias · Curva ABC histórica por filial · Base {base.split("-").reverse().join("/")}</p></header>
+  <div className="overflow-x-auto"><table className="erp-table w-full min-w-[780px] text-left text-sm">
+   <thead><tr>{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE / Meta","Cobertura"].map(v=><th key={v} scope="col" className="p-3">{v}</th>)}</tr></thead>
+   <tbody>{quote.itens.map((item,i)=>{
+    const r=byCode.get(item.produto_codigo)
+    const stock=byStock.get(item.produto_codigo)??null,sales=abcOk?reviewNumber(r?.venda_qtde_90d):null
+    const target=targets.get(item.produto_codigo)??null
+    const dde=reviewCoverage(stock,sales,90,target)
+    return <tr key={item.produto_codigo+"-"+i} className="border-t"><th scope="row" className="p-3">{item.descricao||item.produto_codigo}<span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
+     <td className="p-3 tabular-nums">{num(reviewNumber(item.quantidade))}</td><td className="p-3 tabular-nums">{price(item.custo_unitario)}</td><td className="p-3 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
+     <td className="p-3 tabular-nums">{num(stock)}</td><td className="p-3">{abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"}</td>
+     <td className="whitespace-nowrap p-3 tabular-nums">{num(dde.days)} / {num(target)} dias</td><td className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
+   })}</tbody>
+  </table></div>
+  <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou até 15 dias abaixo da meta. Sem dados ou sem giro não recebe cor. Serviços não têm cobertura de estoque.</p>
+ </section>
+}

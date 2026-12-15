@@ -20,22 +20,38 @@ function renderOrder(withResult = false) {
 }
 
 describe("seções do Novo Pedido", () => {
-  it("exibe os campos comerciais, fiscais e uma única busca desde a abertura", () => {
-    const { container } = renderOrder()
-    expect(container.querySelector("details")).toBeNull()
-    for (const name of ["Transportadora", "Observações do pedido", "Informações fiscais para conferência"]) {
-      expect(screen.getByLabelText(name)).toBeVisible()
-    }
-    expect(screen.getByRole("heading", { name: "Adicionar produto" })).toBeVisible()
-    expect(screen.getByRole("searchbox", { name: "Buscar produto para adicionar" })).toBeVisible()
+  it("mantém itens e ações na mesma bancada enquanto alterna os campos do pedido", () => {
+    renderOrder(true)
+    expect(screen.getByRole("tab", { name: "Dados do pedido" })).toHaveAttribute("aria-selected","true")
+    expect(screen.getByLabelText("Fornecedor confirmado")).toBeVisible()
+    expect(screen.getByLabelText("Transportadora")).not.toBeVisible()
+    expect(screen.getByRole("searchbox",{name:"Buscar produto para adicionar"})).toBeVisible()
+    const quantity=screen.getByRole("spinbutton",{name:"Quantidade 101"})
+    fireEvent.change(quantity,{target:{value:"7"}})
+    const go=(name:string)=>fireEvent.click(screen.getByRole("tab",{name}))
+    go("Transporte / entrega")
+    expect(screen.getByLabelText("Transportadora")).toBeVisible()
+    fireEvent.change(screen.getByLabelText("Transportadora"),{target:{value:"Teste de frete"}})
+    go("Observações / impostos")
+    expect(screen.getByLabelText("Observações do pedido")).toBeVisible()
+    expect(screen.getByLabelText("Informações fiscais para conferência")).toBeVisible()
+    go("Conferência")
+    expect(screen.getByRole("heading",{name:"Conferência do pedido"})).toBeVisible()
+    go("Transporte / entrega")
+    expect(screen.getByLabelText("Transportadora")).toHaveValue("Teste de frete")
+    expect(quantity).toHaveValue(7)
+    expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeVisible()
     expect(screen.queryByLabelText("Buscar no catálogo")).not.toBeInTheDocument()
-    expect(screen.queryByRole("heading", { name: "Consulta completa do catálogo" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "Simulação automática da OTB" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("region",{name:"Simulação automática da OTB"})).not.toBeInTheDocument()
   })
 
-  it("exibe impostos e frete opcionais sem somar ao total",()=>{
+  it("preserva os impostos e frete opcionais sem somar ao total",()=>{
     renderOrder()
-    for(const field of ["IPI (R$)","ICMS (R$)","ICMS-ST (R$)","Outros (R$)","Custo da transportadora (R$)"]){
+    fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
+    expect(screen.getByLabelText("Custo da transportadora (R$)")).toBeVisible()
+    expect(screen.getByLabelText("Custo da transportadora (R$)")).not.toBeRequired()
+    fireEvent.click(screen.getByRole("tab",{name:"Observações / impostos"}))
+    for(const field of ["IPI (R$)","ICMS (R$)","ICMS-ST (R$)","Outros (R$)"]){
       const input=screen.getByLabelText(field)
       expect(input).toBeVisible()
       expect(input).not.toBeRequired()
@@ -78,7 +94,7 @@ describe("seções do Novo Pedido", () => {
     expect(screen.getByRole("searchbox",{name:"Buscar produto para adicionar"})).toBeVisible()
     expect(screen.queryByLabelText("Buscar no catálogo")).not.toBeInTheDocument()
     expect(screen.queryByText(/consultando produtos de distribuidora lopes/i)).not.toBeInTheDocument()
-    expect(screen.getByRole("button",{name:/ver análise do fornecedor/i})).toHaveAttribute("aria-expanded","false")
+    expect(screen.getByRole("tab",{name:"Análise do fornecedor"})).toHaveAttribute("aria-selected","false")
     expect(screen.queryByRole("heading",{name:"Resultados do catálogo"})).not.toBeInTheDocument()
   })
   it("mantém itens trazidos da carteira de necessidades", () => {

@@ -701,3 +701,54 @@ svg path[stroke="#27364c"] {stroke:#d5e0eb;}
 aside[aria-label="Menu principal de navegação"] {background:#fff;box-shadow:8px 0 35px -24px #12305450;}
 aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {background:#edf3f9;color:#123054;border-color:#d5e0eb;box-shadow:inset 3px 0 #e7b525;}
 :focus-visible {outline-color:#174478;}
+
+/* Bancada do Novo Pedido. O formulário usa abas; a grade rola no próprio painel. */
+.novo-pedido-page, .novo-pedido-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: 0;
+}
+.novo-pedido-tab:not([hidden]) { padding: .5rem .75rem; }
+.novo-pedido-page .erp-field:not(textarea) {
+  height: 2rem;
+  border-radius: .35rem;
+  margin-top: .15rem;
+  font-size: .8125rem;
+}
+.novo-pedido-page textarea.erp-field {
+  height: 3.15rem;
+  margin-top: .15rem;
+  padding: .25rem .65rem;
+  border-radius: .35rem;
+  font-size: .8125rem;
+}
+.novo-pedido-lookup { position: relative; }
+.novo-pedido-lookup input[type=search] { padding-left: 2rem; }
+.novo-pedido-lookup svg.pointer-events-none { inset: .5rem auto auto .55rem; width: 1rem; }
+.novo-pedido-lookup > div { margin-top: .15rem; }
+.novo-pedido-results { position: absolute; z-index: 15; top: calc(100% + .2rem); left: 0; right: 0; }
+.novo-pedido-results ul { max-height: clamp(7rem, 33dvh, 18rem); }
+.novo-pedido-item-table { max-height: 30rem; }
+@media (min-width: 1024px) and (min-height: 640px) {
+  .novo-pedido-shell { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+  .novo-pedido-shell > header { flex-shrink: 0; }
+  .novo-pedido-shell > header > div > div:first-child { min-height: 3.25rem; }
+  .novo-pedido-shell > header > div > div:nth-child(2) { padding-block: .25rem; }
+  .novo-pedido-lookup { display: grid; grid-template-columns: 12rem minmax(0,1fr); align-items: center; gap: .5rem; }
+  .novo-pedido-lookup > label { font-size: .8125rem; }
+  .novo-pedido-lookup > div { margin-block: 0; }
+  .novo-pedido-lookup > .novo-pedido-results { left: 12.5rem; }
+
+  .novo-pedido-shell nav[aria-label="Comandos de compras"] a { min-height: 36px; min-width: max-content; flex-direction: row; }
+  .novo-pedido-shell nav[aria-label="Comandos de compras"] a > span:first-child { width: 1.25rem; height: 1.25rem; }
+  .novo-pedido-shell nav[aria-label="Comandos de compras"] a > span:first-child > svg { width: .9rem; height: .9rem; }
+  .novo-pedido-host { flex: 1; min-height: 0; padding-block: .5rem; }
+  .novo-pedido-page, .novo-pedido-workbench { height: 100%; min-height: 0; }
+  .novo-pedido-workbench { flex: 1; }
+  .novo-pedido-workbench > :not(.novo-pedido-items) { flex-shrink: 0; }
+  .novo-pedido-tab:not([hidden]) { max-height: max(11.5rem, 27dvh); overflow: auto; }
+  .novo-pedido-items { flex: 1; min-height: 5rem; }
+  .novo-pedido-item-table { max-height: none; }
+  .novo-pedido-actions { position: static; }
+}

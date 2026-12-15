@@ -157,7 +157,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   if (novo) {
     const options = buyerMode ? await supabase.rpc("compras_comprador_opcoes",{p_filial:filial,p_busca:""}) : null
     const suppliers = buyerMode ? {data:options?.data?.fornecedores} : await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
-    return <main className="mx-auto max-w-[1320px] space-y-6 pb-12 text-slate-100">
+    return <main className="novo-pedido-page mx-auto w-full max-w-[1600px] text-foreground">
       <NovoPedidoHeader key={filial} branch={filial} branches={availableBranches.map(code => ({ code, name: nomes[filiais.indexOf(code)] }))} />
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
       <AtendimentoFornecedor key={filial} orderEntry buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}

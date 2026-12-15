@@ -40,7 +40,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
   }, [])
 
   if(purchaseOnly || isBuyerPreviewPath(pathname) || (purchaseManagement && pathname===PURCHASE_MANAGEMENT)){
-    return <div className="erp-workspace min-h-screen bg-background">
+    return <div className={cn("erp-workspace min-h-screen bg-background",pathname==="/compras/novo-pedido"&&"novo-pedido-shell")}>
       <header className={cn("border-b border-border bg-background/95 shadow-sm backdrop-blur-xl",
         pathname !== "/compras/novo-pedido" && "sticky top-0 z-30")}>
         <div className="mx-auto max-w-[1440px] px-4 sm:px-7">
@@ -78,7 +78,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
           </div>
         </div>
       </header>
-      <div className="px-4 py-6 sm:px-7">{children}</div>
+      <div className={cn("px-4 py-6 sm:px-7",pathname==="/compras/novo-pedido"&&"novo-pedido-host")}>{children}</div>
     </div>
   }
   return (
@@ -93,7 +93,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
         )}
       >
         <Header mobileOpen={mobileOpen} onToggleMobile={onToggleMobile} />
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
+        <div className={cn("flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-9 lg:py-8",pathname==="/compras/novo-pedido"&&"novo-pedido-host")}>
           {children}
         </div>
       </main>

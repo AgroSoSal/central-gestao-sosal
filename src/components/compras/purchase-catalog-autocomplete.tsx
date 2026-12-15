@@ -13,9 +13,9 @@ function formatCatalogStock(value: AttendanceProduct["estoque_qtde"] | undefined
 }
 
 type State={query:string;branch:string;catalog:string;status:"ready"|"error";rows:AttendanceProduct[]; networkStock?:Map<string,AttendanceProduct["estoque_qtde"]>}
-type Props={branch:string;initialQuery?:string;buyerMode?:boolean;addedCodes:readonly string[];onAdd:(product:AttendanceProduct)=>void}
+type Props={branch:string;compact?:boolean;initialQuery?:string;buyerMode?:boolean;addedCodes:readonly string[];onAdd:(product:AttendanceProduct)=>void}
 
-export function PurchaseCatalogAutocomplete({branch,initialQuery="",buyerMode=false,addedCodes,onAdd}:Props){
+export function PurchaseCatalogAutocomplete({branch,compact=false,initialQuery="",buyerMode=false,addedCodes,onAdd}:Props){
  const inputId=useId(),resultId=useId(),helpId=useId()
  const [text,setText]=useState(initialQuery)
  const [show,setShow]=useState(true)
@@ -63,14 +63,16 @@ export function PurchaseCatalogAutocomplete({branch,initialQuery="",buyerMode=fa
   return()=>{active=false;clearTimeout(timeout);clearTimeout(requestTimeout);controller.abort()}
  },[branch,catalog,show,term])
 
- return <div>
+ return <div className={compact?"novo-pedido-lookup":undefined} onBlur={compact?e=>{
+  if(!e.currentTarget.contains(e.relatedTarget))setShow(false)
+ }:undefined}>
   <label className="block text-sm font-semibold" htmlFor={inputId}>Buscar produto para adicionar</label>
   <div className="relative mt-2">
    <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3 text-primary"/>
    <input id={inputId} value={text} onChange={e=>{if(e.target.value.trim()!==term)setState(undefined);setText(e.target.value);setShow(true)}} onFocus={()=>setShow(true)} onKeyDown={e=>{if(e.key==="Escape")setShow(false)}} className="erp-field w-full pl-10 pr-3" placeholder="Código, descrição, marca ou fornecedor" aria-describedby={helpId} aria-controls={show&&term.length>=2?resultId:undefined} autoComplete="off" maxLength={60} type="search"/>
   </div>
-  <p id={helpId} className="mt-1 text-xs text-muted-foreground">Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres.</p>
-  {show&&term.length>=2&&<div id={resultId} className="mt-2 overflow-hidden rounded-xl border bg-background">
+  <p id={helpId} className={compact?"sr-only":"mt-1 text-xs text-muted-foreground"}>Busque no catálogo geral, sem filtro pelo fornecedor do pedido. Digite pelo menos 2 caracteres.</p>
+  {show&&term.length>=2&&<div id={resultId} className={compact?"novo-pedido-results overflow-hidden rounded-md border bg-background shadow-lg":"mt-2 overflow-hidden rounded-xl border bg-background"}>
    {loading?<p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin"/> Buscando no catálogo…</p>
     :current?.status==="error"?<p role="status" className="p-3 text-sm text-muted-foreground">Não foi possível consultar o catálogo. Ajuste a busca para tentar novamente.</p>
     :current&&!current.rows.length?<p role="status" className="p-3 text-sm text-muted-foreground">Nenhum produto encontrado.</p>

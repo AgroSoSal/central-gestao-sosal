@@ -11,6 +11,7 @@ describe("Novo pedido: casos de teste",()=>{
  it("a gestão consegue provar reprovação na mesma tela sem registrar pedido",async()=>{
   fakeTest.mockResolvedValueOnce({ok:true,status:"REPROVADO",reasons:["VERBA_INSUFICIENTE"],test:true})
   render(<AtendimentoFornecedor {...props} allowDecisionTest/>)
+  fireEvent.click(screen.getByRole("tab",{name:"Conferência"}))
   fireEvent.click(screen.getByRole("button",{name:"Testar reprovação"}))
   expect(await screen.findByText(/Reprovado.*supera.*Nenhum pedido gravado/)).toBeInTheDocument()
   expect(fakeTest).toHaveBeenCalledWith("fora")

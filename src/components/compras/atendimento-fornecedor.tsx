@@ -2,7 +2,7 @@
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -61,6 +61,9 @@ const validTestDate=(value:string):string|null=>{
 
 export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
+  const [orderTab,setOrderTab] = useState("dados")
+  const orderTabsId = useId()
+  const tabButtons = useRef(new Map<string, HTMLButtonElement>())
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
@@ -79,7 +82,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
-  const [supplierAnalysisKey,setSupplierAnalysisKey] = useState<string|null>(null)
   const [comprador,setComprador] = useState("")
   const [rateioLoading,setRateioLoading] = useState(false)
   const [rateioError,setRateioError] = useState("")
@@ -455,7 +457,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   const supplierForProducts=!buyerMode&&selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
   const supplierKey=supplierForProducts?branch+":"+supplierForProducts.codigo:null
-  const analysisOpen=supplierKey!==null&&supplierKey===supplierAnalysisKey
   const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
     <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
       const value = e.target.value
@@ -546,175 +547,16 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setOrderTab("dados");setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
-  return <fieldset disabled={saving} className="min-w-0 space-y-5">
-    {orderEntry&&allowDecisionTest&&<section aria-label="Teste da decisão automática" className="erp-surface rounded-xl border p-4">
-      <h2 className="font-semibold">Testar aprovação interna</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Exemplos fictícios do BOVICALM, no mesmo motor da decisão. Nenhum teste grava pedido.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("dentro")}>Testar aprovação</button>
-        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("fora")}>Testar reprovação</button>
-      </div>
-      {testResult&&<p className="mt-3 text-sm font-semibold" role="status">{testResult}</p>}
-    </section>}
-    {!orderEntry && <div className="grid gap-3 sm:grid-cols-3">
-      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
-      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens selecionados</p><p className="mt-2 text-2xl font-bold text-white">{chosen.length}</p><p className="mt-1 text-[11px] text-slate-500">Quantidade total: {qtyFmt.format(units)}</p></div>
-      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Valor negociado</p><p className="mt-2 text-2xl font-bold text-cyan-200">{money.format(amount)}</p><p className="mt-1 text-[11px] text-slate-500">Não equivale a verba autorizada</p></div>
-    </div>}
-    <div className="erp-surface rounded-2xl p-5">
-      <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Calculator size={16} className="text-primary"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</h2>
-      {orderEntry ? <div className="mt-3 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {supplierField}{buyerField}
-          <div className="text-xs text-slate-400">Filial · Data · Finalidade
-            <p className="mt-3 text-sm font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {deliveryDaysField}{deliveryDateField}
-          <div className="text-xs text-slate-400">Entrega prevista<p className="mt-3">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
-          <div className="text-xs text-slate-400">Condição aplicada<p className="mt-3">{termos || "—"}</p></div>
-        </div>
-        <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-condicoes"><h3 id="novo-pedido-condicoes" className="text-sm font-semibold text-foreground">Condições comerciais e transporte</h3>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {termsField}{installmentsField}{installmentIntervalField}{discountField}{shippingField}
-            <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3" maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>
-            <label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3" maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
-            {declaredCostField("frete")}
-            <label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label>
-          </div>
-        </section>
-        <section className="border-t border-border pt-4" aria-labelledby="novo-pedido-observacoes"><h3 id="novo-pedido-observacoes" className="text-sm font-semibold text-foreground">Observações e informações fiscais</h3>
-          <p className="mt-2 text-xs text-muted-foreground">Informe os valores da cotação, se houver. Use Outros para impostos não listados. Impostos e frete informados não alteram o total negociado.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-4">{(["ipi","icms","st","outros"] as const).map(declaredCostField)}</div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
-            <label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3 py-2" maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label>
-          </div>
-        </section>
-      </div> : <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        {supplierField}{buyerField}{discountField}{deliveryDaysField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{termsField}{shippingField}{deliveryDateField}
-      </div>}
-      {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
-    </div>
-    {orderEntry ? <>
-      <section className="erp-surface rounded-2xl p-5" aria-labelledby="novo-pedido-adicionar-produto">
-        <h2 id="novo-pedido-adicionar-produto" className="text-sm font-bold text-foreground">Adicionar produto</h2>
-        <div className="mt-4"><PurchaseCatalogAutocomplete initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/></div>
-      </section>
-      {supplierForProducts&&<section className="erp-surface space-y-3 rounded-2xl p-4">
-        <button type="button" aria-expanded={analysisOpen} className="rounded-lg border px-3 py-2 text-sm font-semibold"
-          onClick={()=>setSupplierAnalysisKey(analysisOpen?null:supplierKey)}>{analysisOpen?"Ocultar análise do fornecedor":"Ver análise do fornecedor"} · {supplierForProducts.nome}</button>
-        {analysisOpen&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
-      </section>}
-      <section className="erp-surface overflow-hidden rounded-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
-          <h2 className="text-lg font-bold text-white">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>
-          <div className="text-right" aria-live="polite">
-            <p className="text-xs text-slate-400">Total negociado</p>
-            <p className="text-xl font-bold tabular-nums text-cyan-200">{invalid ? "—" : money.format(amount)}</p>
-          </div>
-        </div>
-        {entries.length === 0 ? <p className="border-t border-white/10 p-5 text-sm text-slate-400">Busque um produto acima para incluir o primeiro item.</p> :
-          <div className="grid xl:grid-cols-[minmax(0,1fr)_13rem]">
-          <div className="overflow-x-auto">
-            <table className="erp-table w-full min-w-[680px] text-left text-xs">
-              <thead><tr>{["Código / Produto", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
-                <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-              <tbody>{entries.map(({p, qty, quote}) => {
-                const code = p.produto_cod
-                return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
-                  <th scope="row" className="p-3">
-                    <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
-                      className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}</button>
-                  </th>
-                  <td className="p-3">{p.marca || "—"}</td>
-                  <td className="p-3"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
-                    value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field w-24 px-2 py-1.5" /></td>
-                  <td className="p-3"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
-                    value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field w-28 px-2 py-1.5" /></td>
-                  <td className="p-3 font-bold tabular-nums text-cyan-200">{quote && qty > 0 ? money.format(quote.total) : "—"}</td>
-                  <td className="p-3"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
-                    className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
-                </tr>
-              })}</tbody>
-            </table>
-          </div>
-          {inspected && <aside className="border-t border-white/10 bg-white/[.025] p-4 xl:border-l xl:border-t-0" aria-label="Consulta do item">
-            <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
-            <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Custo de referência da rede</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Última compra</dt><dd>{itemHistory?.date?.split("-").reverse().join("/") ?? "—"}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
-            </dl>
-            {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
-          </aside>}
-          </div>}
-        {invalid && <p role="alert" className="p-5 text-sm text-amber-200">Revise quantidade e custo dos itens antes de gravar.</p>}
-      </section>
-    </> : <div className="erp-surface overflow-x-auto rounded-2xl">
-      <table className="min-w-[1260px] w-full text-left text-xs">
-        <thead className="bg-[#102036] text-[10px] uppercase text-slate-400"><tr>
-          {["Produto / marca","Subgrupo","Estoque","Ped. pend.","Venda/dia","DDE alvo","Sugestão","Qtde negociada","Últ. custo","Custo negociado","Valor final","Margem"].map(t=><th key={t} className="p-3">{t}</th>)}
-        </tr></thead>
-        <tbody className="divide-y divide-white/10">
-          {entries.map(({p,target,metaSource,sales,stock,pending,suggest,qty,quote,isMerchandise})=><tr key={p.produto_cod} className="transition hover:bg-cyan-400/[.04]">
-            <td className="max-w-64 p-3"><p className="font-bold text-cyan-200">{p.produto_cod}</p><p className="mt-1 font-semibold text-white">{p.descricao||"Sem descrição"}</p><p className="mt-1 text-[11px] text-slate-500">{p.marca||p.fornecedor||"Marca não informada"}</p></td>
-            <td className="max-w-44 p-3"><p className={isMerchandise?"text-slate-200":"text-amber-200"}>{p.grupo_subgrupo||"Sem cadastro"}</p></td>
-            <td className="p-3 tabular-nums">{stock===null?"—":qtyFmt.format(stock)}</td>
-            <td className="p-3 tabular-nums">{pending===null?"—":qtyFmt.format(pending)}</td>
-            <td className="p-3 tabular-nums">{sales===null?"—":qtyFmt.format(sales)}</td>
-            <td className="p-3 tabular-nums">{target??"—"}<p className="mt-1 max-w-28 text-[10px] leading-4 text-slate-500">{metaSource}</p></td>
-            <td className="p-3"><span className="font-semibold text-emerald-300">{suggest??"—"}</span>{suggest!==null&&suggest>0&&<button type="button" onClick={()=>setQuantities(old=>({...old,[p.produto_cod]:String(suggest)}))} className="mt-2 block whitespace-nowrap text-[10px] font-bold text-cyan-300 underline">Usar sugestão</button>}</td>
-            <td className="p-3"><input aria-label={"Quantidade "+p.produto_cod} type="number" min="0" max="100000000" step="1" value={quantities[p.produto_cod]??"0"} onChange={e=>setQuantities(old=>({...old,[p.produto_cod]:e.target.value}))} className="erp-field w-24 px-2 py-1.5"/></td>
-            <td className="p-3 tabular-nums">{num(p.ultimo_custo)===null?"—":money.format(safe(p.ultimo_custo))}</td>
-            <td className="p-3"><input aria-label={"Custo negociado "+p.produto_cod} type="number" min="0" step="0.01" placeholder="Informar" value={costs[p.produto_cod]??(p.ultimo_custo??"")} onChange={e=>setCosts(old=>({...old,[p.produto_cod]:e.target.value}))} className="erp-field w-28 px-2 py-1.5"/></td>
-            <td className="p-3 font-bold tabular-nums text-cyan-100">{quote&&qty>0?money.format(quote.total):"—"}</td>
-            <td className="p-3 tabular-nums">{quote?.margin===null||!quote?"—":new Intl.NumberFormat("pt-BR",{style:"percent",maximumFractionDigits:1}).format(quote.margin)}</td>
-          </tr>)}
-        </tbody>
-      </table>
-      {!products.length&&<div className="p-8 text-center text-sm text-slate-400"><PackageSearch className="mx-auto mb-3 text-cyan-400"/> Nenhum produto encontrado nesta busca.</div>}
-    </div>}
-    {!orderEntry && <section className="erp-surface rounded-2xl p-5 sm:p-6">
-      <h2 className="text-lg font-bold text-white">Pré-ranking de fornecedores</h2>
-      <p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">
-        Prioridade indicativa entre os SKUs desta busca (máximo 40), por quantidade com cobertura real inferior a 30 dias e sugestão baseada no DDE do plano. O valor é quantidade sugerida × último custo cadastrado: não representa cotação concorrente nem autorização de compra ou verba OTB.
-      </p>
-      {supplierPriority.length===0?<p className="mt-4 text-xs text-slate-400">Nenhum fornecedor disponível nesta consulta.</p>:<div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[740px] text-left text-xs">
-          <thead className="border-b border-white/10 text-[10px] uppercase tracking-wide text-slate-400"><tr>
-            {["Fornecedor da base","SKUs","Críticos <30 dias","Quantidade sugerida","Valor referencial","Conferência da fonte"].map(label=><th key={label} className="p-3">{label}</th>)}
-          </tr></thead>
-          <tbody className="divide-y divide-white/10">{supplierPriority.map(row=><tr key={row.supplier??"sem-fornecedor"}>
-            <td className="p-3 font-semibold text-cyan-200">{row.supplier??"Fornecedor não informado"}</td>
-            <td className="p-3 tabular-nums">{row.skuCount}</td>
-            <td className="p-3 font-semibold tabular-nums text-amber-200">{row.urgentCount}</td>
-            <td className="p-3 tabular-nums">{row.suggestedUnits===null?"Sugestão indisponível":qtyFmt.format(row.suggestedUnits)}</td>
-            <td className="p-3 font-bold tabular-nums text-cyan-100">{row.referenceValue===null?"Pendente":money.format(row.referenceValue)}</td>
-            <td className={row.unverifiedCount?"p-3 text-amber-200":"p-3 text-emerald-200"}>{row.unverifiedCount?`${row.unverifiedCount} produto(s) com fonte pendente`:"Fontes conferidas para esta estimativa"}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-    </section>}
-    {!orderEntry&&chosen.length>0&&!invalid&&<SupplierQuoteComparison
-      key={chosen.map(x=>`${x.p.produto_cod}:${x.qty}`).join("|")+"/"+fornecedorProposto}
-      baseSupplier={fornecedorProposto} singleSupplier={singleSupplier}
-      items={chosen.map(x=>({code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
-        quantity:x.qty,unitCost:x.cost,discountPercent:pct}))}/>}
-    {branch==="REDE"&&chosen.length>0&&<div className="erp-surface rounded-2xl p-6">
+
+  const draftsList=drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>
+  const rateioPanel=branch==="REDE"&&chosen.length>0&&<div className="erp-surface rounded-2xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-white">Rateio entre as seis filiais</h2><p className="mt-2 text-xs leading-6 text-slate-400">Conforme Atendimento Fornecedor!AW:BB e AP:AU: prioridade pela necessidade, estoque, pendências e participação nas vendas, com arredondamento cumulativo sem sobras.</p></div><button type="button" onClick={loadRateio} disabled={rateioLoading} className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-100 disabled:opacity-40">{rateioLoading?"Consultando...":"Calcular rateio"}</button></div>
       {rateioError&&<p role="alert" className="mt-3 text-xs text-amber-200">{rateioError}</p>}
       {branchRows.length>0&&<div className="mt-5 overflow-x-auto"><table className="min-w-[720px] w-full text-xs"><thead className="text-left text-[11px] uppercase text-slate-400"><tr>{["SKU","Total","BDS","CG","RIO","CX","PG","AN","Conferência"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y divide-white/10">{allocation.map(a=><tr key={a.code}><td className="p-2 font-bold text-cyan-200">{a.code}</td><td className="p-2">{a.qty}</td>{a.parts? a.parts.map((n,i)=><td key={i} className="p-2">{n}</td>):<td colSpan={6} className="p-2 text-amber-200">Sem fonte suficiente para rateio</td>}<td className="p-2">{a.parts&&a.parts.reduce((x,y)=>x+y,0)===a.qty?"✔ Confere":"Pendente"}</td></tr>)}</tbody></table></div>}
-    </div>}
-    <div className="erp-surface rounded-2xl p-6">
+    </div>
+  const conferencePanel=<div className="erp-surface rounded-2xl p-6">
       <h2 className="flex items-center gap-2 text-lg font-bold text-white"><CircleHelp className="text-cyan-300"/> Conferência do pedido</h2>
       {!chosen.length?<p className="mt-3 text-sm text-slate-400">Informe quantidades na grade para montar a simulação.</p>:<>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -803,14 +645,194 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </div>
         <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs leading-6 text-amber-100"><AlertTriangle size={18} className="shrink-0"/> {orderEntry?"A decisão é interna. Aguarde a liberação expressa do responsável antes de emitir ou enviar ao fornecedor.":"As regras K22–K27 verificam giro, caixa nos vencimentos e saldo da linha. Nenhuma conferência envia dados ao SISCOM."}</div>
       </>}
-      {drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>}
+      {!orderEntry&&draftsList}
       {!orderEntry && <p className="mt-4 flex items-center gap-2 text-[11px] text-slate-500"><CheckCircle2 size={14}/> Consulta limitada, somente Master, nenhuma gravação de pedidos ou alterações no SISCOM · {branch}.</p>}
     </div>
-    {orderEntry && <footer className="erp-surface sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 shadow-lg">
+  const orderTabs=[
+    ["dados","Dados do pedido"],["transporte","Transporte / entrega"],["fiscal","Observações / impostos"],
+    ["conferencia","Conferência"],["rascunhos","Rascunhos"],
+    ...(branch==="REDE" ? [["rateio","Rateio"]] : []),
+    ...(supplierForProducts ? [["fornecedor","Análise do fornecedor"]] : []),
+  ]
+  if(orderEntry)return <fieldset disabled={saving} className="novo-pedido-workbench min-w-0">
+    <section className="erp-surface min-w-0 rounded-lg border" aria-label="Editor do pedido">
+      <div role="tablist" aria-label="Seções do pedido" className="flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b bg-muted/50 px-2 pt-1">
+        {orderTabs.map(([id,label],index)=><button type="button" role="tab" key={id} id={orderTabsId+"-tab-"+id}
+          aria-selected={orderTab===id} aria-controls={orderTabsId+"-panel-"+id} tabIndex={orderTab===id?0:-1}
+          ref={el=>{if(el)tabButtons.current.set(id,el);else tabButtons.current.delete(id)}}
+          onClick={()=>setOrderTab(id)} onKeyDown={e=>{
+            const last=orderTabs.length-1
+            const target=e.key==="Home"?0:e.key==="End"?last:e.key==="ArrowRight"?(index+1)%orderTabs.length:e.key==="ArrowLeft"?(index+last)%orderTabs.length:null
+            if(target!==null){e.preventDefault();const next=orderTabs[target][0];setOrderTab(next);tabButtons.current.get(next)?.focus()}
+          }}
+          data-state={orderTab===id?"active":"inactive"} className="whitespace-nowrap rounded-t-md border border-transparent px-3 py-2 text-xs font-semibold text-muted-foreground data-[state=active]:border-border data-[state=active]:border-b-primary data-[state=active]:bg-background data-[state=active]:text-primary focus-visible:outline-2 focus-visible:outline-primary">{label}</button>)}
+      </div>
+      <div role="tabpanel" hidden={orderTab!=="dados"} id={orderTabsId+"-panel-dados"} aria-labelledby={orderTabsId+"-tab-dados"} className="novo-pedido-tab outline-offset-[-2px]">
+        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="sm:col-span-2">{supplierField}</div>
+          <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
+          <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
+          {discountField}
+          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p></div>
+          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
+        </div>
+      </div>
+      <div role="tabpanel" hidden={orderTab!=="transporte"} id={orderTabsId+"-panel-transporte"} aria-labelledby={orderTabsId+"-tab-transporte"} className="novo-pedido-tab">
+        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{shippingField}<label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3"  maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>{declaredCostField("frete")}{deliveryDaysField}
+          <div className="sm:col-span-2"><label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3"  maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label></div>{deliveryDateField}
+          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs"><p>Entrega prevista</p><p className="font-semibold">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
+        </div>
+      </div>
+      <div role="tabpanel" hidden={orderTab!=="fiscal"} id={orderTabsId+"-panel-fiscal"} aria-labelledby={orderTabsId+"-tab-fiscal"} className="novo-pedido-tab">
+        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{(["ipi","icms","st","outros"] as const).map(declaredCostField)}</div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label><label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label></div>
+        <p className="mt-1 text-xs text-muted-foreground">Informe valores da cotação, se houver. Impostos e frete informados não alteram o total negociado.</p>
+      </div>
+      <div role="tabpanel" hidden={orderTab!=="conferencia"} id={orderTabsId+"-panel-conferencia"} aria-labelledby={orderTabsId+"-tab-conferencia"} className="novo-pedido-tab">
+    {orderEntry&&allowDecisionTest&&<section aria-label="Teste da decisão automática" className="erp-surface rounded-xl border p-4">
+      <h2 className="font-semibold">Testar aprovação interna</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Exemplos fictícios do BOVICALM, no mesmo motor da decisão. Nenhum teste grava pedido.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("dentro")}>Testar aprovação</button>
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm font-semibold" onClick={()=>void runInternalTest("fora")}>Testar reprovação</button>
+      </div>
+      {testResult&&<p className="mt-3 text-sm font-semibold" role="status">{testResult}</p>}
+    </section>}
+
+        {conferencePanel}
+      </div>
+      <div role="tabpanel" hidden={orderTab!=="rascunhos"} id={orderTabsId+"-panel-rascunhos"} aria-labelledby={orderTabsId+"-tab-rascunhos"} className="novo-pedido-tab">{draftsList||<p className="text-xs text-muted-foreground">Nenhum rascunho salvo nesta filial.</p>}</div>
+      {branch==="REDE"&&<div role="tabpanel" hidden={orderTab!=="rateio"} id={orderTabsId+"-panel-rateio"} aria-labelledby={orderTabsId+"-tab-rateio"} className="novo-pedido-tab">{rateioPanel||<p className="text-xs text-muted-foreground">Adicione itens com quantidade para calcular o rateio.</p>}</div>}
+      {supplierForProducts&&<div role="tabpanel" hidden={orderTab!=="fornecedor"} id={orderTabsId+"-panel-fornecedor"} aria-labelledby={orderTabsId+"-tab-fornecedor"} className="novo-pedido-tab">
+        {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
+      </div>}
+    </section>
+    <section className="erp-surface relative z-10 rounded-lg border px-3 py-2" aria-labelledby="novo-pedido-adicionar-produto">
+      <h2 id="novo-pedido-adicionar-produto" className="sr-only">Adicionar produto</h2>
+      <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>
+    </section>
+      <section className="erp-surface novo-pedido-items flex min-h-0 flex-col overflow-hidden rounded-lg border" aria-label="Grade do pedido">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+          <h2 className="text-sm font-bold text-foreground">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>
+          <div className="text-right" aria-live="polite">
+            <p className="text-xs text-slate-400">Total negociado</p>
+            <p className="text-sm font-bold tabular-nums text-primary">{invalid ? "—" : money.format(amount)}</p>
+          </div>
+        </div>
+        {entries.length === 0 ? <p className="p-3 text-sm text-slate-400">Busque um produto acima para incluir o primeiro item.</p> :
+          <div className="novo-pedido-item-body grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_13rem]">
+          <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
+            <table className="erp-table w-full min-w-[680px] text-left text-xs">
+              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Produto", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
+                <th key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
+              <tbody>{entries.map(({p, qty, quote}) => {
+                const code = p.produto_cod
+                return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
+                  <th scope="row" className="px-2 py-1.5">
+                    <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
+                      className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}</button>
+                  </th>
+                  <td className="px-2 py-1.5">{p.marca || "—"}</td>
+                  <td className="px-2 py-1.5"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
+                    value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" /></td>
+                  <td className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
+                    value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-24 px-2" /></td>
+                  <td className="p-3 font-bold tabular-nums text-cyan-200">{quote && qty > 0 ? money.format(quote.total) : "—"}</td>
+                  <td className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
+                    className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
+          {inspected && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
+            <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
+            <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
+            <dl className="mt-2 space-y-1.5 text-xs">
+              <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Custo de referência da rede</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Última compra</dt><dd>{itemHistory?.date?.split("-").reverse().join("/") ?? "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
+            </dl>
+            {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
+          </aside>}
+          </div>}
+        {invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
+      </section>
+    <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
-      <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
+      <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
-    </footer>}
+    </footer>
+  </fieldset>
+  return <fieldset disabled={saving} className="min-w-0 space-y-5">
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens encontrados</p><p className="mt-2 text-2xl font-bold text-cyan-200">{products.length}</p><p className="mt-1 text-[11px] text-slate-500">Limite de consulta: 40 produtos</p></div>
+      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Itens selecionados</p><p className="mt-2 text-2xl font-bold text-white">{chosen.length}</p><p className="mt-1 text-[11px] text-slate-500">Quantidade total: {qtyFmt.format(units)}</p></div>
+      <div className="erp-surface rounded-2xl p-5"><p className="text-xs text-slate-400">Valor negociado</p><p className="mt-2 text-2xl font-bold text-cyan-200">{money.format(amount)}</p><p className="mt-1 text-[11px] text-slate-500">Não equivale a verba autorizada</p></div>
+    </div>
+    <div className="erp-surface rounded-2xl p-5">
+      <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Calculator size={16} className="text-primary"/> {orderEntry ? "Dados comerciais e entrega" : "Premissas da simulação"}</h2>
+<div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {supplierField}{buyerField}{discountField}{deliveryDaysField}{installmentsField}{firstInstallmentField}{installmentIntervalField}{termsField}{shippingField}{deliveryDateField}
+      </div>
+      {!orderEntry && <p className="mt-3 text-[11px] leading-5 text-slate-400">Metas por subgrupo vêm do Plano de Estoque; a versão 2.3.14 prevalece dentro de suas competências. Nos demais produtos, o DDE observado do Supabase converge gradualmente para a meta da linha (45/60/60/50), com os fatores da planilha. Quando não há fonte validada, a sugestão permanece indisponível. Nenhum valor autoriza pedidos. Os saldos da caixa e da OTB permanecem independentes.</p>}
+    </div>
+    <div className="erp-surface overflow-x-auto rounded-2xl">
+      <table className="min-w-[1260px] w-full text-left text-xs">
+        <thead className="bg-[#102036] text-[10px] uppercase text-slate-400"><tr>
+          {["Produto / marca","Subgrupo","Estoque","Ped. pend.","Venda/dia","DDE alvo","Sugestão","Qtde negociada","Últ. custo","Custo negociado","Valor final","Margem"].map(t=><th key={t} className="p-3">{t}</th>)}
+        </tr></thead>
+        <tbody className="divide-y divide-white/10">
+          {entries.map(({p,target,metaSource,sales,stock,pending,suggest,qty,quote,isMerchandise})=><tr key={p.produto_cod} className="transition hover:bg-cyan-400/[.04]">
+            <td className="max-w-64 p-3"><p className="font-bold text-cyan-200">{p.produto_cod}</p><p className="mt-1 font-semibold text-white">{p.descricao||"Sem descrição"}</p><p className="mt-1 text-[11px] text-slate-500">{p.marca||p.fornecedor||"Marca não informada"}</p></td>
+            <td className="max-w-44 p-3"><p className={isMerchandise?"text-slate-200":"text-amber-200"}>{p.grupo_subgrupo||"Sem cadastro"}</p></td>
+            <td className="p-3 tabular-nums">{stock===null?"—":qtyFmt.format(stock)}</td>
+            <td className="p-3 tabular-nums">{pending===null?"—":qtyFmt.format(pending)}</td>
+            <td className="p-3 tabular-nums">{sales===null?"—":qtyFmt.format(sales)}</td>
+            <td className="p-3 tabular-nums">{target??"—"}<p className="mt-1 max-w-28 text-[10px] leading-4 text-slate-500">{metaSource}</p></td>
+            <td className="p-3"><span className="font-semibold text-emerald-300">{suggest??"—"}</span>{suggest!==null&&suggest>0&&<button type="button" onClick={()=>setQuantities(old=>({...old,[p.produto_cod]:String(suggest)}))} className="mt-2 block whitespace-nowrap text-[10px] font-bold text-cyan-300 underline">Usar sugestão</button>}</td>
+            <td className="p-3"><input aria-label={"Quantidade "+p.produto_cod} type="number" min="0" max="100000000" step="1" value={quantities[p.produto_cod]??"0"} onChange={e=>setQuantities(old=>({...old,[p.produto_cod]:e.target.value}))} className="erp-field w-24 px-2 py-1.5"/></td>
+            <td className="p-3 tabular-nums">{num(p.ultimo_custo)===null?"—":money.format(safe(p.ultimo_custo))}</td>
+            <td className="p-3"><input aria-label={"Custo negociado "+p.produto_cod} type="number" min="0" step="0.01" placeholder="Informar" value={costs[p.produto_cod]??(p.ultimo_custo??"")} onChange={e=>setCosts(old=>({...old,[p.produto_cod]:e.target.value}))} className="erp-field w-28 px-2 py-1.5"/></td>
+            <td className="p-3 font-bold tabular-nums text-cyan-100">{quote&&qty>0?money.format(quote.total):"—"}</td>
+            <td className="p-3 tabular-nums">{quote?.margin===null||!quote?"—":new Intl.NumberFormat("pt-BR",{style:"percent",maximumFractionDigits:1}).format(quote.margin)}</td>
+          </tr>)}
+        </tbody>
+      </table>
+      {!products.length&&<div className="p-8 text-center text-sm text-slate-400"><PackageSearch className="mx-auto mb-3 text-cyan-400"/> Nenhum produto encontrado nesta busca.</div>}
+    </div>
+    {!orderEntry && <section className="erp-surface rounded-2xl p-5 sm:p-6">
+      <h2 className="text-lg font-bold text-white">Pré-ranking de fornecedores</h2>
+      <p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">
+        Prioridade indicativa entre os SKUs desta busca (máximo 40), por quantidade com cobertura real inferior a 30 dias e sugestão baseada no DDE do plano. O valor é quantidade sugerida × último custo cadastrado: não representa cotação concorrente nem autorização de compra ou verba OTB.
+      </p>
+      {supplierPriority.length===0?<p className="mt-4 text-xs text-slate-400">Nenhum fornecedor disponível nesta consulta.</p>:<div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[740px] text-left text-xs">
+          <thead className="border-b border-white/10 text-[10px] uppercase tracking-wide text-slate-400"><tr>
+            {["Fornecedor da base","SKUs","Críticos <30 dias","Quantidade sugerida","Valor referencial","Conferência da fonte"].map(label=><th key={label} className="p-3">{label}</th>)}
+          </tr></thead>
+          <tbody className="divide-y divide-white/10">{supplierPriority.map(row=><tr key={row.supplier??"sem-fornecedor"}>
+            <td className="p-3 font-semibold text-cyan-200">{row.supplier??"Fornecedor não informado"}</td>
+            <td className="p-3 tabular-nums">{row.skuCount}</td>
+            <td className="p-3 font-semibold tabular-nums text-amber-200">{row.urgentCount}</td>
+            <td className="p-3 tabular-nums">{row.suggestedUnits===null?"Sugestão indisponível":qtyFmt.format(row.suggestedUnits)}</td>
+            <td className="p-3 font-bold tabular-nums text-cyan-100">{row.referenceValue===null?"Pendente":money.format(row.referenceValue)}</td>
+            <td className={row.unverifiedCount?"p-3 text-amber-200":"p-3 text-emerald-200"}>{row.unverifiedCount?`${row.unverifiedCount} produto(s) com fonte pendente`:"Fontes conferidas para esta estimativa"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </section>}
+    {!orderEntry&&chosen.length>0&&!invalid&&<SupplierQuoteComparison
+      key={chosen.map(x=>`${x.p.produto_cod}:${x.qty}`).join("|")+"/"+fornecedorProposto}
+      baseSupplier={fornecedorProposto} singleSupplier={singleSupplier}
+      items={chosen.map(x=>({code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
+        quantity:x.qty,unitCost:x.cost,discountPercent:pct}))}/>}
+
+    {rateioPanel}
+    {conferencePanel}
   </fieldset>
 }

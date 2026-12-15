@@ -55,7 +55,7 @@ async function AuthenticatedWorkspace({ children }: { children: React.ReactNode 
   const {data:raw,error:accessError}=await supabase.rpc("erp_acesso_estado")
   if(accessError||!raw)return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-bold">Acesso não liberado</h1><p className="my-4 text-sm">Confirme seu e-mail ou consulte o administrador. Não foi possível validar sua autorização.</p><ComprasSair/></main>
   const state=raw as AccessState
-  if(state.master)return <ShellLayout allowUserAdmin={state.admin_usuarios===true} purchaseManagement={userCanManagePurchases(user,state)}>{children}</ShellLayout>
+  if(state.master)return <ShellLayout purchaseReview allowUserAdmin={state.admin_usuarios===true} purchaseManagement={userCanManagePurchases(user,state)}>{children}</ShellLayout>
   if(isPilotBuyer(raw))return <ShellLayout purchaseOnly>{children}</ShellLayout>
  const scope=state.solicitacao
   if(scope?.status!=="aprovado"||(!state.catalogo.diretoria&&!state.catalogo.lojas.length&&!state.catalogo.linhas.length))return <RequestAccess state={state}/>

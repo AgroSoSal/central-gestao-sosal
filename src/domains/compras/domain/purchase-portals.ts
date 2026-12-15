@@ -1,6 +1,8 @@
 import { DIRECT_REVIEW_PATH } from "./direct-sales-review"
 import { BRANCH_REQUESTS_PATH } from "./branch-requests"
 
+export const PURCHASE_REVIEW_QUEUE = "/compras/pedidos-web/gerenciar"
+
 export const purchasePortals = {
  comprador:{title:"Portal do Comprador",description:"Planejar reposição, negociar, registrar pedidos e acompanhar entregas.",links:[
   ["Meu painel","/compras/portal/comprador","Atalhos para consultar a reposição, montar pedidos e acompanhar entregas."],
@@ -13,7 +15,7 @@ export const purchasePortals = {
   ["Follow-up de compras","/compras/comprador/entregas","Atualizar previsões, acompanhar recebimentos e fornecedores."]
  ]},
  operador:{title:"Portal do Operador SISCOM",description:"Conferir e lançar pedidos manualmente.",links:[
-  ["Fila para revisão e vínculo","/compras/pedidos-web/gerenciar","Conferir autorização e registrar o vínculo após importação SISCOM."],
+  ["Fila para revisão e vínculo",PURCHASE_REVIEW_QUEUE,"Conferir autorização e registrar o vínculo após importação SISCOM."],
   ["Histórico de pedidos web","/compras/pedidos-web","Consultar fichas, situações e vínculos."],
   ["Recebimentos / NFs","/compras/recebimentos","Consultar notas de entrada."]
  ]},
@@ -52,3 +54,14 @@ export const PURCHASE_ENTRY="/compras/portal/comprador"
 export const PURCHASE_ADMIN="/compras/portal/administracao"
 
 export const PURCHASE_MANAGEMENT="/compras/portal/gerencial"
+
+
+type PurchaseCommandLink=readonly [label:string,href:string,description:string]
+
+export function getPurchaseCommandLinks({reviewAccess,purchaseOnly}:{reviewAccess:boolean;purchaseOnly:boolean}):readonly PurchaseCommandLink[]{
+ const buyerLinks=purchasePortals.comprador.links
+ if(!reviewAccess||purchaseOnly)return buyerLinks
+ return buyerLinks.flatMap<PurchaseCommandLink>(link=>link[1]==="/compras/comprador/pedidos"
+  ?[link,["Revisão de pedidos",PURCHASE_REVIEW_QUEUE,"Abrir os pedidos que aguardam revisão"]]
+  :[link])
+}

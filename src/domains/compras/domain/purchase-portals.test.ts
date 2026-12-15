@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest"
-import { isBuyerPreviewPath,isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "./purchase-portals"
+import { getPurchaseCommandLinks,isBuyerPreviewPath,isPurchasePortal,purchasePortals,PURCHASE_ENTRY,PURCHASE_ADMIN } from "./purchase-portals"
 
 describe("áreas de trabalho de compras",()=>{
  it("coloca Sugestões da gerência logo depois de Necessidade de compras",()=>{
@@ -33,5 +33,22 @@ describe("entrada oficial de compras",()=>{
   expect(purchasePortals.comprador.links.some(([,href])=>String(href)===PURCHASE_ADMIN)).toBe(false)
   expect(isBuyerPreviewPath(PURCHASE_ADMIN)).toBe(false)
   expect(purchasePortals.gerencial.links.some(([,href])=>String(href)==="/compras/consulta-siscom")).toBe(true)
+ })
+})
+
+describe("atalho de revisão de pedidos",()=>{
+ const queue="/compras/pedidos-web/gerenciar"
+ it("mostra a fila entre Pedidos web e Follow-up para Master e Diretoria",()=>{
+  const links=getPurchaseCommandLinks({reviewAccess:true,purchaseOnly:false})
+  const pos=links.findIndex(([,href])=>href===queue)
+  expect(links[pos-1]?.[0]).toBe("Pedidos web")
+  expect(links[pos]?.[0]).toBe("Revisão de pedidos")
+  expect(links[pos+1]?.[0]).toBe("Follow-up de compras")
+ })
+ it("preserva a barra do Comprador sem expor a fila",()=>{
+  expect(getPurchaseCommandLinks({reviewAccess:false,purchaseOnly:true})).toEqual(purchasePortals.comprador.links)
+  expect(getPurchaseCommandLinks({reviewAccess:true,purchaseOnly:true})).toEqual(purchasePortals.comprador.links)
+  expect(getPurchaseCommandLinks({reviewAccess:false,purchaseOnly:false})).toEqual(purchasePortals.comprador.links)
+  expect(isBuyerPreviewPath(queue)).toBe(false)
  })
 })

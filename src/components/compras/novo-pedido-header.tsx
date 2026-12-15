@@ -5,10 +5,11 @@ import { PurchaseQueryForm } from "@/components/compras/purchase-loading"
 
 type Props = {
   branch: string
+  hasBatch?: boolean
   branches: readonly { code: string; name: string }[]
 }
 
-export function NovoPedidoHeader({ branch, branches }: Props) {
+export function NovoPedidoHeader({ branch, branches, hasBatch=false }: Props) {
   const [selected, setSelected] = useState(branch)
   return (
     <header className="erp-surface flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border px-3 py-2">
@@ -21,7 +22,7 @@ export function NovoPedidoHeader({ branch, branches }: Props) {
       </div>
       <PurchaseQueryForm action="/compras/novo-pedido" className="flex flex-wrap items-end gap-2">
         <label className="text-xs font-semibold">
-          Filial do pedido
+          {hasBatch?"Filial do pedido individual":"Filial do pedido"}
           <select name="filial" value={selected} onChange={(event) => setSelected(event.target.value)} aria-describedby="novo-pedido-filial-aviso"
             className="erp-field mt-0.5 block !h-8 w-full rounded-md px-2 sm:min-w-40">
             {branches.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}

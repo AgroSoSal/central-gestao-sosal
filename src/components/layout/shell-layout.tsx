@@ -57,21 +57,21 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
             <div className="flex flex-wrap items-center justify-end gap-2">{!purchaseOnly&&<><Link href="/" title="Voltar à Central de Gestão" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Home size={15}/> Central</Link><Link href={PURCHASE_ADMIN} title="Administração de compras · Master" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Settings size={15}/> Administração</Link></>}<ComprasSair/></div>
           </div>
           <div className="border-t border-border/70 pb-3 pt-2.5">
-            <nav aria-label="Comandos de compras" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
+            <nav aria-label="Comandos de compras" className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
               {purchasePortals.comprador.links.map(([label,href,description])=>{
                 const Icon=buyerCommandIcons[href] ?? FileText
                 const destination=href===PURCHASE_ENTRY && purchaseManagement?PURCHASE_MANAGEMENT:href
                 const active=pathname===destination||pathname.startsWith(destination+"/")
                 const primaryAction=href==="/compras/novo-pedido"
                 return <Link key={href} href={destination} title={href===PURCHASE_ENTRY&&purchaseManagement?"Verba, saldo e projeções de compras":description} aria-current={active?"page":undefined}
-                  className={cn("group relative flex min-h-[76px] min-w-[126px] flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:min-w-[148px]",
+                  className={cn("group relative flex min-h-[64px] min-w-0 max-w-full flex-1 basis-28 flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:basis-32",
                     active?"border-primary bg-primary text-primary-foreground shadow-sm":"border-transparent text-foreground hover:border-border hover:bg-background hover:shadow-sm",
                     !active&&primaryAction&&"border-primary/20 bg-primary/[.045]")}>
                   <span className={cn("relative flex size-9 items-center justify-center rounded-lg transition-transform motion-safe:group-hover:-translate-y-0.5",active?"bg-white/15 text-primary-foreground":"bg-primary/10 text-primary")}>
                     <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
                     {primaryAction&&<span className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full ring-2",active?"bg-primary-foreground text-primary ring-primary":"bg-primary text-primary-foreground ring-background")}><Plus size={11} strokeWidth={2.5} aria-hidden="true"/></span>}
                   </span>
-                  <span className="whitespace-nowrap text-[11px] font-semibold leading-4 sm:text-xs">{label}</span><PurchaseLinkStatus/>
+                  <span className="min-w-0 text-wrap break-words text-[11px] font-semibold leading-4 sm:text-xs">{label}</span><PurchaseLinkStatus/>
                 </Link>
               })}
             </nav>

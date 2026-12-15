@@ -2,7 +2,7 @@
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -21,7 +21,8 @@ import { resolveOrderSupplier, resolveSupplier } from "@/domains/compras/domain/
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, isPurchaseOrderItem, purchaseCatalogExpenseKind, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
-import { decideNewPurchaseOrder,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
+import { decideNewPurchaseOrder,submitPurchaseBatch,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
+import { buildPurchaseBranchBatch, purchaseBatchLineCents } from "@/domains/compras/domain/purchase-branch-batch"
 import { internalOrderLabels,internalReasonLabels } from "@/domains/compras/domain/internal-order-decision"
 import { fetchRemoteManualInputs } from "@/app/compras/entradas-manuais/actions"
 
@@ -38,7 +39,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; initialCatalogQuery?: string; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
+  batchBranches?:readonly {code:string;name:string}[]; ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; initialCatalogQuery?: string; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -59,13 +60,21 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],batchBranches=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
   const [orderTab,setOrderTab] = useState("dados")
   const orderTabsId = useId()
   const tabButtons = useRef(new Map<string, HTMLButtonElement>())
   const [saving,setSaving] = useState(false)
   const inFlight=useRef(false)
+  const [batchSelected,setBatchSelected]=useState<string[]>([])
+  const [batchQty,setBatchQty]=useState<Record<string,Record<string,string>>>({})
+  const [batchEditor,setBatchEditor]=useState<string|null>(null)
+  const [batchReview,setBatchReview]=useState(false)
+  const [batchSaved,setBatchSaved]=useState<{branch:string;id:number}[]>([])
+  const batchPending=useRef<{payload:string;ids:Record<string,string>}|null>(null)
+  const canUseBatch=orderEntry&&batchBranches.length>=2
+  const batchActive=canUseBatch&&batchSelected.length>0
   const operationRequest=useRef<{key:string;payload:string}|null>(null)
   const [notice,setNotice] = useState("")
   const [savedOrder,setSavedOrder]=useState<Extract<Awaited<ReturnType<typeof decideNewPurchaseOrder>>,{ok:true}>|null>(null)
@@ -134,6 +143,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   function addProduct(product: AttendanceProduct) {
     if (!isPurchaseOrderItem(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
     setInspectedCode(product.produto_cod)
+    if(batchActive)setBatchEditor(product.produto_cod)
     requestAnimationFrame(() => {
       const field = qtyInputs.current.get(product.produto_cod)
       field?.focus()
@@ -151,6 +161,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
 
   function removeProduct(code: string) {
     setSelectedProducts(previous => previous.filter(row => row.product.produto_cod !== code))
+    setBatchQty(previous=>Object.fromEntries(Object.entries(previous).filter(([key])=>key!==code)))
+    setBatchEditor(previous=>previous===code?null:previous)
     setQuantities(previous => ({ ...previous, [code]: "0" }))
     setCosts(previous => {
       const next = { ...previous }
@@ -352,7 +364,56 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     try { await navigator.clipboard.writeText(texto);setNotice("Texto copiado. Rascunho: confira a autorização antes de enviar.") }
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
+  const batchPlan=buildPurchaseBranchBatch(batchSelected,entries.map(e=>({code:e.p.produto_cod,unitCost:e.cost,quantities:batchQty[e.p.produto_cod]??{}})),pct)
+  const batchHasExtras=address.trim()!==""||!parsedDeclaredCosts.ok||
+    (parsedDeclaredCosts.ok&&Object.values(parsedDeclaredCosts.costs).some(v=>v!==0))
+  const batchForecast=batchPlan.ok&&prazoValido&&chegadaEstimada?forecastPurchasePayments({
+    orderDate:baseDate,paymentTerms:termos,pendingQuantity:batchPlan.orders.reduce((n,o)=>n+o.items.reduce((a,b)=>a+b.qty,0),0),
+    pendingValue:batchPlan.total,decision:"Aprovado",followUpArrival:chegadaEstimada,baseDate,
+  }):null
+  const batchCanSubmit=batchPlan.ok&&!!selectedSupplier&&!!chegadaEstimada&&prazoValido&&batchForecast?.status==="projetado"&&!batchHasExtras&&!testMode
+  function toggleBatchBranch(code:string) {
+    if(batchPending.current){setNotice("Confira a tentativa anterior antes de alterar as filiais.");return}
+    if(batchSelected.includes(code))setBatchQty(prev=>Object.fromEntries(Object.entries(prev).map(([item,byBranch])=>[item,Object.fromEntries(Object.entries(byBranch).filter(([b])=>b!==code))])))
+    setBatchSelected(prev=>prev.includes(code)?prev.filter(b=>b!==code):[...prev,code])
+    setBatchReview(false)
+    if(orderTab==="rateio")setOrderTab("dados")
+    setNotice("")
+  }
+  async function sendBatch() {
+    if(!batchCanSubmit||!batchPlan.ok||!selectedSupplier||!batchReview||batchSaved.length||inFlight.current||operationRequest.current)return
+    const drafts=batchPlan.orders.map(order=>{
+      const purchaseLines=order.items.map(line=>({line,entry:entries.find(x=>x.p.produto_cod===line.code)!}))
+      const exp=purchaseLines.some(({entry})=>purchaseCatalogExpenseKind(entry.p)!==null)
+      const finalidade=exp?(purchaseLines.some(({entry})=>entry.isMerchandise)?"Misto":"Despesa"):"Estoque"
+      return {branch:order.branch,notes:notes.trim()||null,items:purchaseLines.map(({line,entry},index)=>({
+        ...(index===0?{cabecalho_web:{data_pedido:baseDate,finalidade,fornecedor_codigo:selectedSupplier.codigo,
+         transportadora:carrier,endereco_entrega:"",informacoes_fiscais:taxNotes,parcelas:effectiveInstallments,
+         primeira:installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),intervalo:installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays),
+         condicao_digitada:paymentTerms,data_entrega_digitada:deliveryDate}}:{}),
+        produto_codigo:line.code,quantidade:line.qty,custo_unitario:entry.cost,desconto_percentual:pct,
+        descricao:entry.p.descricao?.slice(0,180)??null,marca:entry.p.marca?.slice(0,100)??null,
+        fornecedor:selectedSupplier.nome.slice(0,150),comprador:(comprador.trim()||compradorProposto).slice(0,120),
+        frete,condicao_pagamento:termos.slice(0,120),prazo_entrega_dias:Number(prazoEntrega),chegada_prevista:chegadaEstimada,
+        rateio_filiais:null,
+      }))}
+    })
+    const payload=JSON.stringify(drafts)
+    if(batchPending.current&&batchPending.current.payload!==payload){
+      setNotice("Uma tentativa anterior pode ter sido registrada. Confira Pedidos web; não reenvie com outros dados.");return
+    }
+    batchPending.current??={payload,ids:Object.fromEntries(drafts.map(d=>[d.branch,crypto.randomUUID()]))}
+    const ids=batchPending.current.ids
+    inFlight.current=true;setSaving(true);setNotice("")
+    try{
+      const result=await submitPurchaseBatch(drafts.map(d=>({...d,request:ids[d.branch]})),buyerMode)
+      if(!result.ok){if(!result.retry)batchPending.current=null;setNotice(result.message);return}
+      setBatchSaved(result.orders);setBatchReview(false)
+    }catch{setNotice("Não foi possível confirmar o lote. Tente novamente sem alterar os dados.")}
+    finally{inFlight.current=false;setSaving(false)}
+  }
   async function saveDraft(operational=false) {
+    if(batchActive||batchPending.current)return
     if(expenseNeedsBranch){setNotice("Selecione a filial para registrar serviços ou materiais de despesa.");return}
     if (!orderEntry || savedOrder!==null || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
     if(!parsedDeclaredCosts.ok){setNotice("Confira o valor em "+declaredCostLabels[parsedDeclaredCosts.field]+".");return}
@@ -655,9 +716,15 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const orderTabs=[
     ["dados","Dados do pedido"],["transporte","Transporte / entrega"],["fiscal","Observações / impostos"],
     ["conferencia","Conferência"],["rascunhos","Rascunhos"],
-    ...(branch==="REDE" ? [["rateio","Rateio"]] : []),
+    ...(branch==="REDE"&&!batchActive ? [["rateio","Rateio"]] : []),
     ...(supplierForProducts ? [["fornecedor","Análise do fornecedor"]] : []),
   ]
+  if(orderEntry&&batchSaved.length)return <section className="erp-surface rounded-lg border p-5 text-foreground" aria-label="Pedidos enviados">
+    <h2 className="text-lg font-bold">{batchSaved.length} pedidos enviados para revisão do Master</h2>
+    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{batchSaved.map(o=><li key={o.id} className="rounded-md border p-3"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong><p className="text-sm">Pedido web #{o.id}</p></li>)}</ul>
+    <p className="mt-3 text-xs text-muted-foreground">Nenhum pedido foi lançado no SISCOM.</p>
+    <Link href={buyerMode?"/compras/comprador/pedidos":"/compras/pedidos-web"} className="mt-3 inline-block font-semibold underline">Ver pedidos web</Link>
+  </section>
   if(orderEntry)return <fieldset disabled={saving} className="novo-pedido-workbench min-w-0">
     <section className="erp-surface novo-pedido-editor min-w-0 rounded-lg border" aria-label="Editor do pedido">
       <div role="tablist" aria-label="Seções do pedido" className="novo-pedido-tabs flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b px-2">
@@ -677,7 +744,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
           <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
           {discountField}
-          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · {purpose}</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · {batchActive?"Por filial":purpose}</p></div>
           <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
         </div>
       </div>
@@ -703,15 +770,15 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       {testResult&&<p className="mt-3 text-sm font-semibold" role="status">{testResult}</p>}
     </section>}
 
-        {conferencePanel}
+        {batchActive?<p className="p-2 text-xs text-muted-foreground">Confira o total de cada pedido no painel de filiais. A análise individual é feita depois do envio para revisão.</p>:conferencePanel}
       </div>
       <div role="tabpanel" hidden={orderTab!=="rascunhos"} id={orderTabsId+"-panel-rascunhos"} aria-labelledby={orderTabsId+"-tab-rascunhos"} className="novo-pedido-tab">{draftsList||<p className="text-xs text-muted-foreground">Nenhum rascunho salvo nesta filial.</p>}</div>
-      {branch==="REDE"&&<div role="tabpanel" hidden={orderTab!=="rateio"} id={orderTabsId+"-panel-rateio"} aria-labelledby={orderTabsId+"-tab-rateio"} className="novo-pedido-tab">{rateioPanel||<p className="text-xs text-muted-foreground">Adicione itens com quantidade para calcular o rateio.</p>}</div>}
+      {branch==="REDE"&&!batchActive&&<div role="tabpanel" hidden={orderTab!=="rateio"} id={orderTabsId+"-panel-rateio"} aria-labelledby={orderTabsId+"-tab-rateio"} className="novo-pedido-tab">{rateioPanel||<p className="text-xs text-muted-foreground">Adicione itens com quantidade para calcular o rateio.</p>}</div>}
       {supplierForProducts&&<div role="tabpanel" hidden={orderTab!=="fornecedor"} id={orderTabsId+"-panel-fornecedor"} aria-labelledby={orderTabsId+"-tab-fornecedor"} className="novo-pedido-tab">
         {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
       </div>}
     </section>
-    <div className="novo-pedido-order-grid">
+    <div className={"novo-pedido-order-grid"+(canUseBatch?" novo-pedido-grid-with-branches":"")}>
     <section className="erp-surface novo-pedido-product-bar min-w-0 rounded-lg border" aria-labelledby="novo-pedido-adicionar-produto">
       <h2 id="novo-pedido-adicionar-produto" className="novo-pedido-catalog-heading text-sm font-bold">Catálogo de produtos</h2>
       <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>
@@ -721,14 +788,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <h2 className="text-sm font-bold text-foreground">Itens do pedido <span className="novo-pedido-count ml-2">{entries.length}</span></h2>
           <div className="text-right" aria-live="polite">
             <p className="text-xs text-slate-400">Total negociado</p>
-            <p className="text-sm font-bold tabular-nums text-primary">{invalid ? "—" : money.format(amount)}</p>
+            <p className="text-sm font-bold tabular-nums text-primary">{batchActive?(batchPlan.ok?money.format(batchPlan.total):"—"):(invalid?"—":money.format(amount))}</p>
           </div>
         </div>
-        <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected ? "lg:grid-cols-[minmax(0,1fr)_13rem]" : "grid-cols-1"}`}>
+        <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected&&!canUseBatch ? "lg:grid-cols-[minmax(0,1fr)_13rem]" : "grid-cols-1"}`}>
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
             <table className="erp-table w-full min-w-[680px] text-left text-xs">
               <colgroup><col/><col className="novo-pedido-col-brand"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
-              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Item", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
+              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Item", "Marca", batchActive?"Filiais / Qtde.":"Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
                 <th key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
               <tbody>{entries.length===0&&<tr className="novo-pedido-empty-row"><td colSpan={6}>
                 <div className="novo-pedido-empty">
@@ -737,24 +804,35 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                 </div>
               </td></tr>}{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
-                return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
+                const batchLineTotal=batchPlan.ok?batchPlan.orders.reduce((sum,o)=>{
+                  const allocated=o.items.find(i=>i.code===code)
+                  return sum+(allocated?purchaseBatchLineCents(allocated.qty,num(costs[code]??p.ultimo_custo)??0,pct):0)
+                },0)/100:null
+                const place=batchSelected.map(b=>[b,Number(batchQty[code]?.[b]??0)] as const).filter(([,v])=>v>0)
+                return <Fragment key={code}><tr onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
                   <th scope="row" className="px-2 py-1.5">
                     <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
                       className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}{purchaseCatalogExpenseKind(p)&&<span className="ml-2 whitespace-nowrap text-[10px] font-semibold text-primary">{purchaseCatalogExpenseKind(p)}</span>}</button>
                   </th>
                   <td className="px-2 py-1.5">{p.marca || "—"}</td>
-                  <td className="px-2 py-1.5"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
-                    value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" /></td>
+                  <td className="px-2 py-1.5">{batchActive?<button type="button" aria-expanded={batchEditor===code} aria-label={"Editar filiais de "+code}
+                    className="novo-pedido-batch-count rounded-md border px-2 py-1 text-left text-xs font-semibold" onClick={()=>setBatchEditor(previous=>previous===code?null:code)}>{place.length?place.map(([b,v],index)=><span className="inline-block whitespace-nowrap" key={b}>{index>0?" · ":""}{b} {v}</span>):"Definir"} ▾</button>:<input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
+                    value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" />}</td>
                   <td className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
                     value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-24 px-2" /></td>
-                  <td className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{quote && qty > 0 ? money.format(quote.total) : "—"}</td>
+                  <td className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{batchActive?(batchLineTotal!==null?money.format(batchLineTotal):"—"):(quote&&qty>0?money.format(quote.total):"—")}</td>
                   <td className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
                     className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
-                </tr>
+                </tr>{batchActive&&batchEditor===code&&<tr className="novo-pedido-batch-edit"><td colSpan={6}>
+                  <div className="flex flex-wrap gap-2"><span className="self-center font-semibold">Quantidade por filial</span>{batchBranches.filter(b=>batchSelected.includes(b.code)).map(b=><label key={b.code} className="grid gap-1 text-[11px] font-semibold">
+                    {b.name}<input type="number" min={0} max={100000000} step={1} aria-label={b.name+" · "+code} value={batchQty[code]?.[b.code]??""}
+                     className="erp-field !w-24 px-2" placeholder="0" onChange={event=>{const value=event.target.value;setBatchQty(previous=>({...previous,[code]:{...previous[code],[b.code]:value}}));setBatchReview(false)}}/>
+                  </label>)}</div>
+                </td></tr>}</Fragment>
               })}</tbody>
             </table>
           </div>
-          {inspected && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
+          {inspected && (!canUseBatch || !batchActive) && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
             <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
             <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
             {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
@@ -769,14 +847,34 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             {!purchaseCatalogExpenseKind(inspected.p)&&itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>
-        {expenseNeedsBranch && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Selecione a filial do pedido. Serviços e materiais de despesa não usam o rateio por estoque da Rede.</p>}
-        {invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
+        {!batchActive && expenseNeedsBranch && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Selecione a filial do pedido. Serviços e materiais de despesa não usam o rateio por estoque da Rede.</p>}
+        {!batchActive && invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
       </section>
+      {canUseBatch&&<aside className="erp-surface novo-pedido-branch-panel min-w-0 rounded-lg border" aria-label="Filiais do pedido em lote">
+        <h2 className="text-sm font-bold">Filiais do lote</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Marque as lojas para criar pedidos separados. Sem seleção, vale a filial do cabeçalho.</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">{batchBranches.map(b=><label key={b.code} className="novo-pedido-branch-choice flex min-w-0 items-center gap-1.5 rounded-md border p-1.5 text-[11px] font-semibold">
+          <input type="checkbox" className="accent-primary" checked={batchSelected.includes(b.code)} onChange={()=>toggleBatchBranch(b.code)}/>{b.name}
+        </label>)}</div>
+        <div className="mt-3 border-t pt-2"><h3 className="text-sm font-bold">Conferência por filial</h3>
+        {!batchActive?<p className="mt-1 text-xs text-muted-foreground">Nenhuma filial marcada para o lote.</p>:batchPlan.ok?<ul className="mt-2 space-y-1.5">
+         {batchPlan.orders.map(o=><li key={o.branch} className="rounded-md border p-2 text-xs"><div className="flex justify-between gap-2"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong><span>{o.branch}</span></div>
+         <div className="mt-1 flex justify-between gap-2"><span>{o.items.length} item(ns)</span><strong className="tabular-nums">{money.format(o.total)}</strong></div></li>)}</ul>:
+           <p className="mt-1 text-xs text-muted-foreground">{batchPlan.reason}</p>}
+        {batchActive&&batchHasExtras&&<p role="alert" className="mt-2 text-xs text-amber-800">Para informar endereço ou valores de frete e impostos específicos, use um pedido individual por filial.</p>}
+        {batchActive&&batchPlan.ok&&(!selectedSupplier||batchForecast?.status!=="projetado")&&<p className="mt-2 text-xs text-amber-800">Confira o fornecedor, o prazo de entrega e a condição de pagamento.</p>}
+        {batchActive&&batchPlan.ok&&<p className="mt-2 text-xs text-muted-foreground">Os números são gerados no envio para revisão, sem lançar no SISCOM.</p>}
+        </div>
+      </aside>}
     </div>
     <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
-      <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
+      {batchActive?<><div><p className="text-xs">Resumo do envio por filial</p><strong>{batchPlan.ok?batchPlan.orders.length+" pedidos · "+money.format(batchPlan.total):"Confira a distribuição"}</strong></div>
+       <div className="flex flex-wrap gap-2">{batchReview?<><button type="button" onClick={()=>setBatchReview(false)} className="rounded-md border px-3 py-2 text-xs font-bold">Voltar</button><button type="button" onClick={()=>void sendBatch()} disabled={!batchCanSubmit||saving} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Enviando…":"Confirmar envio para revisão"}</button></>:
+        <button type="button" onClick={()=>setBatchReview(true)} disabled={!batchCanSubmit||saving} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Conferir e enviar {batchPlan.ok?batchPlan.orders.length+" pedidos":"pedidos"}</button>}</div>
+       {batchReview&&batchPlan.ok&&<div className="basis-full rounded border bg-muted/40 p-2 text-xs" aria-label="Confirmação dos pedidos">{batchPlan.orders.map(o=><span key={o.branch} className="mr-4 inline-block"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong> · {money.format(o.total)}</span>)}<p>Um pedido por filial, todos para revisão do Master.</p></div>}
+       </>:<><div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||expenseNeedsBranch||!validDiscount||!prazoValido||chosen.length===0} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||expenseNeedsBranch||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||expenseNeedsBranch||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div></>}
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>
   </fieldset>

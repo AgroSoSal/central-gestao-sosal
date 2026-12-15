@@ -885,3 +885,26 @@ aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {backgr
 @media (min-width: 1024px) and (max-width: 1219px) {
   .novo-pedido-order-grid .novo-pedido-item-body:has(aside) { grid-template-columns: minmax(0, 1fr) 10rem; }
 }
+
+/* Comandos de Compras: todas as opções continuam acessíveis sem barra horizontal. */
+.novo-pedido-shell nav[aria-label="Comandos de compras"] { flex-wrap: wrap; min-width: 0; }
+.novo-pedido-shell nav[aria-label="Comandos de compras"] a { min-width: 0; }
+.novo-pedido-branch-panel { padding: .65rem .7rem; color: var(--foreground); }
+.novo-pedido-branch-choice:has(input:checked), .novo-pedido-batch-count { border-color: #aac6e4; background: #eaf3fd; color: #174478; }
+.novo-pedido-batch-edit { background: #eff5fc; }
+.novo-pedido-batch-edit > td { border-inline-start: 3px solid #32639a; padding: .6rem .75rem; }
+@media (min-width: 850px) and (max-width: 1023px) {
+  .novo-pedido-order-grid.novo-pedido-grid-with-branches { grid-template-columns: minmax(0, 1fr) minmax(13rem, 24%); }
+  .novo-pedido-grid-with-branches .novo-pedido-product-bar { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  .novo-pedido-workbench > .novo-pedido-grid-with-branches {
+    grid-template-columns: clamp(11rem, 19%, 17rem) minmax(0, 1fr) clamp(13rem, 21%, 18rem);
+  }
+  .novo-pedido-grid-with-branches .novo-pedido-branch-panel { min-height: 0; overflow-y: auto; }
+  .novo-pedido-grid-with-branches .novo-pedido-item-table table { min-width: 29rem; }
+  .novo-pedido-grid-with-branches .novo-pedido-col-brand { width: 12%; }
+  .novo-pedido-grid-with-branches .novo-pedido-col-unit { width: 6.25rem; }
+  .novo-pedido-grid-with-branches .novo-pedido-col-total { width: 6.5rem; }
+  .novo-pedido-grid-with-branches .novo-pedido-col-action { width: 2.4rem; }
+}

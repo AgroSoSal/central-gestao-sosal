@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from "vitest"
-import {decideNewPurchaseOrder,testNewPurchaseOrder} from "./internal-decision-action"
+import {decideNewPurchaseOrder,submitPurchaseBatch,testNewPurchaseOrder} from "./internal-decision-action"
 const {makeClient,canManage}=vi.hoisted(()=>({makeClient:vi.fn(),canManage:vi.fn()}))
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:makeClient}))
 vi.mock("@/domains/compras/server/purchase-financial-access",()=>({hasPurchaseFinancialAccess:canManage}))
@@ -67,5 +67,42 @@ describe("ação de decisão interna do Novo pedido",()=>{
   try{expect(await decideNewPurchaseOrder(valid)).toMatchObject({ok:false,retry:true})
    expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra"])
   }finally{vi.unstubAllEnvs()}
+ })
+})
+
+describe("envio multifilial",()=>{
+ const header={data_pedido:"2026-12-09",finalidade:"Estoque",fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
+  informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}
+ const orders=[
+  {...valid,branch:"BDS",items:[{...valid.items[0],quantidade:4,cabecalho_web:header}]},
+  {...valid,request:"b9e95f5c-c4cd-4a2b-b7b4-c59d94a4600e",items:[{...valid.items[0],quantidade:6,cabecalho_web:header}]},
+ ]
+ const ids=[{branch:"BDS",id:100},{branch:"CG",id:101}]
+ beforeEach(()=>vi.clearAllMocks())
+ it("Master envia todos os envelopes assinados numa única chamada e apenas em análise",async()=>{
+  const rpc=session().mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({data:ids,error:null})
+  vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","a".repeat(64))
+  try{
+   expect(await submitPurchaseBatch(orders,false)).toEqual({ok:true,orders:ids})
+   expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","fn_gestao_pedido_decisao_interna_registrar"])
+   const signed=rpc.mock.calls[1][1].p_lote
+   expect(signed.map((x:{p_envelope:string})=>JSON.parse(x.p_envelope).decision.status)).toEqual(["EM_ANALISE","EM_ANALISE"])
+   expect(signed.every((x:{p_assinatura:string})=>/^[0-9a-f]{64}$/.test(x.p_assinatura))).toBe(true)
+  }finally{vi.unstubAllEnvs()}
+ })
+ it("Comprador usa uma única transação e preserva a quantidade por filial",async()=>{
+  const rpc=session().mockResolvedValueOnce({data:ids,error:null})
+  expect(await submitPurchaseBatch(orders,true)).toEqual({ok:true,orders:ids})
+  expect(rpc).toHaveBeenCalledTimes(1)
+  expect(rpc.mock.calls[0]).toMatchObject(["compras_comprador_gravar",{p_lote:[
+    {p_filial:"BDS",p_itens:[{quantidade:4}]},{p_filial:"CG",p_itens:[{quantidade:6}]},
+  ]}])
+ })
+ it("não duplica frete no lote e não aceita um retorno parcial",async()=>{
+  const rpc=session().mockResolvedValueOnce({data:[ids[0]],error:null})
+  const a=orders.map(o=>({...o,items:o.items.map(i=>({...i,cabecalho_web:{...header,custos_informados_centavos:{frete:500}}}))}))
+  expect(await submitPurchaseBatch(a,true)).toMatchObject({ok:false,retry:false})
+  expect(rpc).not.toHaveBeenCalled()
+  expect(await submitPurchaseBatch(orders,true)).toMatchObject({ok:false,retry:true})
  })
 })

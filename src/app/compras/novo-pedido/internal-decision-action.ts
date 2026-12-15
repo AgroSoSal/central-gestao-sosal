@@ -75,3 +75,53 @@ export async function testNewPurchaseOrder(input:unknown):Promise<ActionResult>{
   const result=evaluateInternalOrder({base,month,branch:"CG",items:[{produto_codigo:"200188",quantidade:6,custo_unitario:1286.25,desconto_percentual:0,condicao_pagamento:"30",chegada_prevista:base}]},fixture)
   return {...result,ok:true,test:true,cotacao_id:null,pedido_id:null}
 }
+
+const batchPayload=z.array(payload.refine(order=>order.branch!=="REDE"&&order.items.every(i=>i.rateio_filiais===null))).min(2).max(6)
+const batchIds=z.array(z.object({branch:z.enum(["BDS","CG","RIO","CX","PG","AN"]),id:z.number().int().positive()}))
+type BatchActionResult={ok:true;orders:z.infer<typeof batchIds>}|{ok:false;retry:boolean;message:string}
+
+export async function submitPurchaseBatch(input:unknown,buyerMode:boolean):Promise<BatchActionResult>{
+ const invalid={ok:false,retry:false,message:"Confira as filiais, o fornecedor e os itens do lote."} as const
+ const parsed=batchPayload.safeParse(input)
+ if(!parsed.success)return invalid
+ const rows=parsed.data
+ const first=rows[0].items[0]
+ const supplierCode=first.cabecalho_web?.fornecedor_codigo.trim()
+ if(!supplierCode||new Set(rows.map(r=>r.request)).size!==rows.length||new Set(rows.map(r=>r.branch)).size!==rows.length||
+    rows.some(r=>new Set(r.items.map(i=>i.produto_codigo)).size!==r.items.length||
+      r.items.some((i,pos)=>i.fornecedor!==first.fornecedor||i.frete!==first.frete||i.chegada_prevista!==first.chegada_prevista||
+        i.condicao_pagamento!==first.condicao_pagamento||(!pos&&(!i.cabecalho_web||i.cabecalho_web.fornecedor_codigo.trim()!==supplierCode))||
+        (i.cabecalho_web&&(i.cabecalho_web.endereco_entrega.trim()||Object.values(i.cabecalho_web.custos_informados_centavos??{}).some(c=>c!==0))))))return invalid
+ const retry={ok:false,retry:true,message:"Não foi possível confirmar o lote. Tente novamente sem alterar os dados para evitar duplicidade."} as const
+ try{
+  const supabase=await createSupabaseServerClient()
+  if(!supabase)return retry
+  const {data:{user},error}=await supabase.auth.getUser()
+  if(error||!user)return {ok:false,retry:false,message:"Entre novamente pra enviar os pedidos."}
+  let result
+  if(buyerMode){
+   result=await supabase.rpc("compras_comprador_gravar",{p_lote:rows.map(r=>({
+    p_requisicao:r.request,p_filial:r.branch,p_fornecedor:supplierCode,p_nome_fornecedor:first.fornecedor,
+    p_frete:first.frete,p_condicao:first.condicao_pagamento,p_entrega:first.chegada_prevista,p_observacao:r.notes,
+    p_itens:r.items.map(i=>({codigo:i.produto_codigo,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web})),
+   }))})
+  }else{
+   const gate=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})
+   if(gate.error)return gate.error.code==="42501"?invalid:retry
+   const key=process.env.SOSAL_INTERNAL_ORDER_HMAC
+   if(!key||!/^[0-9a-f]{64}$/.test(key))return retry
+   const {todayISO:base,purchaseStart:month}=otbBuyingWindow(new Date())
+   result=await supabase.rpc("fn_gestao_pedido_decisao_interna_registrar",{p_lote:rows.map(r=>{
+    const p_envelope=JSON.stringify({v:1,user:user.id,request:r.request,base,month,
+     commercial:{filial:r.branch,itens:r.items,observacao:r.notes},classification:[],
+     decision:{status:"EM_ANALISE",reasons:[],total:null},issued:Date.now()})
+    return {p_envelope,p_assinatura:createHmac("sha256",key).update(p_envelope,"utf8").digest("hex")}
+   })})
+  }
+  if(result.error)return ["22023","42501","22P02"].includes(result.error.code)?{ok:false,retry:false,message:"Nenhum pedido foi criado. Confira se o fornecedor e as filiais estão autorizados e se os itens são válidos."}:retry
+  const ids=batchIds.safeParse(result.data)
+  if(!ids.success||ids.data.length!==rows.length||new Set(ids.data.map(o=>o.id)).size!==rows.length||
+     new Set(ids.data.map(o=>o.branch)).size!==rows.length||ids.data.some(o=>!rows.some(r=>r.branch===o.branch)))return retry
+  return {ok:true,orders:ids.data}
+ }catch{return retry}
+}

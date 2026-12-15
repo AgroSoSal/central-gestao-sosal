@@ -457,7 +457,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   const supplierForProducts=!buyerMode&&selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
   const supplierKey=supplierForProducts?branch+":"+supplierForProducts.codigo:null
-  const supplierField = <label className="text-xs text-slate-300">Fornecedor confirmado
+  const supplierField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Fornecedor confirmado</span>
     <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
       const value = e.target.value
       const match = orderEntry ? resolveOrderSupplier(value,suppliers) : null
@@ -471,28 +471,28 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {orderEntry && <datalist id="fornecedores-do-pedido">{suppliers.map(s=><option key={s.codigo+"|"+s.nome} value={s.codigo+" · "+s.nome} label={s.nome}/>)}</datalist>}
     {orderEntry && fornecedor.trim() && !selectedSupplier && <span className="mt-1 block text-[11px] text-muted-foreground">Selecione uma opção pelo código ou pelo nome completo do fornecedor.</span>}
   </label>
-  const buyerField = <label className="text-xs text-slate-300">Comprador
+  const buyerField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Comprador</span>
     <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
   </label>
-  const discountField = <label className="text-xs text-slate-300">Desconto negociado (%)
+  const discountField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Desconto negociado (%)</span>
     <input type="number" step="0.01" min="0" max="100" value={discount} onChange={e=>setDiscount(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const deliveryDaysField = <label className="text-xs text-slate-300">Prazo de entrega (dias)
     <input type="number" min="0" max="365" value={prazoEntrega} onChange={e=>{setPrazoEntrega(e.target.value);if(orderEntry)setDeliveryDate("")}} className="erp-field mt-2 w-full px-3"/>
   </label>
-  const installmentsField = <label className="text-xs text-slate-300">Nº de parcelas
+  const installmentsField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Nº de parcelas</span>
     <input type="number" min="1" max="10" value={effectiveInstallments}
       readOnly={orderEntry} onChange={e=>setNumeroParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
   const firstInstallmentField = <label className="text-xs text-slate-300">Primeira parcela após entrega (dias)
     <input type="number" min="0" max="3650" value={primeiraParcela} onChange={e=>setPrimeiraParcela(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
-  const installmentIntervalField = <label className="text-xs text-slate-300">Intervalo entre parcelas (dias)
+  const installmentIntervalField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Intervalo entre parcelas (dias)</span>
     {orderEntry
       ? <input type="text" value={intervalLabel} readOnly className="erp-field mt-2 w-full px-3" placeholder="Pela condição de pagamento"/>
       : <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>}
   </label>
-  const termsField = <div><label className="text-xs text-slate-300">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}
+  const termsField = <div><label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}</span>
     <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: 30/60/90 ou ent/30/60" aria-describedby={orderEntry?"novo-pedido-parcelas-ajuda":undefined} /></label>
     {orderEntry&&<span id="novo-pedido-parcelas-ajuda" className="mt-1 block text-xs text-muted-foreground">
       {installmentSummary?.needsSchedule ? "Quantidade identificada. Informe os prazos de cada parcela, separados por barras." :
@@ -655,8 +655,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     ...(supplierForProducts ? [["fornecedor","Análise do fornecedor"]] : []),
   ]
   if(orderEntry)return <fieldset disabled={saving} className="novo-pedido-workbench min-w-0">
-    <section className="erp-surface min-w-0 rounded-lg border" aria-label="Editor do pedido">
-      <div role="tablist" aria-label="Seções do pedido" className="flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b bg-muted/50 px-2 pt-1">
+    <section className="erp-surface novo-pedido-editor min-w-0 rounded-lg border" aria-label="Editor do pedido">
+      <div role="tablist" aria-label="Seções do pedido" className="novo-pedido-tabs flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b px-2">
         {orderTabs.map(([id,label],index)=><button type="button" role="tab" key={id} id={orderTabsId+"-tab-"+id}
           aria-selected={orderTab===id} aria-controls={orderTabsId+"-panel-"+id} tabIndex={orderTab===id?0:-1}
           ref={el=>{if(el)tabButtons.current.set(id,el);else tabButtons.current.delete(id)}}
@@ -668,24 +668,24 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           data-state={orderTab===id?"active":"inactive"} className="whitespace-nowrap rounded-t-md border border-transparent px-3 py-2 text-xs font-semibold text-muted-foreground data-[state=active]:border-border data-[state=active]:border-b-primary data-[state=active]:bg-background data-[state=active]:text-primary focus-visible:outline-2 focus-visible:outline-primary">{label}</button>)}
       </div>
       <div role="tabpanel" hidden={orderTab!=="dados"} id={orderTabsId+"-panel-dados"} aria-labelledby={orderTabsId+"-tab-dados"} className="novo-pedido-tab outline-offset-[-2px]">
-        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
           <div className="sm:col-span-2">{supplierField}</div>
-          <label className="text-xs">Código do fornecedor no SISCOM<input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
+          <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
           <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
           {discountField}
-          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p></div>
-          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
         </div>
       </div>
       <div role="tabpanel" hidden={orderTab!=="transporte"} id={orderTabsId+"-panel-transporte"} aria-labelledby={orderTabsId+"-tab-transporte"} className="novo-pedido-tab">
-        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{shippingField}<label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3"  maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>{declaredCostField("frete")}{deliveryDaysField}
+        <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{shippingField}<label className="text-xs">Transportadora<input className="erp-field mt-2 w-full px-3"  maxLength={150} value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>{declaredCostField("frete")}{deliveryDaysField}
           <div className="sm:col-span-2"><label className="text-xs">Endereço de entrega<input className="erp-field mt-2 w-full px-3"  maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/></label></div>{deliveryDateField}
-          <div className="rounded-md border bg-muted/30 px-2 py-1 text-xs"><p>Entrega prevista</p><p className="font-semibold">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Entrega prevista</p><p className="font-semibold">{chegadaEstimada?.split("-").reverse().join("/") || "—"}</p></div>
         </div>
       </div>
       <div role="tabpanel" hidden={orderTab!=="fiscal"} id={orderTabsId+"-panel-fiscal"} aria-labelledby={orderTabsId+"-tab-fiscal"} className="novo-pedido-tab">
-        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{(["ipi","icms","st","outros"] as const).map(declaredCostField)}</div>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label><label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label></div>
+        <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{(["ipi","icms","st","outros"] as const).map(declaredCostField)}</div>
+        <div className="novo-pedido-field-grid mt-2 grid gap-2 sm:grid-cols-2"><label className="text-xs">Observações do pedido<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label><label className="text-xs">Informações fiscais para conferência<textarea className="erp-field mt-2 w-full px-3" rows={2} maxLength={500} value={taxNotes} onChange={e=>setTaxNotes(e.target.value)}/></label></div>
         <p className="mt-1 text-xs text-muted-foreground">Informe valores da cotação, se houver. Impostos e frete informados não alteram o total negociado.</p>
       </div>
       <div role="tabpanel" hidden={orderTab!=="conferencia"} id={orderTabsId+"-panel-conferencia"} aria-labelledby={orderTabsId+"-tab-conferencia"} className="novo-pedido-tab">
@@ -707,25 +707,30 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
       </div>}
     </section>
-    <section className="erp-surface relative z-10 rounded-lg border px-3 py-2" aria-labelledby="novo-pedido-adicionar-produto">
+    <section className="erp-surface novo-pedido-product-bar relative z-10 rounded-lg border px-3 py-2" aria-labelledby="novo-pedido-adicionar-produto">
       <h2 id="novo-pedido-adicionar-produto" className="sr-only">Adicionar produto</h2>
       <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={branch} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>
     </section>
       <section className="erp-surface novo-pedido-items flex min-h-0 flex-col overflow-hidden rounded-lg border" aria-label="Grade do pedido">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-          <h2 className="text-sm font-bold text-foreground">Itens do pedido <span className="ml-2 text-sm text-slate-400">{entries.length}</span></h2>
+        <div className="novo-pedido-items-heading flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+          <h2 className="text-sm font-bold text-foreground">Itens do pedido <span className="novo-pedido-count ml-2">{entries.length}</span></h2>
           <div className="text-right" aria-live="polite">
             <p className="text-xs text-slate-400">Total negociado</p>
             <p className="text-sm font-bold tabular-nums text-primary">{invalid ? "—" : money.format(amount)}</p>
           </div>
         </div>
-        {entries.length === 0 ? <p className="p-3 text-sm text-slate-400">Busque um produto acima para incluir o primeiro item.</p> :
-          <div className="novo-pedido-item-body grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_13rem]">
+        <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected ? "lg:grid-cols-[minmax(0,1fr)_13rem]" : "grid-cols-1"}`}>
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
             <table className="erp-table w-full min-w-[680px] text-left text-xs">
+              <colgroup><col/><col className="novo-pedido-col-brand"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
               <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Produto", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
                 <th key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
-              <tbody>{entries.map(({p, qty, quote}) => {
+              <tbody>{entries.length===0&&<tr className="novo-pedido-empty-row"><td colSpan={6}>
+                <div className="novo-pedido-empty">
+                  <PackageSearch size={21} aria-hidden="true"/>
+                  <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Busque um produto acima para incluir o primeiro item.</p></div>
+                </div>
+              </td></tr>}{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
                 return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
                   <th scope="row" className="px-2 py-1.5">
@@ -737,7 +742,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                     value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" /></td>
                   <td className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
                     value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-24 px-2" /></td>
-                  <td className="p-3 font-bold tabular-nums text-cyan-200">{quote && qty > 0 ? money.format(quote.total) : "—"}</td>
+                  <td className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{quote && qty > 0 ? money.format(quote.total) : "—"}</td>
                   <td className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
                     className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
                 </tr>
@@ -758,7 +763,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             </dl>
             {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
-          </div>}
+          </div>
         {invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
       </section>
     <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">

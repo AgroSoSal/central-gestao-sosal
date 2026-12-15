@@ -44,6 +44,23 @@ describe("ação de decisão interna do Novo pedido",()=>{
    expect(envelope).toMatchObject({request:valid.request,decision:{status:"EM_ANALISE",reasons:[],total:null},classification:[]})
   }finally{vi.unstubAllEnvs()}
  })
+ it.each(["Misto","Despesa"] as const)("registra um pedido de %s apenas para revisão",async(finalidade)=>{
+  const rpc=session().mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({
+   data:{estado:"EM_ANALISE",motivos:[],cotacao_id:43,pedido_id:null},error:null,
+  })
+  const service={...valid.items[0],produto_codigo:"106399",descricao:"Manutenção industrial",quantidade:1,
+   cabecalho_web:{data_pedido:"2026-12-09",finalidade,fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
+    informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}}
+  const input={...valid,items:finalidade==="Misto"?[service,valid.items[0]]:[service]}
+  vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","a".repeat(64))
+  try{
+   expect(await decideNewPurchaseOrder(input)).toMatchObject({ok:true,status:"EM_ANALISE",pedido_id:null})
+   expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","fn_gestao_pedido_decisao_interna_registrar"])
+   const envelope=JSON.parse(rpc.mock.calls[1][1].p_envelope)
+   expect(envelope.commercial.itens).toEqual(input.items)
+   expect(envelope.classification).toEqual([])
+  }finally{vi.unstubAllEnvs()}
+ })
  it("sem chave provisionada não usa um caminho inseguro de gravação",async()=>{
   const rpc=session()
   vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","")

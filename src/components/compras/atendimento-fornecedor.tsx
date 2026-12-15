@@ -19,7 +19,7 @@ import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compr
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
 import { resolveOrderSupplier, resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
-import { isPurchaseCatalogMerchandise, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
+import { isPurchaseCatalogMerchandise, isPurchaseOrderItem, purchaseCatalogExpenseKind, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
 import { decideNewPurchaseOrder,testNewPurchaseOrder } from "@/app/compras/novo-pedido/internal-decision-action"
 import { internalOrderLabels,internalReasonLabels } from "@/domains/compras/domain/internal-order-decision"
@@ -132,7 +132,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }, [orderEntry, products, selectedProducts])
 
   function addProduct(product: AttendanceProduct) {
-    if (!isPurchaseCatalogMerchandise(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
+    if (!isPurchaseOrderItem(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
     setInspectedCode(product.produto_cod)
     requestAnimationFrame(() => {
       const field = qtyInputs.current.get(product.produto_cod)
@@ -196,7 +196,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const chosen=entries.filter(x=>x.qty>0)
   const quantidadeOrfa=Object.entries(quantities).some(([code,qty])=>qty.trim()!==""&&Number(qty)!==0&&!entries.some(x=>x.p.produto_cod===code))
   const missingOrderQuantity = orderEntry && entries.some(row => !row.qty)
-  const invalid=missingOrderQuantity||entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||!x.isMerchandise)||quantidadeOrfa
+  const hasExpenseItems=orderEntry&&chosen.some(x=>purchaseCatalogExpenseKind(x.p)!==null)
+  const expenseNeedsBranch=hasExpenseItems&&branch==="REDE"
+  const purpose=hasExpenseItems?(chosen.some(x=>x.isMerchandise)?"Misto":"Despesa"):"Estoque"
+  const invalid=missingOrderQuantity||entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||(orderEntry?!isPurchaseOrderItem(x.p):!x.isMerchandise))||quantidadeOrfa
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
   const referenceMonth=referenceRows[0]?.month
@@ -350,6 +353,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     catch { setNotice("Não foi possível copiar automaticamente. Selecione o texto na prévia.") }
   }
   async function saveDraft(operational=false) {
+    if(expenseNeedsBranch){setNotice("Selecione a filial para registrar serviços ou materiais de despesa.");return}
     if (!orderEntry || savedOrder!==null || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
     if(!parsedDeclaredCosts.ok){setNotice("Confira o valor em "+declaredCostLabels[parsedDeclaredCosts.field]+".");return}
     if(operational&&(!singleSupplier||!["CIF","FOB"].includes(frete)||!chegadaEstimada||forecast?.status!=="projetado"||amount<=0||(branch==="REDE"&&allocation.some(a=>!a.parts||a.parts.reduce((s,v)=>s+v,0)!==a.qty)))){setNotice("Confira fornecedor, frete, chegada, condição de pagamento e rateio da rede.");return}
@@ -361,7 +365,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const rateio=allocation.find(a=>a.code===p.produto_cod)
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
-            data_pedido: baseDate, finalidade: "Estoque", fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
+            data_pedido: baseDate, finalidade: purpose, fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: address,
             informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),
             intervalo: installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays), condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
@@ -673,7 +677,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
           <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
           {discountField}
-          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · Estoque</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{branch} · {baseDate.split("-").reverse().join("/")} · {purpose}</p></div>
           <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
         </div>
       </div>
@@ -724,19 +728,19 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
             <table className="erp-table w-full min-w-[680px] text-left text-xs">
               <colgroup><col/><col className="novo-pedido-col-brand"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
-              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Produto", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
+              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Item", "Marca", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
                 <th key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
               <tbody>{entries.length===0&&<tr className="novo-pedido-empty-row"><td colSpan={6}>
                 <div className="novo-pedido-empty">
                   <PackageSearch size={21} aria-hidden="true"/>
-                  <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Selecione um produto no catálogo para incluir o primeiro item.</p></div>
+                  <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Selecione um produto ou serviço no catálogo.</p></div>
                 </div>
               </td></tr>}{entries.map(({p, qty, quote}) => {
                 const code = p.produto_cod
                 return <tr key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
                   <th scope="row" className="px-2 py-1.5">
                     <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
-                      className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}</button>
+                      className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}{purchaseCatalogExpenseKind(p)&&<span className="ml-2 whitespace-nowrap text-[10px] font-semibold text-primary">{purchaseCatalogExpenseKind(p)}</span>}</button>
                   </th>
                   <td className="px-2 py-1.5">{p.marca || "—"}</td>
                   <td className="px-2 py-1.5"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
@@ -753,7 +757,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           {inspected && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
             <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
             <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
-            <dl className="mt-2 space-y-1.5 text-xs">
+            {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
               <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Custo de referência da rede</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
@@ -761,17 +765,18 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
-            </dl>
-            {itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
+            </dl>}
+            {!purchaseCatalogExpenseKind(inspected.p)&&itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>
+        {expenseNeedsBranch && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Selecione a filial do pedido. Serviços e materiais de despesa não usam o rateio por estoque da Rede.</p>}
         {invalid && <p role="alert" className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-amber-700">Revise a quantidade e o custo dos itens antes de gravar.</p>}
       </section>
     </div>
     <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
       <div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
-      <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
-          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
+      <div className="flex flex-wrap gap-2">          <button type="button" onClick={()=>saveDraft(false)} disabled={saving||invalid||expenseNeedsBranch||!validDiscount||!prazoValido||chosen.length===0} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{saving?"Salvando...":"Salvar rascunho"}</button>
+          <button type="button" onClick={()=>saveDraft(true)} disabled={saving||invalid||expenseNeedsBranch||!validDiscount||!prazoValido||chosen.length===0||!singleSupplier||testMode} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div>
       {notice && <p role="status" className="basis-full text-xs">{notice}</p>}
     </footer>
   </fieldset>

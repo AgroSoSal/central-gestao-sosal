@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import Image from "next/image"
+import { SosalGestaoLogo } from "@/components/shared/sosal-gestao-logo"
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, ChartNoAxesCombined, PackageCheck, Sprout, Mail, LoaderCircle } from "lucide-react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 import "./corporate-login.css"
@@ -39,12 +40,12 @@ export function CorporateLogin({configured}:{configured:boolean}){
  }
  return <main className={styles.page}>
   <header className={styles.header}>
-   <div className={styles.brand}><div className={styles.logo}><Image src="/brand/sosal-logo.png" alt="Só Sal" width={60} height={60} priority/></div><div><strong>Só Sal</strong><small>Central de Gestão</small></div></div>
+   <div className={styles.brand}><SosalGestaoLogo variant="principal" className="w-32 rounded-md sm:w-36"/></div>
    <span className={styles.security}><span className={styles.statusDot}/><ShieldCheck size={15}/> Ambiente corporativo</span>
   </header>
   <div className={styles.center}>
    <div className={styles.workspace}>
-    <section className={styles.hero} aria-label="Central de Gestão Só Sal">
+    <section className={styles.hero} aria-label="Só Sal Gestão">
      <div className={styles.aurora} aria-hidden="true"/><div className={styles.grid} aria-hidden="true"/>
      <svg className={styles.terrain} viewBox="0 0 640 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       {Array.from({length:15},(_,i)=><path key={i} d={"M -100 "+(170+i*13)+" C 120 "+(30+i*12)+", 330 "+(290+i*6)+", 740 "+(42+i*19)} fill="none" stroke="#99c9cb" strokeOpacity={.12+i*.007} strokeWidth="1.25"/>)}
@@ -71,7 +72,7 @@ export function CorporateLogin({configured}:{configured:boolean}){
       {activate&&<button type="button" disabled={busy} onClick={()=>switchMode("login")} className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-[#315d84] hover:underline"><ArrowLeft size={15}/> Voltar ao login</button>}
       <div className={styles.lockIcon}>{activate?<KeyRound size={22}/>:<LockKeyhole size={22}/>}</div>
       <h2 className={styles.title}>{sent?"Confirme seu e-mail":activate?"Ative sua conta":"Bem-vindo de volta."}</h2>
-      <p className={styles.subtitle}>{sent?"Enviamos as instruções de confirmação para o e-mail informado. Depois de confirmar, entre com sua senha.":activate?"Utilize o código de ativação fornecido pelo administrador.":"Use suas credenciais para acessar a Central de Gestão."}</p>
+      <p className={styles.subtitle}>{sent?"Enviamos as instruções de confirmação para o e-mail informado. Depois de confirmar, entre com sua senha.":activate?"Utilize o código de ativação fornecido pelo administrador.":"Use suas credenciais para acessar o Só Sal Gestão."}</p>
       {!configured?<p role="alert" className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Conexão indisponível. Consulte a administração.</p>:sent?<div className="mt-6"><div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 size={20}/> Verifique também a caixa de spam.</div><button className={primary+" mt-5"} onClick={()=>switchMode("login")}>Voltar ao login <ArrowRight size={17}/></button></div>:<form onSubmit={submit} className={styles.form}>
        <div className={styles.emailGroup}><label htmlFor="corporate-email" className={label}>E-mail corporativo</label><input id="corporate-email" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} className={field+" "+styles.emailField} placeholder="seuemail@agrososal.com.br"/><Mail size={17} className={styles.emailIcon} aria-hidden="true"/></div>
        {activate&&<div><label htmlFor="activation-code" className={label}>Código de ativação</label><input id="activation-code" name="activation-code" type="text" autoComplete="off" spellCheck={false} required minLength={36} maxLength={36} value={code} onChange={e=>setCode(e.target.value)} className={field} placeholder="Código recebido da administração"/></div>}
@@ -86,6 +87,6 @@ export function CorporateLogin({configured}:{configured:boolean}){
     </section>
    </div>
   </div>
-  <footer className={styles.footer}><span>© Só Sal · Produtos Agropecuários</span><span>Central de Gestão · Ambiente corporativo</span></footer>
+  <footer className={styles.footer}><span>© Só Sal · Produtos Agropecuários</span><span>Só Sal Gestão · Ambiente corporativo</span></footer>
  </main>
 }

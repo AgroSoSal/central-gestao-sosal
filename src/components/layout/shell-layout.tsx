@@ -3,7 +3,7 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
-import Image from "next/image"
+import { SosalGestaoLogo } from "@/components/shared/sosal-gestao-logo"
 import { LayoutDashboard, ClipboardCheck, MessageSquareText, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight, Settings, Home, ListChecks } from "lucide-react"
 import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import { ComprasSair } from "@/components/compras/compras-auth"
@@ -36,6 +36,7 @@ export interface ShellLayoutProps {
 
 export function ShellLayout({ children, className, allowUserAdmin = false, purchaseManagement = false, purchaseOnly = false, purchaseReview = false }: ShellLayoutProps) {
   const pathname = usePathname()
+  const isHome = pathname === "/"
   const [mobileOpen, setMobileOpen] = React.useState(false)
 
   const onToggleMobile = React.useCallback(() => {
@@ -50,9 +51,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
         <div className="mx-auto max-w-[1440px] px-4 sm:px-7">
           <div className="flex min-h-[65px] items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-              <div className="flex h-11 w-[76px] shrink-0 items-center justify-center rounded-lg bg-white px-1.5 py-0.5">
-                <Image src="/brand/sosal-logo.png" alt="Só Sal" width={200} height={200} className="h-full w-full object-contain" />
-              </div>
+              <SosalGestaoLogo className="w-24 rounded-md sm:w-32"/>
               <div className="border-l border-border pl-3 sm:pl-4">
                 <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted-foreground">{purchaseOnly ? "Compras · Comprador" : reviewAccess ? "Compras · Acesso Master" : "Compras · Operação"}</p>
                 <p className="text-base font-bold tracking-tight text-foreground">Portal de Compras</p>
@@ -86,18 +85,18 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
     </div>
   }
   return (
-    <div className={cn("relative h-screen bg-background", className)}>
+    <div className={cn(isHome?"relative h-dvh bg-[#f3f1ef]":"relative h-screen bg-background", className)}>
       <MobileBackdrop open={mobileOpen} onToggle={onToggleMobile} />
-      <Sidebar open={mobileOpen} onToggle={onToggleMobile} allowUserAdmin={allowUserAdmin} />
+      <Sidebar open={mobileOpen} onToggle={onToggleMobile} allowUserAdmin={allowUserAdmin} isHome={isHome} />
 
       <main
         className={cn(
-          "erp-workspace flex flex-col h-full min-w-0 overflow-hidden lg:ml-64",
+          "erp-workspace flex flex-col h-full min-w-0 overflow-hidden lg:ml-48",
           className,
         )}
       >
-        <Header mobileOpen={mobileOpen} onToggleMobile={onToggleMobile} />
-        <div className={cn("flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-9 lg:py-8",pathname==="/compras/novo-pedido"&&"novo-pedido-host")}>
+        {isHome?<div className="shrink-0 lg:hidden"><Header mobileOpen={mobileOpen} onToggleMobile={onToggleMobile}/></div>:<Header mobileOpen={mobileOpen} onToggleMobile={onToggleMobile} />}
+        <div className={cn(isHome?"flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f3f1ef] lg:overflow-hidden":"flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-9 lg:py-8",pathname==="/compras/novo-pedido"&&"novo-pedido-host")}>
           {children}
         </div>
       </main>

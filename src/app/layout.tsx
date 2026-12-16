@@ -25,7 +25,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Central de Gestão Só Sal",
+  title: "Só Sal Gestão",
   description: "Plataforma empresarial modular de gestão",
 }
 

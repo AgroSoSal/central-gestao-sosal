@@ -1,4 +1,3 @@
-import { NovoPedidoHeader } from "@/components/compras/novo-pedido-header"
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import {loadOperationalNeeds,loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
@@ -158,9 +157,8 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     const options = buyerMode ? await supabase.rpc("compras_comprador_opcoes",{p_filial:filial,p_busca:""}) : null
     const suppliers = buyerMode ? {data:options?.data?.fornecedores} : await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
     return <main className="novo-pedido-page mx-auto w-full max-w-[1600px] text-foreground">
-      <NovoPedidoHeader key={filial} branch={filial} hasBatch={availableBranches.filter(code=>code!=="REDE").length>=2} branches={availableBranches.map(code => ({ code, name: nomes[filiais.indexOf(code)] }))} />
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor key={filial} orderEntry batchBranches={availableBranches.filter(code=>code!=="REDE").map(code=>({code,name:nomes[filiais.indexOf(code)]}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
+      <AtendimentoFornecedor orderEntry destinationBranches={availableBranches.map(code=>({code,name:nomes[filiais.indexOf(code)]}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} decisionReference={decisionReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>

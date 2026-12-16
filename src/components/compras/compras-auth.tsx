@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image"
+import { SosalGestaoLogo } from "@/components/shared/sosal-gestao-logo"
 import { useRouter } from "next/navigation"
 import {
   ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole,
@@ -90,15 +91,7 @@ export function ComprasLogin({ configured, direct = false }: { configured: boole
       <div className="pointer-events-none absolute -bottom-52 -left-44 size-[430px] rounded-full bg-blue-600/10 blur-[100px]" aria-hidden="true" />
 
       <div className="relative flex flex-wrap items-center justify-between gap-4 border-b border-white/10 px-5 py-5 sm:px-9 lg:px-12">
-        <div className="flex items-center gap-3">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_5px_24px_rgba(0,0,0,.28)]">
-            <Image src="/brand/sosal-logo.png" alt="Só Sal Produtos Agropecuários" width={200} height={200} className="h-full w-full object-contain" priority />
-          </span>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.28em] text-cyan-300">Só Sal</p>
-            <p className="mt-1 text-sm font-semibold tracking-[.03em] text-slate-100">Central de Gestão</p>
-          </div>
-        </div>
+        <SosalGestaoLogo variant="principal" className="w-32 rounded-md sm:w-36"/>
         <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/15 bg-emerald-400/[.07] px-3 py-2 text-[10px] font-bold uppercase tracking-[.15em] text-emerald-200 sm:text-xs">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,.9)]" /> Acesso corporativo
         </span>
@@ -113,7 +106,7 @@ export function ComprasLogin({ configured, direct = false }: { configured: boole
             A gestão evoluiu. <span className="sosal-login-heading-glow block">O agro também.</span>
           </h1>
           <p className="mt-6 max-w-[410px] text-sm leading-7 text-[#b2c4da] sm:text-base">
-            Bem-vindo à Central de Gestão Só Sal. Informação, inteligência e decisões no mesmo lugar.
+            Bem-vindo ao Só Sal Gestão. Informação, inteligência e decisões no mesmo lugar.
           </p>
           <div className="mt-10 flex flex-wrap gap-3 text-xs text-slate-300">
             <span className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3 py-3"><ShoppingBag size={16} className="text-cyan-300" /> Pedidos de compra</span>

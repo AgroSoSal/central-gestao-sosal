@@ -16,23 +16,16 @@ vi.mock("@/components/nav/header", () => ({ Header: () => null }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe("cabeçalho do Novo Pedido", () => {
-  it("mostra a filial atual sem expansão e só troca quando o comprador confirma", () => {
-    render(<NovoPedidoHeader branch="REDE" branches={[
-      { code: "REDE", name: "Rede consolidada" },
-      { code: "CG", name: "Campo Grande" },
-    ]} />)
-    expect(screen.getByRole("heading", { name: "Novo pedido de compra" })).toBeVisible()
-    const select = screen.getByRole("combobox", { name: "Filial do pedido" })
-    expect(select).toBeVisible()
-    expect(select).toHaveValue("REDE")
-    const apply = screen.getByRole("button", { name: "Aplicar filial" })
-    expect(apply).toBeDisabled()
-    expect(screen.getByText(/Salve um rascunho/)).toBeVisible()
-    fireEvent.change(select, { target: { value: "CG" } })
-    expect(push).not.toHaveBeenCalled()
-    expect(apply).toBeEnabled()
-    fireEvent.click(apply)
-    expect(push).toHaveBeenCalledWith("/compras/novo-pedido?filial=CG", { scroll: true })
+  it("usa um único seletor e só aplica depois de confirmar",()=>{
+    const onApply=vi.fn(()=>true)
+    render(<NovoPedidoHeader selection={["REDE"]} branches={[
+      {code:"REDE",name:"Rede consolidada"},{code:"CG",name:"Campo Grande"},
+    ]} onApply={onApply}/>)
+    fireEvent.click(screen.getByRole("button",{name:"Selecionar filiais: Rede com rateio"}))
+    fireEvent.click(screen.getByRole("checkbox",{name:"Campo Grande"}))
+    expect(onApply).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button",{name:"Aplicar destino"}))
+    expect(onApply).toHaveBeenCalledWith(["CG"])
   })
 
   it("não fixa o menu à frente do conteúdo no Novo Pedido", () => {

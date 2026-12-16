@@ -10,13 +10,13 @@ const values=[
 
 export default function Home(){
  return (
-  <article className="mx-auto w-full max-w-[1540px] min-w-0 space-y-5 py-2" aria-labelledby="inicio-institucional">
+  <article className="flex min-w-0 flex-1 flex-col lg:min-h-0" aria-labelledby="inicio-institucional">
    <h1 id="inicio-institucional" className="sr-only">Missão, Visão e Valores</h1>
-   <picture className="block overflow-hidden rounded-xl border border-border bg-[#f4f3f2] shadow-sm sm:rounded-2xl">
+   <picture className="central-home-art block w-full shrink-0 lg:min-h-0 lg:flex-1">
     <source
       type="image/webp"
       srcSet={art+"-960.webp 960w, "+art+"-1440.webp 1440w, "+art+"-1917.webp 1917w"}
-      sizes="(min-width: 1870px) 1540px, (min-width: 1024px) calc(100vw - 328px), (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
+      sizes="(min-width: 1024px) calc(100vw - 192px), 100vw"
     />
     <Image
       unoptimized
@@ -26,10 +26,10 @@ export default function Home(){
       alt=""
       loading="eager"
       fetchPriority="high"
-      className="block h-auto w-full"
+      className="block h-auto w-full lg:h-full lg:object-contain"
     />
    </picture>
-   <section aria-label="Texto institucional da Só Sal" className="erp-surface space-y-4 rounded-xl border border-border p-4 text-sm leading-relaxed xl:sr-only">
+   <section aria-label="Texto institucional da Só Sal" className="space-y-4 bg-background p-5 text-sm leading-relaxed lg:sr-only">
     <div>
      <h2 className="font-bold text-primary">Missão</h2>
      <p>Oferecer soluções e produtos de excelência em nutrição animal, contribuindo para a produtividade do agronegócio e gerando confiança e valor para clientes, parceiros e colaboradores.</p>

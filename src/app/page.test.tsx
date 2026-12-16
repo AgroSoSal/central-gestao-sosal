@@ -8,6 +8,8 @@ describe("Início institucional da Só Sal",()=>{
  it("substitui os cartões pela arte original otimizada e com proporção preservada",()=>{
   const {container}=render(<Home/>)
   const picture=container.querySelector("picture")
+  expect(picture).toHaveClass("central-home-art")
+  expect(picture).not.toHaveClass("border")
   expect(picture?.querySelector("source")).toHaveAttribute("srcset",expect.stringContaining("960w"))
   expect(picture?.querySelector("img")).toHaveAttribute("src","/brand/sosal-missao-visao-valores-1917.webp")
   expect(picture?.querySelector("img")).toHaveAttribute("width","1917")

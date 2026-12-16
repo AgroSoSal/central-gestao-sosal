@@ -1016,15 +1016,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <h3 className="text-sm font-semibold text-foreground">Consulta do item</h3>
             <p className="mt-1 text-xs text-primary">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
             {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
-              <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Custo de referência da rede</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
               <div className="flex justify-between gap-2"><dt>Última compra</dt><dd>{itemHistory?.date?.split("-").reverse().join("/") ?? "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Custo nessa compra</dt><dd>{itemHistory?.cost != null ? money.format(itemHistory.cost) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
             </dl>}
-            {!purchaseCatalogExpenseKind(inspected.p)&&<PurchaseItemInsights code={inspected.p.produto_cod} branch={branch} branches={batchActive?batchBranches.filter(b=>batchSelected.includes(b.code)):undefined}/>}
+            {!purchaseCatalogExpenseKind(inspected.p)&&<PurchaseItemInsights code={inspected.p.produto_cod} branch={branch} target={inspected.target} branches={batchActive?batchBranches.filter(b=>batchSelected.includes(b.code)):undefined}/>}
             {!purchaseCatalogExpenseKind(inspected.p)&&itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>

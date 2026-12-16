@@ -85,7 +85,7 @@ function OrderPreviewContent({order:o}:{order:WebOrderDetail}){
  const registered=new Date(o.registrado_em)
  const terms=[
   ["Data do pedido",Number.isNaN(registered.getTime())?"—":registered.toLocaleDateString("pt-BR",{timeZone:"America/Campo_Grande"})],["Filial",purchaseBranchLabel(o.filial)],["Situação",webOrderStatus[o.estado]??o.estado],["Fornecedor",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],
-  ["CNPJ",o.cnpj],["Cidade/UF",[o.cidade,o.uf].filter(Boolean).join("/")],["Comprador",o.comprador],["Centro de custo",o.centro_custo],["Venda casada",purchaseTiedSaleLabel(o.venda_casada)],["Finalidade",o.finalidade],
+  ...(o.vendedor_fornecedor?[["Vendedor do fornecedor",o.vendedor_fornecedor]]:[]),["CNPJ",o.cnpj],["Cidade/UF",[o.cidade,o.uf].filter(Boolean).join("/")],["Comprador",o.comprador],["Centro de custo",o.centro_custo],["Venda casada",purchaseTiedSaleLabel(o.venda_casada)],["Finalidade",o.finalidade],
   ["Condição de pagamento",o.pagamento],["Modalidade de frete",o.frete],["Transportadora",o.transportadora],
   ["Entrega prevista",date(o.entrega)],["Nº SISCOM vinculado",o.numero_siscom],
  ]

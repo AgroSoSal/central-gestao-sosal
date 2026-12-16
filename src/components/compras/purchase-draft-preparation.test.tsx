@@ -19,11 +19,12 @@ it("salva e retoma sem fornecedor, condição ou itens e conserva FOB",async()=>
  })
  render(<AtendimentoFornecedor branch="CG" baseDate="2026-12-16" orderEntry buyerMode destinationBranches={[{code:"CG",name:"Campo Grande"}]} deliveryAddresses={{CG:"Av. Exemplo, 10"}}
   products={[]} drafts={[]} ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} competencia="2026-12-01"/>)
+ fireEvent.change(screen.getByLabelText("Vendedor do fornecedor"),{target:{value:"Ana Martins"}})
  fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
  fireEvent.change(screen.getByLabelText("Modalidade de frete"),{target:{value:"FOB"}})
  fireEvent.click(screen.getByRole("button",{name:"Salvar rascunho"}))
  expect(await screen.findByText(/Rascunho salvo na sua conta/)).toBeVisible()
- expect(saved).toMatchObject({itens:[],dados:{fornecedor:"",pagamento:"",frete:"FOB"}})
+ expect(saved).toMatchObject({itens:[],dados:{fornecedor:"",pagamento:"",frete:"FOB",vendedor_fornecedor:"Ana Martins"}})
  fireEvent.change(screen.getByLabelText("Modalidade de frete"),{target:{value:"CIF"}})
  fireEvent.click(screen.getByRole("tab",{name:"Rascunhos"}))
  const region=screen.getByRole("region",{name:"Rascunhos incompletos"})

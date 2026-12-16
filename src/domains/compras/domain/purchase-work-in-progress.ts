@@ -1,4 +1,5 @@
 import {z} from "zod"
+import {supplierSalesperson} from "./purchase-supplier-salesperson"
 import {emptyDeclaredCosts} from "./purchase-declared-costs"
 
 const branch=z.enum(["REDE","BDS","CG","RIO","CX","PG","AN","CASSILANDIA"])
@@ -13,7 +14,7 @@ const text=z.string().max(500)
 export const purchaseWorkInProgress=z.object({
  v:z.literal(1),destinos:z.array(branch).min(1).max(6),
  itens:z.array(item).max(40),quantidades:qty,custos:qty,unidades:z.record(z.string().max(60),z.string().max(12)).default({}),lote:z.record(z.string().max(60),qty),
- dados:z.object({fornecedor:text,codigo:text,comprador:text,pagamento:text,prazo:text,data:text,frete:text,
+ dados:z.object({vendedor_fornecedor:supplierSalesperson.default(""),fornecedor:text,codigo:text,comprador:text,pagamento:text,prazo:text,data:text,frete:text,
   transportadora:text,endereco:text,observacoes:text,fiscal:text,desconto:text,finalidade:text,centro_custo:z.string().max(160).default(""),venda_casada:z.boolean().default(false),
   valores:z.object({ipi:amount,icms:amount,st:amount,outros:amount,frete:amount}).default(emptyDeclaredCosts)}),
 })

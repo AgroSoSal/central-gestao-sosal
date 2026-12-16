@@ -3,6 +3,7 @@
 import {createHmac} from "node:crypto"
 import {CASSILANDIA_PURCHASE_BRANCH} from "@/domains/compras/domain/purchase-order-destination"
 import {z} from "zod"
+import {supplierSalesperson} from "@/domains/compras/domain/purchase-supplier-salesperson"
 import {purchaseNeedsCostCenter,readPurchaseCostCenter} from "@/domains/compras/domain/purchase-cost-centers"
 import {readPurchaseUnit} from "@/domains/compras/domain/purchase-network-reference"
 import {STORED_PURCHASE_ORDER_PURPOSES} from "@/domains/compras/domain/purchase-order-purpose"
@@ -27,6 +28,7 @@ const item=z.object({
  rateio_filiais:z.array(z.number().int().min(0).max(100_000_000)).length(6).nullable(),
  cabecalho_web:z.object({data_pedido:date,finalidade:z.enum(STORED_PURCHASE_ORDER_PURPOSES),fornecedor_codigo:z.string().max(100),
   venda_casada:z.boolean().optional(),
+  vendedor_fornecedor:supplierSalesperson.optional(),
   centro_custo:z.string().refine(v=>readPurchaseCostCenter(v)===v&&v!=="").optional(),
   transportadora:z.string().max(500),endereco_entrega:z.string().max(500),informacoes_fiscais:z.string().max(2000),
   custos_informados_centavos:z.strictObject({ipi:costCents,icms:costCents,st:costCents,outros:costCents,frete:costCents}).optional(),

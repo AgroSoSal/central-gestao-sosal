@@ -9,8 +9,9 @@ it("consulta só o item e filial selecionados e não presume margem ausente",asy
   codigo:args.p_codigo,filial:args.p_filial,curvas:{[args.p_filial]:args.p_filial==="CG"?"A":"B"},base:"2026-12-15",
   dde:args.p_filial==="CG"?22:null,estoque:args.p_filial==="CG"?2025:null,estoque_atualizado_em:args.p_filial==="CG"?"2026-12-16T06:05:23.146167Z":null,giro:90,margens:[{mes:"2026-11-01",situacao:"calculada",percentual:-10},{mes:"2026-10-01",situacao:"sem_registros",percentual:null}]
  }})}))
- render(<PurchaseItemInsights code="101" branch="CG" branches={[{code:"CG",name:"Campo Grande"},{code:"BDS",name:"Bandeirantes"}]}/>)
+ render(<PurchaseItemInsights code="101" branch="CG" quantity={25} branches={[{code:"CG",name:"Campo Grande"},{code:"BDS",name:"Bandeirantes"}]}/>)
  expect(await screen.findByText("22 dias")).toBeVisible()
+ expect(screen.getByText("2.050 dias")).toBeVisible()
  expect(screen.getByText("2.025 un.")).toBeVisible()
  expect(screen.getByText("A",{exact:true})).toBeVisible()
  expect(screen.getByText("-10%")).toBeVisible()

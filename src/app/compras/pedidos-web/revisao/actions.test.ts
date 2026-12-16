@@ -17,3 +17,7 @@ it("preserva a observação preenchida",async()=>{
  await decideCommercialOrder({status:"idle",message:""},form("APROVAR","  Condições conferidas.  "))
  expect(rpc.mock.calls[0][1].p_motivo).toBe("Condições conferidas.")
 })
+it("aprova com uma observação curta, sem criar exigência artificial",async()=>{
+ expect((await decideCommercialOrder({status:"idle",message:""},form("APROVAR","ok"))).status).toBe("success")
+ expect(rpc.mock.calls[0][1].p_motivo).toBe("Obs.: ok")
+})

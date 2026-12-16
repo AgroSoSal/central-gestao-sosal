@@ -49,3 +49,15 @@ export function reviewTarget(calculated:unknown,configured:{days:unknown;month:u
  const days=configured?.month===month?reviewNumber(configured.days):null
  return days!==null&&days>=0?{days,reference:true}:{days:null,reference:false}
 }
+
+// Projeção física na mesma filial e janela de giro, sem somar pedidos já pendentes.
+export function projectedReviewDde(stock:number|null,sales:number|null,days:number,quantity:number|null){
+ if(stock===null||sales===null||quantity===null||![stock,sales,days,quantity].every(Number.isFinite)||stock<0||sales<=0||days<=0||quantity<0)return null
+ return (stock+quantity)*days/sales
+}
+
+export function auditCommercialReason(value:string){
+ const reason=value.trim()
+ if(reason.length>500)return null
+ return !reason?"Sem observação informada.":reason.length<5?"Obs.: "+reason:reason
+}

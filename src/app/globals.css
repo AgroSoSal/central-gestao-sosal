@@ -808,8 +808,8 @@ aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {backgr
 .novo-pedido-actions { border-top-color: #b6c9e0; box-shadow: 0 -2px 12px #1e41600c; }
 .novo-pedido-field-grid label > .novo-pedido-field-caption { display: block; font-weight: inherit; }
 @media (min-width: 1024px) and (max-width: 1219px) {
-  .novo-pedido-field-grid label > .novo-pedido-field-caption { min-block-size: 2.1rem; }
-  .novo-pedido-field-grid .novo-pedido-readout { min-block-size: 4.4rem; }
+  .novo-pedido-field-grid label > .novo-pedido-field-caption { min-block-size: 1.1rem; }
+  .novo-pedido-field-grid .novo-pedido-readout { min-block-size: 2.25rem; }
 }
 .novo-pedido-item-table table { table-layout: fixed; }
 .novo-pedido-item-table .novo-pedido-col-brand { width: 17%; }

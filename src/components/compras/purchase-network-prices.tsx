@@ -7,7 +7,8 @@ import {parseNetworkPurchaseReferences,type NetworkPurchaseReference} from "@/do
 
 export function useNetworkPurchaseReferences(branch:string,codesKey:string){
  const [resolved,setResolved]=useState<{key:string;references:Record<string,NetworkPurchaseReference|null>|null}>()
- const key=branch+"|"+codesKey
+ const [attempt,setAttempt]=useState(0)
+ const key=branch+"|"+codesKey+"|"+attempt
  useEffect(()=>{
   if(!codesKey)return
   const controller=new AbortController()
@@ -28,7 +29,7 @@ export function useNetworkPurchaseReferences(branch:string,codesKey:string){
   return()=>{current=false;window.clearTimeout(timer);controller.abort()}
  },[key,branch,codesKey])
  const value=resolved?.key===key?resolved.references:undefined
- return {references:value,loading:!!codesKey&&value===undefined,failed:!!codesKey&&value===null}
+ return {references:value,loading:!!codesKey&&value===undefined,failed:!!codesKey&&value===null,retry:()=>setAttempt(n=>n+1)}
 }
 
 export type PurchasePriceWarning={code:string;description:string;price:number;last:number;deviation:number;date:string;unit:string;signature:string}

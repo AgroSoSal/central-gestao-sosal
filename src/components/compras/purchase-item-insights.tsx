@@ -2,16 +2,16 @@
 
 import {useEffect,useState} from "react"
 import {abcSignal,ddeSignal,marginSignal,purchaseIndicatorTone,stockSignal} from "@/domains/compras/domain/purchase-indicator-tone"
-import {reviewCurves,reviewNumber} from "@/domains/compras/domain/commercial-review"
+import {projectedReviewDde,reviewCurves,reviewNumber} from "@/domains/compras/domain/commercial-review"
 import {createSupabaseBrowserClient} from "@/lib/supabase/client"
 
-type Props={code:string;branch:string;branches?:readonly {code:string;name:string}[];target?:number|null}
+type Props={code:string;branch:string;branches?:readonly {code:string;name:string}[];target?:number|null;quantity?:number|null;quantitiesByBranch?:Readonly<Record<string,string>>}
 type Insights={codigo:string;filial:string;curvas:unknown;dde:number|null;giro:number|null;janela?:number;base?:string;estoque?:number|string|null;estoque_atualizado_em?:string|null;
  margens:{mes:string;percentual:number|null;situacao:"calculada"|"sem_registros"|"indisponivel"}[]}
 const fmt=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const formatMonth=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(5,7)+"/"+value.slice(0,4):"—"
 
-export function PurchaseItemInsights({code,branch,branches=[],target=null}:Props){
+export function PurchaseItemInsights({code,branch,branches=[],target=null,quantity=null,quantitiesByBranch}:Props){
  const [chosen,setChosen]=useState<string|null>(null)
  const scope=chosen&&branches.some(b=>b.code===chosen)?chosen:branch
  const key=code+"|"+scope
@@ -36,6 +36,8 @@ export function PurchaseItemInsights({code,branch,branches=[],target=null}:Props
  const data=active?.data
  const curve=data?reviewCurves(data.curvas,scope):"—", dde=reviewNumber(data?.dde)
  const stock=reviewNumber(data?.estoque), sales=reviewNumber(data?.giro)
+ const ordered=quantitiesByBranch?reviewNumber(quantitiesByBranch[scope]):quantity
+ const projected=projectedReviewDde(stock,sales,data?.janela??90,ordered)
  const status=stockSignal(stock,dde), coverage=ddeSignal(dde,target,sales)
  const stamp=data?.estoque_atualizado_em?new Date(data.estoque_atualizado_em):null
  const checked=stamp&&!Number.isNaN(stamp.getTime())?stamp.toLocaleString("pt-BR",{timeZone:"America/Campo_Grande",dateStyle:"short",timeStyle:"short"}):null
@@ -52,6 +54,7 @@ export function PurchaseItemInsights({code,branch,branches=[],target=null}:Props
    </div>
    <div className={itemCard+purchaseIndicatorTone[abcSignal(curve)]}><dt>Curva ABC</dt><dd className="mt-0.5 break-words font-bold">{curve}</dd></div>
    <div className={itemCard+purchaseIndicatorTone[coverage.tone]}><dt>DDE físico</dt><dd className="mt-0.5 font-bold">{dde!==null?fmt.format(dde)+" dias":"—"}</dd><dd className="text-[10px]">{coverage.label}</dd></div>
+   {(quantity!==null||quantitiesByBranch)&&<div className={itemCard+purchaseIndicatorTone[ddeSignal(projected,target,sales).tone]}><dt>DDE após receber</dt><dd className="mt-0.5 font-bold">{projected===null?"—":fmt.format(projected)+" dias"}</dd><dd className="text-[10px]">Projeção com a quantidade deste pedido.</dd></div>}
   </dl>
   {!active?<p role="status" className="text-muted-foreground">Consultando indicadores…</p>:
    !data?<p role="status" className="text-muted-foreground">Indicadores indisponíveis para este produto e filial.</p>:<>

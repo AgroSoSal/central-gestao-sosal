@@ -8,3 +8,8 @@ it("rejeita payload fora da versão e destino desconhecido",()=>{
  expect(purchaseWorkInProgress.safeParse({...partial,v:2}).success).toBe(false)
  expect(purchaseWorkInProgress.safeParse({...partial,destinos:["OUTRA"]}).success).toBe(false)
 })
+it("preserva vendedor do fornecedor em um campo próprio",()=>{
+ const {dados}=purchaseWorkInProgress.parse({...partial,dados:{...partial.dados,vendedor_fornecedor:"  Ana Martins  "}})
+ expect(dados).toHaveProperty("vendedor_fornecedor","Ana Martins")
+ expect(purchaseWorkInProgress.safeParse({...partial,dados:{...partial.dados,vendedor_fornecedor:"A\nB"}}).success).toBe(false)
+})

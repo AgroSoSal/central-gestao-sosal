@@ -16,15 +16,13 @@ vi.mock("@/components/nav/header", () => ({ Header: () => null }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe("cabeçalho do Novo Pedido", () => {
-  it("usa um único seletor e só aplica depois de confirmar",()=>{
+  it("mostra os destinos sem abrir menu e aplica pela própria opção",()=>{
     const onApply=vi.fn(()=>true)
     render(<NovoPedidoHeader selection={["REDE"]} branches={[
       {code:"REDE",name:"Rede consolidada"},{code:"CG",name:"Campo Grande"},
     ]} onApply={onApply}/>)
-    fireEvent.click(screen.getByRole("button",{name:"Selecionar filiais: Rede com rateio"}))
-    fireEvent.click(screen.getByRole("checkbox",{name:"Campo Grande"}))
-    expect(onApply).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button",{name:"Aplicar destino"}))
+    expect(screen.getByRole("button",{name:"Rede com rateio"})).toBeVisible()
+    fireEvent.click(screen.getByRole("button",{name:"Campo Grande"}))
     expect(onApply).toHaveBeenCalledWith(["CG"])
   })
 

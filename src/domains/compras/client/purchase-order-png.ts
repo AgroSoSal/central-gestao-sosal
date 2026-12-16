@@ -132,7 +132,7 @@ export function paintPurchaseOrderPng(ctx:CanvasRenderingContext2D,o:WebOrderDet
   if(i%2===0)bar(M,y,E-M,h,"#f5f8fa")
   paragraph(d,columns[0],y+16,425,15,true)
   if(sub)paragraph(sub,columns[0],y+16+dh,425,12,false,muted)
-  const values=[amount(item.quantidade,qty),amount(item.preco),amount(item.desconto,qty),amount(Number(item.quantidade)*Number(item.preco)*(1-Number(item.desconto??0)/100))]
+  const values=[amount(item.quantidade,qty)+(item.unidade_medida?" "+item.unidade_medida:""),amount(item.preco),amount(item.desconto,qty),amount(Number(item.quantidade)*Number(item.preco)*(1-Number(item.desconto??0)/100))]
   values.forEach((txt,n)=>g(n===2&&txt!=="—"?txt+"%":txt,columns[n+1],y+16,14,n===3,ink,"right"))
   bar(M,y+h-1,E-M,1,rule);y+=h
  }

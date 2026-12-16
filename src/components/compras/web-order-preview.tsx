@@ -101,7 +101,7 @@ function OrderPreviewContent({order:o}:{order:WebOrderDetail}){
    <h3 className="font-semibold">Itens do pedido ({o.itens.length})</h3>
    <ul className="divide-y rounded-lg border">{o.itens.map((i,index)=><li className="grid gap-1 px-3 py-2 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center sm:gap-4" key={i.codigo+"|"+index}>
     <div className="min-w-0"><p className="break-words text-sm font-semibold">{i.codigo} · {i.descricao||"Item sem descrição"}</p>{i.marca&&<p className="text-xs text-muted-foreground">{i.marca}</p>}</div>
-    <p className="text-xs">Qtd.: <strong>{quantity.format(Number(i.quantidade))}</strong></p>
+    <p className="text-xs">Qtd.: <strong>{quantity.format(Number(i.quantidade))}{i.unidade_medida?" "+i.unidade_medida:""}</strong></p>
     <p className="text-xs">Unitário: <strong>{format(i.preco)}</strong></p>
     <p className="text-xs">Desc.: <strong>{quantity.format(Number(i.desconto??0))}%</strong></p>
     {Array.isArray(i.rateio)&&i.rateio.length===6&&<p className="text-xs text-muted-foreground sm:col-span-full">Rateio: {i.rateio.map((q,n)=>Number(q)>0?["BDS","CG","RIO","CX","PG","AN"][n]+" "+q:null).filter(Boolean).join(" · ")}</p>}

@@ -1,4 +1,4 @@
-export type WebOrderLine={codigo:string;descricao:string|null;marca:string|null;quantidade:number|string;preco:number|string;desconto:number|string;rateio?:unknown}
+export type WebOrderLine={codigo:string;descricao:string|null;marca:string|null;unidade_medida?:string|null;quantidade:number|string;preco:number|string;desconto:number|string;rateio?:unknown}
 export type WebOrderDetail={protocolo:number;numero?:number|null;numero_siscom?:string|null;filial:string;estado:string;registrado_em:string;revisao_editavel?:number|null;png_liberado?:boolean;
  fornecedor?:string|null;codigo_fornecedor?:string|null;cnpj?:string|null;cidade?:string|null;uf?:string|null;
  comprador?:string|null;pagamento?:string|null;frete?:string|null;entrega?:string|null;transportadora?:string|null;endereco?:string|null;

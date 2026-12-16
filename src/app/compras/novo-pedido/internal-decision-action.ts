@@ -4,6 +4,7 @@ import {createHmac} from "node:crypto"
 import {CASSILANDIA_PURCHASE_BRANCH} from "@/domains/compras/domain/purchase-order-destination"
 import {z} from "zod"
 import {purchaseNeedsCostCenter,readPurchaseCostCenter} from "@/domains/compras/domain/purchase-cost-centers"
+import {readPurchaseUnit} from "@/domains/compras/domain/purchase-network-reference"
 import {STORED_PURCHASE_ORDER_PURPOSES} from "@/domains/compras/domain/purchase-order-purpose"
 import {DECLARED_COST_MAX_CENTS} from "@/domains/compras/domain/purchase-declared-costs"
 const costCents=z.number().int().min(0).max(DECLARED_COST_MAX_CENTS).optional()
@@ -15,6 +16,7 @@ import {evaluateInternalOrder,type DecisionSources,type InternalReason,type Inte
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/)
 const item=z.object({
  produto_codigo:z.string().trim().min(1).max(40),
+ unidade_medida:z.string().refine(v=>!!v&&readPurchaseUnit(v)===v).optional(),
  quantidade:z.number().int().min(1).max(100_000_000),
  custo_unitario:z.number().positive().max(1e9),
  desconto_percentual:z.number().min(0).lt(100),
@@ -111,7 +113,7 @@ export async function submitPurchaseBatch(input:unknown,buyerMode:boolean):Promi
    result=await supabase.rpc("compras_comprador_gravar",{p_lote:rows.map(r=>({
     p_requisicao:r.request,p_filial:r.branch,p_fornecedor:supplierCode,p_nome_fornecedor:first.fornecedor,
     p_frete:first.frete,p_condicao:first.condicao_pagamento,p_entrega:first.chegada_prevista,p_observacao:r.notes,
-    p_itens:r.items.map(i=>({codigo:i.produto_codigo,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web})),
+    p_itens:r.items.map(i=>({codigo:i.produto_codigo,unidade_medida:i.unidade_medida,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web})),
    }))})
   }else{
    const gate=await supabase.rpc("fn_listar_decisoes_compra",{p_chaves:[]})

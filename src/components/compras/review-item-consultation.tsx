@@ -36,8 +36,8 @@ function ReviewItemHistory({code,branch}:Pick<Props,"code"|"branch">){
  if(history===null)return <p role="status" className="text-xs text-muted-foreground">Histórico de compras e vendas temporariamente indisponível.</p>
  const date=history.date?.slice(0,10)
  return <dl className="grid gap-1.5 text-xs">
-  <div className="flex justify-between gap-2"><dt>Última compra</dt><dd>{date?.split("-").reverse().join("/")??"—"}</dd></div>
-  <div className="flex justify-between gap-2"><dt>Custo na última compra</dt><dd>{history.cost===null?"—":money.format(history.cost)}</dd></div>
+  <div className="flex justify-between gap-2"><dt>Data da última compra da rede</dt><dd>{date?.split("-").reverse().join("/")??"—"}</dd></div>
+  <div className="flex justify-between gap-2"><dt>Custo na última compra da rede</dt><dd>{history.cost===null?"—":money.format(history.cost)}</dd></div>
   <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{history.sales===null?"—":qty.format(history.sales)}</dd></div>
  </dl>
 }
@@ -52,7 +52,7 @@ export function ReviewItemConsultation({code,description,branch,target,unitCost=
    <DialogDescription>{code} · {description} · {purchaseBranchLabel(branch)}</DialogDescription>
    <dl className="grid gap-1.5 text-xs">
     <div className="flex justify-between gap-2"><dt>Custo nesta compra</dt><dd>{unitCost===null?"—":money.format(unitCost)}</dd></div>
-    <div className="flex justify-between gap-2"><dt>Custo de referência</dt><dd>{referenceCost===null?"—":money.format(referenceCost)}</dd></div>
+    <div className="flex justify-between gap-2"><dt>Custo de referência do catálogo</dt><dd>{referenceCost===null?"—":money.format(referenceCost)}</dd></div>
     <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{pending===null?"—":qty.format(pending)}</dd></div>
    </dl>
     {branch!=="CASSILANDIA"&&<ReviewItemHistory key={branch+"|"+code} code={code} branch={branch}/>}

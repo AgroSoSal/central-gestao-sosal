@@ -11,11 +11,11 @@ const product: AttendanceProduct = {
   venda_qtde_90d: null, venda_valor_90d: null, cmv_90d: null, ultimo_custo: null, preco_venda_medio: null,
 }
 
-function renderOrder(withResult = false) {
+function renderOrder(withResult = false, deliveryAddresses?:Record<string,string>) {
   return render(<AtendimentoFornecedor
     products={withResult ? [product] : []} branch="CG" baseDate="2026-12-09" drafts={[]}
     ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} competencia="2027-01-01"
-    initialQuantities={withResult ? {"101":"3"} : {}} orderEntry suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]}
+    initialQuantities={withResult ? {"101":"3"} : {}} orderEntry deliveryAddresses={deliveryAddresses} suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]}
   />)
 }
 
@@ -45,6 +45,34 @@ describe("seções do Novo Pedido", () => {
     expect(screen.queryByRole("region",{name:"Simulação automática da OTB"})).not.toBeInTheDocument()
   })
 
+  it("mostra o endereço oficial completo sem simular um campo editável",()=>{
+    renderOrder(false,{CG:"Av. Coronel Antonino, 1429 · Campo Grande/MS · CEP 79022-000"})
+    fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
+    const card=screen.getByRole("region",{name:"Endereço de entrega da filial"})
+    expect(card).toHaveTextContent("Av. Coronel Antonino, 1429 · Campo Grande/MS · CEP 79022-000")
+    expect(card).toHaveTextContent(/preenchido automaticamente/i)
+  })
+  it("mostra as pendências exatas e não habilita o envio com preço zero",()=>{
+    renderOrder(true,{CG:"Av. Teste, 999 · Campo Grande/MS"})
+    expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeDisabled()
+    expect(screen.getByRole("button",{name:"Selecione o fornecedor"})).toBeVisible()
+    fireEvent.change(screen.getByLabelText("Fornecedor confirmado"),{target:{value:"472"}})
+    fireEvent.change(screen.getByLabelText("Condição de pagamento"),{target:{value:"30/60"}})
+    const price=screen.getByRole("spinbutton",{name:/Custo negociado 101/i})
+    fireEvent.change(price,{target:{value:"0"}})
+    expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeDisabled()
+    fireEvent.change(price,{target:{value:"10"}})
+    expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeEnabled()
+  })
+  it("inicia o frete em CIF e deixa escolher FOB",()=>{
+    renderOrder()
+    fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
+    const modal=screen.getByLabelText("Modalidade de frete")
+    expect(modal).toHaveValue("CIF")
+    expect(screen.queryByRole("option",{name:"A negociar"})).not.toBeInTheDocument()
+    fireEvent.change(modal,{target:{value:"FOB"}})
+    expect(modal).toHaveValue("FOB")
+  })
   it("preserva os impostos e frete opcionais sem somar ao total",()=>{
     renderOrder()
     fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))

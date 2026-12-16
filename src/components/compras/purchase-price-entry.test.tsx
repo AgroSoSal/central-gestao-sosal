@@ -13,6 +13,8 @@ it("alerta o comprador mesmo quando o preço foi digitado antes de chegar a refe
  rpc.mockImplementation((name:string)=>({abortSignal:()=>name==="compras_ultimas_compras_rede"?delayed:Promise.resolve({error:null,data:[]})}))
  const product:AttendanceProduct={produto_cod:"20203186",descricao:"Cidental 250 ml (fixture)",marca:"Bimeda",fornecedor:null,grupo_subgrupo:"1.TESTE",linha:1,estoque_qtde:20,pedido_pendente_qtde:0,venda_qtde_90d:50,venda_valor_90d:null,cmv_90d:null,ultimo_custo:15.73,preco_venda_medio:null}
  render(<AtendimentoFornecedor products={[product]} branch="CG" baseDate="2026-12-16" competencia="2026-12-01" drafts={[]} ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} orderEntry initialQuantities={{"20203186":"5000"}} destinationBranches={[{code:"CG",name:"Campo Grande"}]}/>)
+ expect(screen.queryByLabelText("Unidade de medida 20203186")).not.toBeInTheDocument()
+ expect(screen.getAllByText("Sem unidade cadastrada").length).toBeGreaterThan(0)
  const input=screen.getByRole("spinbutton",{name:"Custo negociado 20203186"})
  fireEvent.change(input,{target:{value:"10"}})
  fireEvent.blur(input)

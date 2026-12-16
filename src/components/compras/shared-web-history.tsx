@@ -11,12 +11,12 @@ import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
 import {webOrderNumber} from "@/domains/compras/domain/web-order-detail"
 import {reviewTone} from "@/domains/compras/domain/commercial-review"
-import {canMarkSiscomEntry,historyCursor,sharedDecisionBadge,sharedSiscomStatus} from "@/domains/compras/domain/shared-web-history"
+import {canMarkSiscomEntry,historyCursor,sharedDecisionBadge,sharedSiscomStatus,webHistoryFilters,webHistoryFilterQuery,webHistoryLines} from "@/domains/compras/domain/shared-web-history"
 
-export type SharedWebHistoryParams={filial?:string;situacao?:string;busca?:string;antes?:string}
+export type SharedWebHistoryParams={filial?:string;situacao?:string;busca?:string;antes?:string;linha?:string;comprador?:string}
 type Row={id:number;filial:string;registrado_em:string;numero:number|null;pedido_siscom:string|null;comprador:string|null;fornecedor:string|null;
  itens:number;total:number|string;estado:string;digitado:boolean|null;versao_digitacao:number|null;meu:boolean}
-type History={pedidos:Row[];proximo:number|null;pode_marcar:boolean;comprador:boolean;rascunhos:Draft[]}
+type History={pedidos:Row[];proximo:number|null;pode_marcar:boolean;comprador:boolean;rascunhos:Draft[];compradores?:string[]}
 type Draft={cotacao_id:number;filial:string;fornecedor:string|null}
 const branches=["BDS","CG","RIO","CX","PG","AN","CASSILANDIA","REDE"]
 const states=["EM_REVISAO","AUTORIZADO_SISCOM","VINCULADO_SISCOM","REPROVADO","DEVOLVIDO","CANCELADO","AGUARDANDO_VERBA"]
@@ -38,13 +38,16 @@ async function Content({searchParams,buyerRoute}:{searchParams:Promise<SharedWeb
  const situacao=typeof p.situacao==="string"&&states.includes(p.situacao)?p.situacao:""
  const busca=typeof p.busca==="string"?p.busca.trim().slice(0,100):""
  const cursor=historyCursor(p.antes)
- const {data,error}=await client.rpc("compras_pedidos_web_historico",{p_filial:filial||null,p_estado:situacao||null,p_busca:busca||null,p_antes:cursor})
+ const filters=webHistoryFilters(p)
+ const {data,error}=await client.rpc("compras_pedidos_web_historico",{p_filial:filial||null,p_estado:situacao||null,p_busca:busca||null,p_antes:cursor,p_linha:filters.linha,p_comprador:filters.comprador||null})
  if(error||!data||!Array.isArray(data.pedidos))return <p role="alert" className="erp-surface rounded-xl p-5">Não foi possível consultar o histórico de Compras.</p>
  const history=data as History
+ const buyers=(Array.isArray(history.compradores)?history.compradores:[]).filter((name):name is string=>typeof name==="string"&&!!name.trim())
+ if(filters.comprador&&!buyers.includes(filters.comprador))buyers.unshift(filters.comprador)
  const drafts=history.comprador&&Array.isArray(history.rascunhos)?history.rascunhos:[]
  const path=buyerRoute?"/compras/comprador/pedidos":"/compras/pedidos-web"
  function href(before?:number){
-  const q=new URLSearchParams()
+  const q=webHistoryFilterQuery(filters)
   if(filial)q.set("filial",filial)
   if(situacao)q.set("situacao",situacao)
   if(busca)q.set("busca",busca)
@@ -64,10 +67,12 @@ async function Content({searchParams,buyerRoute}:{searchParams:Promise<SharedWeb
    </li>)}</ul>
   </details>}
   <section className="erp-surface overflow-hidden rounded-xl border">
-   <form action={path} className="grid gap-2 p-4 sm:grid-cols-[minmax(200px,2fr)_1fr_1fr_auto] sm:items-end">
+   <form action={path} className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(180px,1.5fr)_1fr_1fr_1fr_1fr_auto] sm:items-end">
     <label className="grid gap-1 text-sm">Buscar<input name="busca" maxLength={100} defaultValue={busca} placeholder="Pedido, comprador ou fornecedor" className="erp-field min-h-10 px-2"/></label>
     <label className="grid gap-1 text-sm">Filial<select className="erp-field min-h-10 px-2" name="filial" defaultValue={filial}><option value="">Todas</option>{branches.map(b=><option key={b} value={b}>{purchaseBranchLabel(b)}</option>)}</select></label>
     <label className="grid gap-1 text-sm">Situação<select className="erp-field min-h-10 px-2" name="situacao" defaultValue={situacao}><option value="">Todas</option>{states.map(s=><option key={s} value={s}>{status(s)}</option>)}</select></label>
+    <label className="grid gap-1 text-sm">Linha<select className="erp-field min-h-10 px-2" name="linha" defaultValue={filters.linha??""}><option value="">Todas</option>{webHistoryLines.map(({code,label})=><option key={code} value={code}>{label}</option>)}</select></label>
+    <label className="grid gap-1 text-sm">Comprador<select className="erp-field min-h-10 px-2" name="comprador" defaultValue={filters.comprador}><option value="">Todos</option>{buyers.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
     <button className="min-h-10 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground">Filtrar</button>
    </form>
    {!history.pedidos.length?<p className="border-t p-4 text-sm">Nenhum pedido encontrado.</p>:<div className="overflow-auto"><table role="table" className="mobile-review-table erp-table w-full min-w-[1040px] text-left text-sm">

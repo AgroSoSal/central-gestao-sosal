@@ -1,7 +1,7 @@
 "use client"
 
 import {readSupplierSalesperson} from "@/domains/compras/domain/purchase-supplier-salesperson"
-import {networkPriceDeviation,purchaseUnits,readPurchaseUnit} from "@/domains/compras/domain/purchase-network-reference"
+import {networkPriceDeviation} from "@/domains/compras/domain/purchase-network-reference"
 import {PurchasePriceWarningDialog,useNetworkPurchaseReferences,type PurchasePriceWarning} from "./purchase-network-prices"
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
@@ -172,7 +172,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [rateioError,setRateioError] = useState("")
   const [branchRows,setBranchRows] = useState<BranchMetric[]>([])
   const [quantities,setQuantities]=useState<Record<string,string>>(()=>initialQuantities)
-  const [unitsByCode,setUnitsByCode]=useState<Record<string,string>>({})
   const [checkPrices,setCheckPrices]=useState<readonly string[]>([])
   const [acknowledgedPrices,setAcknowledgedPrices]=useState<ReadonlySet<string>>(()=>new Set())
   const [costs,setCosts]=useState<Record<string,string>>(()=>Object.fromEntries(products.filter(p=>initialQuantities[p.produto_cod]).map(p=>[p.produto_cod,String(p.ultimo_custo??"")])))
@@ -255,7 +254,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     setBatchQty(previous=>Object.fromEntries(Object.entries(previous).filter(([key])=>key!==code)))
     setBatchEditor(previous=>previous===code?null:previous)
     setQuantities(previous => ({ ...previous, [code]: "0" }))
-    setUnitsByCode(previous=>{const next={...previous};delete next[code];return next})
     setCosts(previous => {
       const next = { ...previous }
       delete next[code]
@@ -304,7 +302,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     if(!lookup||!row)return null
     const deviation=networkPriceDeviation(input,lookup.cost)
     if(deviation===null)return null
-    const price=Number(input),unit=readPurchaseUnit(unitsByCode[code])
+    const price=Number(input),unit=""
     const signature=JSON.stringify([code,price,lookup.date,lookup.cost,unit])
     return acknowledgedPrices.has(signature)?null:{code,description:row.p.descricao||code,price,last:lookup.cost,date:lookup.date,deviation,unit,signature}
   }
@@ -492,7 +490,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   if(seller.trim()&&!validSeller)submissionIssues.push({text:"Confira o nome do vendedor do fornecedor",tab:"dados"})
   if(expenseOrder&&!costCenter)submissionIssues.push({text:"Selecione o centro de custo",tab:"dados"})
   if(network.loading)submissionIssues.push({text:"Consultando o custo da última compra na rede",tab:"itens"})
-  if(orderEntry&&entries.some(({p})=>unitsByCode[p.produto_cod]?.trim()&&!readPurchaseUnit(unitsByCode[p.produto_cod])))submissionIssues.push({text:"Confira as unidades de medida dos itens",tab:"itens"})
   if(!selectedSupplier)submissionIssues.push({text:"Selecione o fornecedor",tab:"dados"})
   if(!installmentSummary||installmentSummary.needsSchedule)submissionIssues.push({text:"Informe os prazos de pagamento",tab:"dados"})
   if(!prazoEntregaValido||!chegadaEstimada)submissionIssues.push({text:"Confira o prazo e a data da entrega",tab:"transporte"})
@@ -554,7 +551,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
          transportadora:carrier,endereco_entrega:"",informacoes_fiscais:taxNotes,parcelas:effectiveInstallments,
          primeira:installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),intervalo:installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays),
          condicao_digitada:paymentTerms,data_entrega_digitada:deliveryDate}}:{}),
-        produto_codigo:line.code,...(readPurchaseUnit(unitsByCode[line.code])?{unidade_medida:readPurchaseUnit(unitsByCode[line.code])}:{}),quantidade:line.qty,custo_unitario:entry.cost,desconto_percentual:pct,
+        produto_codigo:line.code,quantidade:line.qty,custo_unitario:entry.cost,desconto_percentual:pct,
         descricao:entry.p.descricao?.slice(0,180)??null,marca:entry.p.marca?.slice(0,100)??null,
         fornecedor:selectedSupplier.nome.slice(0,150),comprador:(comprador.trim()||compradorProposto).slice(0,120),
         frete,condicao_pagamento:termos.slice(0,120),prazo_entrega_dias:Number(prazoEntrega),chegada_prevista:chegadaEstimada,
@@ -591,7 +588,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         fornecedor:p.fornecedor?.slice(0,200)??null,grupo_subgrupo:p.grupo_subgrupo?.slice(0,200)??null,linha:p.linha})),
        quantidades:Object.fromEntries(selectedProducts.map(({product:p})=>[p.produto_cod,quantities[p.produto_cod]??""])),
        custos:Object.fromEntries(selectedProducts.map(({product:p})=>[p.produto_cod,costs[p.produto_cod]??String(p.ultimo_custo??"")])),
-       lote:batchQty,unidades:unitsByCode,dados:{fornecedor,vendedor_fornecedor:seller,codigo:supplierCode,comprador,pagamento:paymentTerms,prazo:prazoEntrega,data:deliveryDate,
+       lote:batchQty,dados:{fornecedor,vendedor_fornecedor:seller,codigo:supplierCode,comprador,pagamento:paymentTerms,prazo:prazoEntrega,data:deliveryDate,
         frete,transportadora:carrier,endereco:branch==="REDE"?address:"",observacoes:notes,fiscal:taxNotes,desconto:discount,finalidade:selectedPurpose,centro_custo:costCenter,venda_casada:tiedSale,valores:declaredCosts}}
       if(prepKey.current?.id!==saveId)prepKey.current={id:saveId,branch}
     }
@@ -606,7 +603,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         setDestination(d.destinos);setBatchReview(false);setBatchEditor(null);setBatchQty(d.lote)
         setSelectedProducts(d.itens.map(i=>({scope:"rascunho",product:{...i,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,
           venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}})))
-        setQuantities(d.quantidades);setCosts(d.custos);setUnitsByCode(d.unidades);setInspectedCode(d.itens[0]?.produto_cod??null);setBranchRows([]);setRateioError("")
+        setQuantities(d.quantidades);setCosts(d.custos);setInspectedCode(d.itens[0]?.produto_cod??null);setBranchRows([]);setRateioError("")
         setFornecedor(fields.fornecedor);setSupplierRecord(null);setSupplierCode(fields.codigo);setComprador(fields.comprador);setPaymentTerms(fields.pagamento)
         setPrazoEntrega(fields.prazo);setDeliveryDate(fields.data);setFrete(fields.frete==="FOB"?"FOB":"CIF");setCarrier(fields.transportadora);setAddress(fields.endereco)
         setSeller(fields.vendedor_fornecedor);setNotes(fields.observacoes);setTaxNotes(fields.fiscal);setDiscount(fields.desconto);setSelectedPurpose(restorePurchaseOrderPurpose(fields.finalidade));setDeclaredCosts(fields.valores);setCostCenter(readPurchaseCostCenter(fields.centro_custo));setTiedSale(fields.venda_casada)
@@ -650,7 +647,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),
             intervalo: installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays), condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
-          produto_codigo:p.produto_cod,...(readPurchaseUnit(unitsByCode[p.produto_cod])?{unidade_medida:readPurchaseUnit(unitsByCode[p.produto_cod])}:{}),quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
+          produto_codigo:p.produto_cod,quantidade:qty,custo_unitario:cost,desconto_percentual:pct,
           // Persistidos junto à cotação, sem alterar a validação de custos do banco.
           descricao:p.descricao?.slice(0,180)??null,
           marca:p.marca?.slice(0,100)??null,
@@ -667,7 +664,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if (!vendor || !chegadaEstimada) {setNotice("Selecione o fornecedor da filial e informe a entrega prevista.");return}
         const args = {p_filial:branch,p_fornecedor:vendor,p_frete:frete,p_condicao:termos,p_entrega:chegadaEstimada,
           p_observacao:notes.trim()||null,p_enviar:operational,p_itens:itens.map(i=>({
-            codigo:i.produto_codigo,unidade_medida:i.unidade_medida,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web
+            codigo:i.produto_codigo,quantidade:i.quantidade,custo:i.custo_unitario,desconto:i.desconto_percentual,cabecalho_web:i.cabecalho_web
           }))}
         const payload=JSON.stringify(args)
         if(operationRequest.current && operationRequest.current.payload!==payload){setNotice("Confira a tentativa anterior em Pedidos web antes de alterar o pedido.");return}
@@ -713,7 +710,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       const {data,error} = buyerMode ? await buyerQuery("compras_comprador_rascunho",{p_id:id}) : await client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id:id})
       if (error || data?.filial !== branch || !Array.isArray(data.itens) || !data.itens.length) throw new Error()
       const restored: typeof selectedProducts = []
-      const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}, nextUnits: Record<string,string> = {}
+      const nextQty: Record<string,string> = {}, nextCosts: Record<string,string> = {}
       const first = data.itens[0]
       for (const item of data.itens) {
         const code = String(item.produto_codigo)
@@ -728,12 +725,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         restored.push({product:cass?{...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}:product,scope:branch,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
         nextQty[code] = String(item.quantidade)
         nextCosts[code] = String(item.custo_unitario)
-        nextUnits[code]=readPurchaseUnit(item.unidade_medida)
       }
       const header = first.cabecalho_web ?? {}
       prepKey.current=null
       setSeller(readSupplierSalesperson(header.vendedor_fornecedor));setSelectedPurpose(restorePurchaseOrderPurpose(header.finalidade));setCostCenter(readPurchaseCostCenter(header.centro_custo));setTiedSale(header.venda_casada===true)
-      setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts);setUnitsByCode(nextUnits)
+      setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts)
       setInspectedCode(restored[0].product.produto_cod)
       setFornecedor(first.fornecedor === "Fornecedor a confirmar" ? "" : first.fornecedor ?? "")
       setComprador(first.comprador ?? ""); setDiscount(String(first.desconto_percentual ?? 0))
@@ -836,7 +832,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{prepKey.current=null;setOrderTab("dados");setSelectedProducts([]);setQuantities({});setCosts({});setUnitsByCode({});setAcknowledgedPrices(new Set());setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setSupplierRecord(null);setSeller("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setSelectedPurpose("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{prepKey.current=null;setOrderTab("dados");setSelectedProducts([]);setQuantities({});setCosts({});setAcknowledgedPrices(new Set());setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setSupplierRecord(null);setSeller("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setSelectedPurpose("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
 
   const draftsList=drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>
@@ -1088,10 +1084,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                       className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}{purchaseCatalogExpenseKind(p)&&<span className="ml-2 whitespace-nowrap text-[10px] font-semibold text-primary">{purchaseCatalogExpenseKind(p)}</span>}</button>
                   </th>
                   <td role="cell" data-mobile-label="Marca" className="px-2 py-1.5">{p.marca || "—"}</td>
-                  <td role="cell" data-mobile-label="Unidade" className="px-2 py-1.5"><input aria-label={"Unidade de medida "+code} list={orderTabsId+"-unidades"} maxLength={12} placeholder="—"
-                    value={unitsByCode[code]??""} onChange={e=>setUnitsByCode(old=>({...old,[code]:e.target.value.toUpperCase()}))}
-                    aria-invalid={!!unitsByCode[code]?.trim()&&!readPurchaseUnit(unitsByCode[code])}
-                    onBlur={e=>{const val=e.currentTarget.value.trim();setUnitsByCode(old=>({...old,[code]:val}))}} className="erp-field !w-16 px-2"/></td>
+                  <td role="cell" data-mobile-label="Unidade" className="px-2 py-1.5 text-muted-foreground"><span title="A unidade oficial ainda não está disponível no cadastro">Sem unidade cadastrada</span></td>
                   <td role="cell" data-mobile-label={batchActive?"Filiais / quantidade":"Quantidade"} className="px-2 py-1.5">{batchActive?<button type="button" aria-expanded={batchEditor===code} aria-label={"Editar filiais de "+code}
                     className="novo-pedido-batch-count rounded-md border px-2 py-1 text-left text-xs font-semibold" onClick={()=>setBatchEditor(previous=>previous===code?null:code)}>{place.length?place.map(([b,v],index)=><span className="inline-block whitespace-nowrap" key={b}>{index>0?" · ":""}{b} {v}</span>):"Definir"} ▾</button>:<input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
                     value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" />}</td>
@@ -1114,7 +1107,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <h3 className="text-sm font-semibold text-foreground">Consulta do item</h3>
             <p className="mt-1 text-xs text-primary">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
             <dl className="mt-2 space-y-1.5 text-xs">
-              <div className="flex justify-between gap-2"><dt>Unidade informada</dt><dd>{readPurchaseUnit(unitsByCode[inspected.p.produto_cod])||"Não informada"}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Unidade do cadastro</dt><dd>Não disponível</dd></div>
               <div><dt>Última compra da rede</dt><dd className="font-bold">{(()=>{const info=network.references?.[inspected.p.produto_cod];return info?money.format(info.cost)+" · "+info.date.split("-").reverse().join("/"):network.loading?"Consultando…":network.failed?"Consulta indisponível":"Sem compra registrada"})()}</dd></div>
             </dl>
             {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
@@ -1131,7 +1124,6 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       </section>
 
     </div>
-    <datalist id={orderTabsId+"-unidades"}>{purchaseUnits.map(unit=><option key={unit} value={unit}/>)}</datalist>
     {network.failed&&<p role="status" className="rounded-md border border-amber-300 px-3 py-1 text-xs text-amber-900">A última compra da rede não pôde ser consultada. A variação de preço não foi conferida. <button type="button" className="font-semibold underline" onClick={network.retry}>Tentar novamente</button></p>}
     <PurchasePriceWarningDialog rows={priceWarnings} onClose={accept=>{
       if(accept)setAcknowledgedPrices(previous=>new Set([...previous,...priceWarnings.map(row=>row.signature)]))

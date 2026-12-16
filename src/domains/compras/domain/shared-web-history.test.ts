@@ -1,3 +1,4 @@
+import {webHistoryFilters,webHistoryFilterQuery} from "./shared-web-history"
 import {expect,it} from "vitest"
 import {sharedSiscomStatus,canMarkSiscomEntry,historyCursor} from "./shared-web-history"
 it("só dá o controle para a conta autorizada e em pedido já aprovado sem vínculo",()=>{
@@ -25,4 +26,13 @@ it("destaca decisão sem misturar digitação ou cancelamento com aprovação",a
  expect(sharedDecisionBadge("VINCULADO_SISCOM")).toEqual({label:"Vinculado ao SISCOM",tone:"green"})
  expect(sharedDecisionBadge("CANCELADO")).toEqual({label:"Cancelado",tone:"neutral"})
  expect(sharedDecisionBadge("QUALQUER_VALOR")).toEqual({label:"Conferir situação",tone:"neutral"})
+})
+
+it("aceita as quatro linhas do cadastro e conserva o filtro de comprador na paginação",()=>{
+ const filtered=webHistoryFilters({linha:"4",comprador:" Leandro "})
+ expect(filtered).toEqual({linha:4,comprador:"Leandro"})
+ const params=webHistoryFilterQuery(filtered)
+ expect(params.get("linha")).toBe("4")
+ expect(params.get("comprador")).toBe("Leandro")
+ expect(webHistoryFilters({linha:"5",comprador:["Leandro"]})).toEqual({linha:null,comprador:""})
 })

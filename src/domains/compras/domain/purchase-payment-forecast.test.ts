@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { forecastPurchasePayments, groupForecastByWeek } from "./purchase-payment-forecast"
+import { forecastPurchasePayments, groupForecastByWeek, purchaseOrderInstallmentSummary } from "./purchase-payment-forecast"
 
 const basic = {
   orderDate: "2026-11-10",
@@ -176,4 +176,11 @@ describe("previsão financeira das compras (Zacarini)", () => {
     expect(result.installments).toHaveLength(10)
     expect(Math.round(result.installments.reduce((sum,i)=>sum+i.amount,0)*100)).toBe(30000)
   })
+})
+
+describe("prazo médio no Novo Pedido", () => {
+  it.each([["30/60/90", 60], ["ent/30/60", 30], ["30/45/90", 55], ["15", 15], ["ent", 0], ["", null], ["6x", null], ["30/XYZ", null], ["bonificação", null]] as const)(
+    "calcula %s sem inventar vencimentos",
+    (terms, expected) => expect(purchaseOrderInstallmentSummary(terms)?.averageDays ?? null).toBe(expected),
+  )
 })

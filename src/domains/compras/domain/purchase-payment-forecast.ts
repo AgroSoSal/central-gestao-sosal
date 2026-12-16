@@ -105,19 +105,20 @@ function paymentDays(value: string | null): { days: number[]; source: "fornecida
 }
 
 /** Contagem exibida no formulário. Um "Nx" informa quantidade, não datas. */
-export function purchaseOrderInstallmentSummary(value: string): { count: number; needsSchedule: boolean; firstDays: number | null; intervalDays: number | null } | null {
+export function purchaseOrderInstallmentSummary(value: string): { count: number; needsSchedule: boolean; firstDays: number | null; intervalDays: number | null; averageDays: number | null } | null {
   const raw = value.trim()
   if (!raw) return null
   const parsed = paymentDays(raw)
   if (parsed.days.length) {
     const gaps = parsed.days.slice(1).map((day,i) => day - parsed.days[i])
     const regularGap = gaps.length > 0 && gaps[0] >= 0 && gaps.every(gap => gap === gaps[0]) ? gaps[0] : null
-    return { count: parsed.days.length, needsSchedule: false, firstDays: parsed.days[0], intervalDays: regularGap }
+    const averageDays = parsed.days.reduce((total, day) => total + day, 0) / parsed.days.length
+    return { count: parsed.days.length, needsSchedule: false, firstDays: parsed.days[0], intervalDays: regularGap, averageDays }
   }
 
   const label = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ")
   const countOnly = /^(?:(?:cartao(?: de credito)?|em) )?([1-9]|10)\s*(?:x|parcelas?)$/.exec(label)
-  return countOnly ? { count: Number(countOnly[1]), needsSchedule: true, firstDays: null, intervalDays: null } : null
+  return countOnly ? { count: Number(countOnly[1]), needsSchedule: true, firstDays: null, intervalDays: null, averageDays: null } : null
 }
 
 /** Calcula somente o saldo ainda não entregue. AP vazia é projetada por regra financeira, não aprovada operacionalmente. */

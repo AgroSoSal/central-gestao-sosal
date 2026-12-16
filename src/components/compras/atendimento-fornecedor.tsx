@@ -583,11 +583,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       ? <input type="text" value={intervalLabel} readOnly className="erp-field mt-2 w-full px-3" placeholder="Pela condição de pagamento"/>
       : <input type="number" min="0" max="3650" value={intervaloParcelas} onChange={e=>setIntervaloParcelas(e.target.value)} className="erp-field mt-2 w-full px-3"/>}
   </label>
+  const averagePaymentField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Prazo médio (dias)</span>
+    <input type="text" value={installmentSummary?.averageDays == null ? "" : installmentSummary.averageDays.toLocaleString("pt-BR", {maximumFractionDigits:2})} readOnly className="erp-field mt-2 w-full px-3" placeholder="—"/>
+  </label>
   const termsField = <div><label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">{orderEntry ? "Condição de pagamento" : "Condição especial (sobrescreve os prazos acima)"}</span>
     <input value={paymentTerms} onChange={e=>setPaymentTerms(e.target.value)} maxLength={100} className="erp-field mt-2 w-full px-3" placeholder="Ex.: 30/60/90 ou ent/30/60" aria-describedby={orderEntry?"novo-pedido-parcelas-ajuda":undefined} /></label>
     {orderEntry&&<span id="novo-pedido-parcelas-ajuda" className="mt-1 block text-xs text-muted-foreground">
       {installmentSummary?.needsSchedule ? "Quantidade identificada. Informe os prazos de cada parcela, separados por barras." :
-        installmentSummary ? "As parcelas e o intervalo são calculados pela condição de pagamento." : "Informe os prazos em dias separados por barras, como 30/60/90."}
+        installmentSummary ? "As parcelas, o intervalo e o prazo médio são calculados pela condição de pagamento." : "Informe os prazos em dias separados por barras, como 30/60/90."}
     </span>}
   </div>
   const declaredCostField=(key:keyof DeclaredCostInput)=><label key={key} className="text-xs">{declaredCostLabels[key]}
@@ -769,7 +772,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
           <div className="sm:col-span-2">{supplierField}</div>
           <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
-          <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
+          <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}{averagePaymentField}
           {discountField}
           <label className="text-xs"><span className="novo-pedido-field-caption">Finalidade</span>
             <select className="erp-field mt-2 w-full px-3" value={selectedPurpose} onChange={e=>setSelectedPurpose(restorePurchaseOrderPurpose(e.target.value))}>
@@ -777,8 +780,10 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               {PURCHASE_ORDER_PURPOSES.map(choice=><option key={choice} value={choice}>{choice}</option>)}
             </select>
           </label>
-          <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Filial · Data</p><p className="font-semibold">{batchActive?destination.length+" filiais":destination[0]} · {baseDate.split("-").reverse().join("/")}</p></div>
-          <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs">
+            <p><span className="sr-only">Filial e data: </span><span className="font-semibold">{batchActive?destination.length+" filiais":destination[0]} · {baseDate.split("-").reverse().join("/")}</span></p>
+            <p className="break-words">Condição aplicada: <span className="font-semibold">{termos || "—"}</span></p>
+          </div>
         </div>
       </div>
       <div role="tabpanel" hidden={orderTab!=="transporte"} id={orderTabsId+"-panel-transporte"} aria-labelledby={orderTabsId+"-tab-transporte"} className="novo-pedido-tab">

@@ -50,12 +50,13 @@ async function Content({params}:{params:Promise<{id:string}>}){
  const reportedCosts=declaredCostRows(first.cabecalho_web)
  const head=first.cabecalho_web&&typeof first.cabecalho_web==="object"?first.cabecalho_web as Record<string,unknown>:{}
  const supplierCode=typeof head.fornecedor_codigo==="string"?head.fornecedor_codigo:null
- const facts=[["Fornecedor",[supplierCode,first.fornecedor].filter(Boolean).join(" · ")||"—"],["Comprador",first.comprador||"—"],["Filial",quote.filial],["Pagamento",first.condicao_pagamento||"—"],["Entrega",first.chegada_prevista||"—"],["Frete",first.frete||"—"],["Total",price(quote.total)]]
+ const finalidade=typeof head.finalidade==="string"?head.finalidade.trim():""
+ const facts=[["Fornecedor",[supplierCode,first.fornecedor].filter(Boolean).join(" · ")||"—"],["Comprador",first.comprador||"—"],["Filial",quote.filial],["Finalidade",finalidade||"Não informada"],["Pagamento",first.condicao_pagamento||"—"],["Entrega",first.chegada_prevista||"—"],["Frete",first.frete||"—"],["Total",price(quote.total)]]
  return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">
   <header className="erp-surface rounded-xl border p-4">
    <Link href={queue} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16}/> Voltar à fila</Link>
    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">Revisão do pedido #{p_id}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
-   <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>)}</dl>
+   <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>)}</dl>
    {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}
    {quote.observacao&&<p className="mt-3 text-sm"><strong>Observação:</strong> {quote.observacao}</p>}
   </header>

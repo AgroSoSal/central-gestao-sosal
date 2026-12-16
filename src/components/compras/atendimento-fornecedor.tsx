@@ -14,6 +14,7 @@ import { rankSuppliersByNeed } from "@/domains/compras/domain/supplier-priority-
 import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-comparison"
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
 import { declaredCostLabels, emptyDeclaredCosts, parseDeclaredCosts, restoreDeclaredCosts, type DeclaredCostInput } from "@/domains/compras/domain/purchase-declared-costs"
+import { PURCHASE_ORDER_PURPOSES, resolvePurchaseOrderPurpose, restorePurchaseOrderPurpose, type PurchaseOrderPurpose } from "@/domains/compras/domain/purchase-order-purpose"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
@@ -93,6 +94,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch {setTestResult("Não foi possível executar o teste. Nenhum pedido foi gravado.")}
     finally {inFlight.current=false;setSaving(false)}
   }
+  const [selectedPurpose,setSelectedPurpose] = useState<PurchaseOrderPurpose | "">("")
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
   const [fornecedor,setFornecedor] = useState("")
@@ -218,7 +220,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const missingOrderQuantity = orderEntry && entries.some(row => !row.qty)
   const hasExpenseItems=orderEntry&&chosen.some(x=>purchaseCatalogExpenseKind(x.p)!==null)
   const expenseNeedsBranch=hasExpenseItems&&branch==="REDE"
-  const purpose=hasExpenseItems?(chosen.some(x=>x.isMerchandise)?"Misto":"Despesa"):"Estoque"
+  const inferredPurpose=resolvePurchaseOrderPurpose("",hasExpenseItems,chosen.some(x=>x.isMerchandise))
+  const purpose=selectedPurpose||inferredPurpose
   const invalid=missingOrderQuantity||entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||(orderEntry?!isPurchaseOrderItem(x.p):!x.isMerchandise))||quantidadeOrfa
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
@@ -407,7 +410,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const drafts=batchPlan.orders.map(order=>{
       const purchaseLines=order.items.map(line=>({line,entry:entries.find(x=>x.p.produto_cod===line.code)!}))
       const exp=purchaseLines.some(({entry})=>purchaseCatalogExpenseKind(entry.p)!==null)
-      const finalidade=exp?(purchaseLines.some(({entry})=>entry.isMerchandise)?"Misto":"Despesa"):"Estoque"
+      const finalidade=resolvePurchaseOrderPurpose(selectedPurpose,exp,purchaseLines.some(({entry})=>entry.isMerchandise))
       return {branch:order.branch,notes:notes.trim()||null,items:purchaseLines.map(({line,entry},index)=>({
         ...(index===0?{cabecalho_web:{data_pedido:baseDate,finalidade,fornecedor_codigo:selectedSupplier.codigo,
          transportadora:carrier,endereco_entrega:"",informacoes_fiscais:taxNotes,parcelas:effectiveInstallments,
@@ -500,7 +503,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   async function resumeDraft(id: number) {
     if (inFlight.current || saving) return
-    if ((selectedProducts.length || fornecedor || comprador || notes || carrier || address || supplierCode || taxNotes || Object.values(declaredCosts).some(v=>v.trim()) || paymentTerms || deliveryDate) &&
+    if ((selectedProducts.length || fornecedor || comprador || notes || carrier || address || supplierCode || taxNotes || Object.values(declaredCosts).some(v=>v.trim()) || paymentTerms || deliveryDate || selectedPurpose) &&
         !window.confirm("Substituir o preenchimento atual pelo rascunho selecionado?")) return
     const client = createSupabaseBrowserClient()
     if (!client) { setNotice("Conexão indisponível."); return }
@@ -527,6 +530,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         nextCosts[code] = String(item.custo_unitario)
       }
       const header = first.cabecalho_web ?? {}
+      setSelectedPurpose(restorePurchaseOrderPurpose(header.finalidade))
       setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts)
       setInspectedCode(restored[0].product.produto_cod)
       setFornecedor(first.fornecedor === "Fornecedor a confirmar" ? "" : first.fornecedor ?? "")
@@ -767,7 +771,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
           <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}
           {discountField}
-          <div className="novo-pedido-readout rounded-md px-2 text-xs sm:col-span-2"><p>Filial · Data · Finalidade</p><p className="font-semibold">{batchActive?destination.length+" filiais":destination[0]} · {baseDate.split("-").reverse().join("/")} · {batchActive?"Pedidos separados":purpose}</p></div>
+          <label className="text-xs"><span className="novo-pedido-field-caption">Finalidade</span>
+            <select className="erp-field mt-2 w-full px-3" value={selectedPurpose} onChange={e=>setSelectedPurpose(restorePurchaseOrderPurpose(e.target.value))}>
+              <option value="">{batchActive?"Automática por filial":"Automática · "+inferredPurpose}</option>
+              {PURCHASE_ORDER_PURPOSES.map(choice=><option key={choice} value={choice}>{choice}</option>)}
+            </select>
+          </label>
+          <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Filial · Data</p><p className="font-semibold">{batchActive?destination.length+" filiais":destination[0]} · {baseDate.split("-").reverse().join("/")}</p></div>
           <div className="novo-pedido-readout rounded-md px-2 text-xs"><p>Condição aplicada</p><p className="font-semibold">{termos || "—"}</p></div>
         </div>
       </div>

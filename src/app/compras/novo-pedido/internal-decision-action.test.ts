@@ -44,7 +44,7 @@ describe("ação de decisão interna do Novo pedido",()=>{
    expect(envelope).toMatchObject({request:valid.request,decision:{status:"EM_ANALISE",reasons:[],total:null},classification:[]})
   }finally{vi.unstubAllEnvs()}
  })
- it.each(["Misto","Despesa"] as const)("registra um pedido de %s apenas para revisão",async(finalidade)=>{
+ it.each(["Misto","Despesa","Despesas","Equalização de custo","VPC - Verba de publicidade","Acerto de campanha"] as const)("preserva a finalidade %s no envio para revisão",async(finalidade)=>{
   const rpc=session().mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({
    data:{estado:"EM_ANALISE",motivos:[],cotacao_id:43,pedido_id:null},error:null,
   })

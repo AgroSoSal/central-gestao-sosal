@@ -6,12 +6,13 @@ import {PurchasePriceWarningDialog,useNetworkPurchaseReferences,type PurchasePri
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
+import {readNetworkAllocationTargets} from "@/app/compras/novo-pedido/network-allocation-targets"
 import {PurchasePriceDifference} from "./purchase-price-difference"
 import {PurchaseItemInsights} from "@/components/compras/purchase-item-insights"
 import { PurchasePortalNumber } from "@/components/compras/purchase-portal-number"
 import { buyerOrderRetryMayHaveSaved } from "@/domains/compras/domain/purchase-portal-number"
 import { CASSILANDIA_PURCHASE_BRANCH, purchaseBranchLabel, purchaseCatalogBranch } from "@/domains/compras/domain/purchase-order-destination"
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -76,13 +77,34 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],deliveryAddresses:initialDeliveryAddresses,destinationBranches=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
+export function AtendimentoFornecedor({products,branch:initialBranch,baseDate,drafts:initialDrafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],deliveryAddresses:initialDeliveryAddresses,destinationBranches=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
+  const [destination,setDestination]=useState<string[]>(()=>[initialBranch])
+  const branch=orderEntry?(destination[0]??initialBranch):initialBranch
+  const initialBranchContext=branch===initialBranch
   const [orderTab,setOrderTab] = useState("dados")
   const orderTabsId = useId()
   const tabButtons = useRef(new Map<string, HTMLButtonElement>())
   const [saving,setSaving] = useState(false)
   const [prepList,setPrepList]=useState<{branch:string;rows:WorkInProgressListItem[]|null}>()
+  const [remoteDrafts,setRemoteDrafts]=useState<{branch:string;rows:PurchaseDraft[]}>()
+  const drafts=initialBranchContext?initialDrafts:remoteDrafts?.branch===branch?remoteDrafts.rows:[]
+  useEffect(()=>{
+    if(!orderEntry||orderTab!=="rascunhos"||initialBranchContext)return
+    const client=createSupabaseBrowserClient()
+    if(!client)return
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>controller.abort(),6500)
+    void (async()=>{
+      try{
+        const task=buyerMode?client.rpc("compras_comprador_rascunhos",{p_filial:branch}):client.rpc("fn_compras_listar_cotacoes_rascunho",{p_limite:10})
+        const {data,error}=await task.abortSignal(controller.signal)
+        if(!controller.signal.aborted)setRemoteDrafts({branch,rows:!error&&Array.isArray(data)?(data as PurchaseDraft[]).filter(row=>row.filial===branch):[]})
+      }catch{/* The preparation drafts are unaffected. */}
+      finally{window.clearTimeout(timer)}
+    })()
+    return ()=>{window.clearTimeout(timer);controller.abort()}
+  },[branch,buyerMode,initialBranchContext,orderEntry,orderTab])
   const [prepBusy,setPrepBusy]=useState(false)
   const [prepReload,setPrepReload]=useState(0)
   const prepKey=useRef<{id:string;branch:string;updatedAt?:string}|null>(null)
@@ -98,10 +120,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   },[orderEntry,orderTab,branch,prepReload])
 
   const inFlight=useRef(false)
-  const [destination,setDestination]=useState<string[]>(()=>[branch])
-  const [destinationSyncing,syncDestination]=useTransition()
   const cass=branch===CASSILANDIA_PURCHASE_BRANCH
-  const destinationReady=!orderEntry||destination[0]===branch
   const batchSelected=destination.length>1?destination:[]
   const batchBranches=destinationBranches.filter(b=>b.code!=="REDE")
   const [batchQty,setBatchQty]=useState<Record<string,Record<string,string>>>({})
@@ -173,6 +192,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [rateioLoading,setRateioLoading] = useState(false)
   const [rateioError,setRateioError] = useState("")
   const [branchRows,setBranchRows] = useState<BranchMetric[]>([])
+  const [networkTargets,setNetworkTargets]=useState<Record<string,number>>({})
+  const allocationRequest=useRef<AbortController|null>(null)
+  useEffect(()=>()=>{allocationRequest.current?.abort();allocationRequest.current=null},[])
   const [quantities,setQuantities]=useState<Record<string,string>>(()=>initialQuantities)
   const [checkPrices,setCheckPrices]=useState<readonly string[]>([])
   const [acknowledgedPrices,setAcknowledgedPrices]=useState<ReadonlySet<string>>(()=>new Set())
@@ -225,11 +247,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   })))
   const catalog = useMemo(() => {
     if (!orderEntry) return products
-    const current = new Map(products.map(product => [product.produto_cod, product]))
+    const current = new Map((initialBranchContext?products:[]).map(product => [product.produto_cod, product]))
     return selectedProducts.map(({product,scope})=>current.get(product.produto_cod)??(scope===branch?product:{
        ...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null,
      }))
-  }, [orderEntry, products, selectedProducts,branch])
+  }, [orderEntry, products, selectedProducts,branch,initialBranchContext])
 
   function addProduct(product: AttendanceProduct) {
     if(entryBranch===CASSILANDIA_PURCHASE_BRANCH)product={...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}
@@ -250,7 +272,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     setSelectedProducts(previous => previous.some(row => row.product.produto_cod === product.produto_cod)
       ? previous : [...previous, {
         product,scope:entryBranch,
-        meta: entryBranch===branch?ddeMetas.find(row => row.produto_codigo === product.produto_cod):undefined,
+        meta: entryBranch===initialBranch?ddeMetas.find(row => row.produto_codigo === product.produto_cod):undefined,
         projectedCost: projectedCosts.find(row => row.code === String(product.produto_cod) && row.group === product.grupo_subgrupo),
       }])
     if(exists)return
@@ -279,14 +301,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
 
   const entries = useMemo(()=>catalog.map(p=>{
-    const meta=ddeMetas.find(m=>m.produto_codigo===p.produto_cod)
-      ?? selectedProducts.find(row => row.product.produto_cod === p.produto_cod)?.meta
+    const meta=(initialBranchContext?ddeMetas.find(m=>m.produto_codigo===p.produto_cod):null)
+      ?? selectedProducts.find(row => row.scope===branch&&row.product.produto_cod===p.produto_cod)?.meta
     const metaAlvo=num(meta?.dde_meta)
     const objetivo=p.linha==null?null:ddeDefaults[p.linha]??null
     const meses=(Number(competencia.slice(0,4))-2026)*12+Number(competencia.slice(5,7))-11
     const dentroDoPlano=meses>=0&&meses<6
     const observado=ddeObservado.find(o=>o.grupo_subgrupo===p.grupo_subgrupo)?.dde_observado??null
-    const target=metaAlvo!==null?metaAlvo:strictPlan?null:
+    const target=metaAlvo!==null?metaAlvo:strictPlan||!initialBranchContext?null:
       posicaoConectada&&dentroDoPlano&&objetivo!==null
         ?ddePlanejado(observado,objetivo,PROGRESSO_DDE_ZACARINI_237[meses]):null
     const metaSource=metaAlvo!==null?meta?.origem||"Meta combinada · Plano de Estoque":
@@ -306,14 +328,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     const quote=canCalculate?negotiatedPurchase(qty,cost,pct,num(p.preco_venda_medio)):null
     const isMerchandise=isPurchaseCatalogMerchandise(p)
     return { p,target,metaSource,sales,stock,pending,suggest,qty,cost,quote,isMerchandise,validQty }
-  }),[catalog,selectedProducts,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
+  }),[catalog,selectedProducts,initialBranchContext,branch,ddeMetas,ddeObservado,posicaoConectada,competencia,quantities,costs,pct,validDiscount,strictPlan])
   const supplierPriority=useMemo(()=>rankSuppliersByNeed(entries.map(({p,suggest})=>({
     code:p.produto_cod,supplier:p.fornecedor,line:p.linha,
     stock:num(p.estoque_qtde),sales90d:num(p.venda_qtde_90d),
     suggestedQuantity:suggest,lastCost:num(p.ultimo_custo),
   }))),[entries])
   const referenceCodes=orderEntry&&entries.length<=40?entries.map(x=>x.p.produto_cod).sort().join("\u001f"):""
-  const network=useNetworkPurchaseReferences(branch,referenceCodes)
+  const network=useNetworkPurchaseReferences(initialBranch,referenceCodes)
   function priceWarning(code:string,input:unknown):PurchasePriceWarning|null{
     const lookup=network.references?.[code],row=entries.find(e=>e.p.produto_cod===code)
     if(!lookup||!row)return null
@@ -445,18 +467,26 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } finally {setManualLoading(false)}
   }
   async function loadRateio() {
-    if (rateioLoading || branch!=="REDE" || chosen.length===0) return
+    if (allocationRequest.current || rateioLoading || branch!=="REDE" || chosen.length===0) return
     const client=createSupabaseBrowserClient()
     if (!client) {setRateioError("Sem conexão com o Supabase.");return}
     setRateioLoading(true);setRateioError("")
+    const controller=new AbortController()
+    allocationRequest.current=controller
+    const codes=chosen.map(({p})=>p.produto_cod)
+    const missing=chosen.filter(({p,target})=>target===null&&networkTargets[p.produto_cod]===undefined).map(({p})=>p.produto_cod)
     try {
-      const {data,error}=await client.rpc("fn_compras_atendimento_rateio",{
-        p_codigos:chosen.map(({p})=>p.produto_cod),
-      })
+      const [{data,error},targets]=await Promise.all([
+       client.rpc("fn_compras_atendimento_rateio",{p_codigos:codes}).abortSignal(controller.signal),
+       missing.length?readNetworkAllocationTargets(missing):Promise.resolve(null),
+      ])
+      if(allocationRequest.current!==controller)return
       if(error){setRateioError("Não foi possível obter a posição por filial; rateio indisponível.");return}
+      if(targets)setNetworkTargets(previous=>({...previous,...targets}))
+      if(missing.some(code=>targets?.[code]===undefined))setRateioError("Meta de DDE indisponível para um ou mais itens. Nenhum rateio foi presumido.")
       setBranchRows((data??[]) as BranchMetric[])
-    }catch{setRateioError("Falha de conexão ao consultar rateio.")}
-    finally{setRateioLoading(false)}
+    }catch{if(allocationRequest.current===controller)setRateioError("Falha de conexão ao consultar rateio.")}
+    finally{if(allocationRequest.current===controller){allocationRequest.current=null;setRateioLoading(false)}}
   }
   const branches=PURCHASE_BRANCHES
   const allocation=chosen.map(entry=>{
@@ -464,7 +494,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       filial:r.filial,stock:num(r.estoque_qtde),pending:num(r.pedido_pendente),sales90d:num(r.venda_qtde_90d),
     }))
     return {code:entry.p.produto_cod,qty:entry.qty,
-      parts:allocatePurchaseByBranch({quantity:entry.qty,targetDde:entry.target,rows})}
+      parts:allocatePurchaseByBranch({quantity:entry.qty,targetDde:entry.target??networkTargets[entry.p.produto_cod]??null,rows})}
   })
   const nomesCompradores:Record<number,string>={1:"Thiago e Filipe",2:"Margotti",3:"Thiago e Filipe",4:"Claudiney"}
   const linhas=chosen.map(x=>x.p.linha).filter((x):x is number=>x!==null)
@@ -532,7 +562,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }
   if(!submissionIssues.length&&(batchActive?batchForecast:forecast)?.status!=="projetado")
     submissionIssues.push({text:"Confira as datas da condição de pagamento",tab:"dados"})
-  const canSubmit=destinationReady&&!destinationSyncing&&submissionIssues.length===0&&!testMode
+  const canSubmit=submissionIssues.length===0&&!testMode
   const batchCanSubmit=batchActive&&canSubmit
   function openRequirement(tab:string){
     if(tab==="catalogo"){document.querySelector<HTMLInputElement>(".novo-pedido-product-bar input")?.focus();return}
@@ -564,11 +594,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     setBatchTab(next.includes(entryBranch)?entryBranch:next[0]);setBatchReview(false);setNotice("");setInspectedCode(null)
     if(orderTab==="rateio"||orderTab==="fornecedor"||orderTab==="rascunhos")setOrderTab("dados")
     if(next[0]!==branch){
-      setBranchRows([]);setRateioError("")
+      allocationRequest.current?.abort();allocationRequest.current=null;setRateioLoading(false)
+      setBranchRows([]);setNetworkTargets({});setRateioError("")
       const params=new URLSearchParams(window.location.search)
       params.set("filial",next[0])
       params.delete("selecionados")
-      syncDestination(()=>router.replace("/compras/novo-pedido?"+params.toString(),{scroll:false}))
+      window.history.replaceState(null,"","/compras/novo-pedido?"+params.toString())
     }
     return true
   }
@@ -606,7 +637,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     finally{inFlight.current=false;setSaving(false)}
   }
   async function operatePrep(action:"salvar"|"carregar"|"descartar",id?:string){
-    if(!orderEntry||!destinationReady||destinationSyncing||inFlight.current||saving||prepBusy||testMode)return
+    if(!orderEntry||inFlight.current||saving||prepBusy||testMode)return
     const client=createSupabaseBrowserClient()
     if(!client){setNotice("Conexão indisponível. O rascunho não foi alterado.");return}
     if(action==="descartar"&&!window.confirm("Descartar este rascunho incompleto? Nenhum pedido enviado será afetado."))return
@@ -665,7 +696,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       .then(()=>undefined,()=>undefined)
   }
   async function saveDraft(operational=false) {
-    if(batchActive||batchPending.current||!destinationReady||destinationSyncing)return
+    if(batchActive||batchPending.current)return
     if(missingAddress){setNotice("O endereço de entrega da filial não está disponível.");return}
     if(expenseNeedsBranch){setNotice("Selecione a filial para registrar serviços ou materiais de despesa.");return}
     if (!orderEntry || savedOrder!==null || inFlight.current || saving || invalid || !validDiscount || !prazoValido || chosen.length === 0) return
@@ -759,7 +790,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
           product = (result.data as AttendanceProduct[] | null)?.find(p => p.produto_cod === code)
         }
         if (!product) throw new Error()
-        restored.push({product:cass?{...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}:product,scope:branch,meta:ddeMetas.find(m => m.produto_codigo === code),projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
+        restored.push({product:cass?{...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}:product,scope:branch,meta:initialBranchContext?ddeMetas.find(m => m.produto_codigo === code):undefined,projectedCost:projectedCosts.find(p => p.code === code && p.group === product.grupo_subgrupo)})
         nextQty[code] = String(item.quantidade)
         nextCosts[code] = String(item.custo_unitario)
       }
@@ -895,7 +926,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         {invalid&&<div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-100"><AlertTriangle size={16}/> Revise as quantidades, os custos e a classificação dos produtos antes de continuar.</div>}
         {forecast?.status==="conferir"&&<div role="alert" className="mt-4 text-xs text-amber-200">{forecast.issue}</div>}
 
-        {orderEntry&&showFinancialDecision&&<section aria-label="Simulação automática da OTB" className="mt-5 space-y-4 rounded-xl border border-border p-4">
+        {orderEntry&&showFinancialDecision&&initialBranchContext&&<section aria-label="Simulação automática da OTB" className="mt-5 space-y-4 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">Decisão automática · simulação OTB</h3><p className="mt-1 text-xs text-muted-foreground">Verba calculada do comprador (90%), giro e caixa por vencimento. Sem autorização nem reserva financeira.</p></div><span className="rounded-lg border px-3 py-2 text-sm font-bold">{autoDecision.state==="passaria"?"Passaria nas regras":autoDecision.state==="bloquearia"?"Bloquearia · regra não atendida":"Exige análise · dados pendentes"}</span></div>
           {decisionReference&&<><p className="text-xs text-muted-foreground">Competência {decisionReference.month.slice(0,7)} · valores indicativos, não homologados</p><div className="overflow-x-auto"><table className="erp-table w-full min-w-[640px] text-xs"><thead><tr>{["Linha","Verba comprador","Compromissos web","Saldo indicativo","Pedido","Após pedido"].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{decisionReference.lines.filter(l=>testLines.includes(l.line)).map(l=><tr key={l.line}><td className="p-2">{l.line}</td>{[l.budget,l.committed,l.available,lineSpent(l.line),l.available-lineSpent(l.line)].map((v,i)=><td key={i} className="p-2 tabular-nums">{money.format(v)}</td>)}</tr>)}</tbody></table></div></>}
           <div className="grid gap-2">{autoDecision.checks.validacoes.map(c=><p key={c.celula} className="rounded-lg border p-3 text-xs"><strong>{c.celula} · {c.estado==="ok"?"Atende":c.estado==="erro"?"Não atende":c.estado==="pendente"?"Pendente":"Não se aplica"}</strong> — {c.texto}</p>)}</div>
@@ -987,8 +1018,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <p className="mt-3 text-xs text-muted-foreground">Nenhum pedido foi lançado no SISCOM.</p>
     <Link href={buyerMode?"/compras/comprador/pedidos":"/compras/pedidos-web"} className="mt-3 inline-block font-semibold underline">Ver pedidos web</Link>
   </section>
-  if(orderEntry)return <fieldset disabled={saving||prepBusy||destinationSyncing} className="novo-pedido-workbench min-w-0">
-    <NovoPedidoHeader selection={destination} branches={destinationBranches} onApply={applyDestination} syncing={destinationSyncing} outOfDate={!destinationReady}/>
+  if(orderEntry)return <fieldset disabled={saving||prepBusy} className="novo-pedido-workbench min-w-0">
+    {cass&&<p role="status" className="rounded-md border bg-muted/40 px-2 py-1 text-xs">Cassilândia: catálogo da rede; estoque, giro e DDE locais ainda não integrados.</p>}
+    <NovoPedidoHeader selection={destination} branches={destinationBranches} onApply={applyDestination}/>
     <section className="erp-surface novo-pedido-editor min-w-0 rounded-lg border" aria-label="Editor do pedido">
       <div role="tablist" aria-label="Seções do pedido" className="mobile-pedido-tabs novo-pedido-tabs flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b px-2">
         {orderTabs.map(([id,label],index)=><button type="button" role="tab" key={id} id={orderTabsId+"-tab-"+id}
@@ -1185,9 +1217,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
        {batchPlan.ok&&<div className="basis-full rounded border bg-muted/40 p-2 text-xs" aria-label={batchReview?"Confirmação dos pedidos":"Totais por filial"}>{batchPlan.orders.map(o=><span key={o.branch} className="mr-4 inline-block"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong> · {money.format(o.total)}</span>)}{batchReview&&<><p>Um pedido por filial, todos para revisão do Master.</p>{deliveryAddresses&&<ul aria-label="Endereços do envio" className="mt-1 max-h-24 space-y-1 overflow-y-auto">{batchPlan.orders.map(o=><li key={o.branch}><strong>{branchName(o.branch)}:</strong> {deliveryAddresses[o.branch]}</li>)}</ul>}</>}</div>}
        </>:<><div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={()=>void operatePrep("salvar")} disabled={!destinationReady||saving||prepBusy||testMode} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{prepBusy?"Processando…":"Salvar rascunho"}</button>
+          <button type="button" onClick={()=>void operatePrep("salvar")} disabled={saving||prepBusy||testMode} className="rounded-md border px-3 py-2 text-xs font-bold text-foreground disabled:cursor-not-allowed disabled:opacity-40">{prepBusy?"Processando…":"Salvar rascunho"}</button>
           <button type="button" onClick={()=>saveDraft(true)} disabled={!canSubmit||saving||prepBusy} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Gravando...":"Enviar para revisão do Master"}</button></div></>}
-      {batchActive&&<button type="button" onClick={()=>void operatePrep("salvar")} disabled={!destinationReady||saving||prepBusy||testMode} className="rounded-md border px-3 py-2 text-xs font-bold disabled:opacity-40">Salvar rascunho</button>}
+      {batchActive&&<button type="button" onClick={()=>void operatePrep("salvar")} disabled={saving||prepBusy||testMode} className="rounded-md border px-3 py-2 text-xs font-bold disabled:opacity-40">Salvar rascunho</button>}
       {submissionIssues.length>0&&<div className="basis-full text-xs text-amber-800" aria-label="Pendências para envio">
         <span className="font-semibold">Falta conferir: </span>
         <ul className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">{submissionIssues.map(issue=><li key={issue.text}>

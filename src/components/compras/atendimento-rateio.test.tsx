@@ -18,7 +18,7 @@ const rows=["BDS","CG","RIO","CX","PG","AN"].map(filial=>({produto_codigo:"90001
 
 describe("Atendimento — rateio da rede com origem verificada",()=>{
   it("não calcula partes quando um campo da RPC retorna nulo",async()=>{
-    mocks.rpc.mockResolvedValueOnce({data:rows.map((r,i)=>i===0?{...r,estoque_qtde:null}:r),error:null})
+    mocks.rpc.mockReturnValueOnce({abortSignal:async()=>({data:rows.map((r,i)=>i===0?{...r,estoque_qtde:null}:r),error:null})})
     render(<AtendimentoFornecedor {...props}/> )
     fireEvent.change(screen.getByLabelText("Quantidade 90001"),{target:{value:"9"}})
     fireEvent.click(screen.getByRole("button",{name:/Calcular rateio/i}))
@@ -27,7 +27,7 @@ describe("Atendimento — rateio da rede com origem verificada",()=>{
   })
 
   it("exibe a soma exata quando as seis filiais possuem métricas completas",async()=>{
-    mocks.rpc.mockResolvedValueOnce({data:rows,error:null})
+    mocks.rpc.mockReturnValueOnce({abortSignal:async()=>({data:rows,error:null})})
     render(<AtendimentoFornecedor {...props}/> )
     fireEvent.change(screen.getByLabelText("Quantidade 90001"),{target:{value:"9"}})
     fireEvent.click(screen.getByRole("button",{name:/Calcular rateio/i}))

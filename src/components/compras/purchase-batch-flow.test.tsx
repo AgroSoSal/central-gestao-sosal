@@ -53,7 +53,7 @@ describe("Novo Pedido com destino unificado",()=>{
   expect(orders).toMatchObject([{branch:"BDS",items:[{produto_codigo:"2",quantidade:8,rateio_filiais:null}]},{branch:"CG",items:[{produto_codigo:"1",quantidade:6,rateio_filiais:null}]}])
  })
  it("preserva o formulário após buscar outra filial e pede confirmação antes de apagar quantidades",()=>{
-  const view=render(<AtendimentoFornecedor {...props}/>)
+  render(<AtendimentoFornecedor {...props}/>)
   fireEvent.change(screen.getByLabelText("Vendedor do fornecedor"),{target:{value:"Vendedor de teste"}})
   fireEvent.change(screen.getByLabelText("Condição de pagamento"),{target:{value:"30/60"}})
   fireEvent.click(screen.getByRole("button",{name:"Bandeirantes"}))
@@ -68,9 +68,9 @@ describe("Novo Pedido com destino unificado",()=>{
   expect(replace).not.toHaveBeenCalled()
   expect(screen.getByRole("spinbutton",{name:"Quantidade 1"})).toHaveValue(10)
   fireEvent.click(within(destinations).getByRole("button",{name:"Campo Grande"}))
-  expect(replace).toHaveBeenCalledWith("/compras/novo-pedido?filial=BDS",{scroll:false})
-  expect(screen.getByRole("button",{name:"Salvar rascunho"})).toBeDisabled()
-  view.rerender(<AtendimentoFornecedor {...props} branch="BDS" products={[]}/>)
+  expect(replace).not.toHaveBeenCalled()
+  expect(new URLSearchParams(window.location.search).get("filial")).toBe("BDS")
+  expect(screen.getByRole("button",{name:"Salvar rascunho"})).toBeEnabled()
   const order=screen.getByRole("region",{name:"Grade do pedido"})
   expect(within(order).getByText("Produto de exemplo")).toBeInTheDocument()
   expect(within(order).getByLabelText("Quantidade 1")).toHaveValue(4)
@@ -79,4 +79,29 @@ describe("Novo Pedido com destino unificado",()=>{
   conf.mockRestore()
  })
 
+})
+
+it("permite cliques seguidos e troca a consulta de filial sem aguardar uma navegação",()=>{
+ const routes=[...props.destinationBranches,{code:"REDE",name:"Rede consolidada"},{code:"RIO",name:"Rio Verde"}]
+ render(<AtendimentoFornecedor {...props} products={[]} initialQuantities={{}} destinationBranches={routes}/>)
+ const dest=screen.getByRole("group",{name:"Filiais do pedido"})
+ fireEvent.click(within(dest).getByRole("button",{name:"Rede com rateio"}))
+ expect(within(dest).getByRole("button",{name:"Rede com rateio"})).toHaveAttribute("aria-pressed","true")
+ fireEvent.click(within(dest).getByRole("button",{name:"Rio Verde"}))
+ expect(within(dest).getByRole("button",{name:"Rio Verde"})).toHaveAttribute("aria-pressed","true")
+ expect(screen.queryByText(/Consulta não atualizada/)).not.toBeInTheDocument()
+ expect(replace).not.toHaveBeenCalled()
+ expect(new URLSearchParams(window.location.search).get("filial")).toBe("RIO")
+ expect(screen.getByLabelText("Vendedor do fornecedor")).toBeEnabled()
+})
+
+it("troca imediatamente o endereço oficial e não reutiliza o endereço da filial anterior",()=>{
+ render(<AtendimentoFornecedor {...props} products={[]} initialQuantities={{}} destinationBranches={[...props.destinationBranches,{code:"REDE",name:"Rede consolidada"}]} deliveryAddresses={{CG:"Endereço de Campo Grande",BDS:"Endereço de Bandeirantes"}}/>)
+ const dest=screen.getByRole("group",{name:"Filiais do pedido"})
+ fireEvent.click(within(dest).getByRole("button",{name:"Rede com rateio"}))
+ fireEvent.click(within(dest).getByRole("button",{name:"Bandeirantes"}))
+ fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
+ expect(screen.getByText("Endereço de Bandeirantes")).toBeVisible()
+ expect(screen.queryByText("Endereço de Campo Grande")).not.toBeInTheDocument()
+ expect(replace).not.toHaveBeenCalled()
 })

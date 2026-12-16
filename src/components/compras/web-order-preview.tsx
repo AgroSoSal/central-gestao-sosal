@@ -9,6 +9,9 @@ import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs
 import {PurchaseOrderReference} from "./purchase-order-reference"
 
 import {downloadPurchaseOrderPng} from "@/domains/compras/client/purchase-order-png"
+import {BuyerOrderChange} from "./buyer-order-change"
+import {buyerOrderMayChange} from "@/domains/compras/domain/buyer-order-change"
+import {purchaseTiedSaleLabel} from "@/domains/compras/domain/purchase-tied-sale"
 import {canExportWebOrderPng,webOrderNumber,webOrderStatus,type WebOrderDetail} from "@/domains/compras/domain/web-order-detail"
 
 const amount=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
@@ -16,13 +19,14 @@ const quantity=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4})
 const format=(n:number|string)=>Number.isFinite(Number(n))?amount.format(Number(n)):"—"
 const date=(value:string|null|undefined)=>value&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split("-").reverse().join("/"):value??"—"
 
-export function WebOrderPreview({id,number}: {id:number;number?:number}){
+export function WebOrderPreview({id,number,buyer=false}: {id:number;number?:number;buyer?:boolean}){
+ const [changeNotice,setChangeNotice]=useState("")
  const [open,setOpen]=useState(false)
  const [result,setResult]=useState<{status:"loading"}|{status:"error"}|{status:"ready";order:WebOrderDetail}>({status:"loading"})
  const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState("")
  const pending=useRef<AbortController|null>(null)
  function openPreview(value:boolean){
-  setOpen(value);setExportError("")
+  setOpen(value);setExportError("");setChangeNotice("")
   pending.current?.abort()
   if(!value)return
   const controller=new AbortController()
@@ -64,7 +68,11 @@ export function WebOrderPreview({id,number}: {id:number;number?:number}){
     {exportError&&<p role="alert" className="border-b px-4 py-2 text-sm">{exportError}</p>}
     <div className="overflow-auto p-4 sm:p-5">
      {result.status==="ready"&&!canExportWebOrderPng(result.order)&&<p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">O PNG fica disponível após a aprovação do Alex e a atribuição do número do pedido.</p>}
-     {result.status==="loading"?<p role="status" className="text-sm">Carregando pedido…</p>:result.status==="error"?<div role="alert" className="space-y-2 text-sm"><p>Não foi possível abrir este pedido. Ele pode não estar no seu acesso.</p><button type="button" className="rounded-md border px-3 py-2 font-semibold" onClick={()=>openPreview(true)}>Tentar novamente</button></div>:<OrderPreviewContent order={result.order}/>}
+     {result.status==="loading"?<p role="status" className="text-sm">Carregando pedido…</p>:result.status==="error"?<div role="alert" className="space-y-2 text-sm"><p>Não foi possível abrir este pedido. Ele pode não estar no seu acesso.</p><button type="button" className="rounded-md border px-3 py-2 font-semibold" onClick={()=>openPreview(true)}>Tentar novamente</button></div>:<>
+       {changeNotice&&<p role="status" className="mb-3 text-sm font-semibold">{changeNotice}</p>}
+       <OrderPreviewContent order={result.order}/>
+       {buyer&&buyerOrderMayChange(result.order)&&<BuyerOrderChange key={result.order.revisao_editavel} order={result.order} onChanged={message=>{openPreview(true);setChangeNotice(message)}}/>}
+      </>}
     </div>
    </Dialog.Content>
   </Dialog.Portal>
@@ -77,7 +85,7 @@ function OrderPreviewContent({order:o}:{order:WebOrderDetail}){
  const registered=new Date(o.registrado_em)
  const terms=[
   ["Data do pedido",Number.isNaN(registered.getTime())?"—":registered.toLocaleDateString("pt-BR",{timeZone:"America/Campo_Grande"})],["Filial",purchaseBranchLabel(o.filial)],["Situação",webOrderStatus[o.estado]??o.estado],["Fornecedor",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],
-  ["CNPJ",o.cnpj],["Cidade/UF",[o.cidade,o.uf].filter(Boolean).join("/")],["Comprador",o.comprador],["Finalidade",o.finalidade],
+  ["CNPJ",o.cnpj],["Cidade/UF",[o.cidade,o.uf].filter(Boolean).join("/")],["Comprador",o.comprador],["Centro de custo",o.centro_custo],["Venda casada",purchaseTiedSaleLabel(o.venda_casada)],["Finalidade",o.finalidade],
   ["Condição de pagamento",o.pagamento],["Modalidade de frete",o.frete],["Transportadora",o.transportadora],
   ["Entrega prevista",date(o.entrega)],["Nº SISCOM vinculado",o.numero_siscom],
  ]

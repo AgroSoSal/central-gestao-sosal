@@ -18,6 +18,7 @@ import { rankSuppliersByNeed } from "@/domains/compras/domain/supplier-priority-
 import { SupplierQuoteComparison } from "@/components/compras/supplier-quote-comparison"
 import { validarAtendimento, ddePlanejado, PROGRESSO_DDE_ZACARINI_237 } from "@/domains/compras/domain/purchase-attendance-validation"
 import { declaredCostLabels, emptyDeclaredCosts, parseDeclaredCosts, restoreDeclaredCosts, type DeclaredCostInput } from "@/domains/compras/domain/purchase-declared-costs"
+import {purchaseCostCenters,purchaseNeedsCostCenter,readPurchaseCostCenter} from "@/domains/compras/domain/purchase-cost-centers"
 import { PURCHASE_ORDER_PURPOSES, resolvePurchaseOrderPurpose, restorePurchaseOrderPurpose, type PurchaseOrderPurpose } from "@/domains/compras/domain/purchase-order-purpose"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
@@ -155,6 +156,8 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     } catch {setTestResult("Não foi possível executar o teste. Nenhum pedido foi gravado.")}
     finally {inFlight.current=false;setSaving(false)}
   }
+  const [tiedSale,setTiedSale]=useState(false)
+  const [costCenter,setCostCenter]=useState("")
   const [selectedPurpose,setSelectedPurpose] = useState<PurchaseOrderPurpose | "">("")
   const [notes,setNotes] = useState("")
   const [frete,setFrete] = useState("CIF")
@@ -292,6 +295,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const expenseNeedsBranch=hasExpenseItems&&branch==="REDE"
   const inferredPurpose=resolvePurchaseOrderPurpose("",hasExpenseItems,chosen.some(x=>x.isMerchandise))
   const purpose=selectedPurpose||inferredPurpose
+  const expenseOrder=orderEntry&&(purchaseNeedsCostCenter(purpose)||hasExpenseItems||(batchActive&&entries.some(x=>purchaseCatalogExpenseKind(x.p)!==null)))
   const invalid=missingOrderQuantity||entries.some(x=>!x.validQty)||chosen.some(x=>!x.quote||(orderEntry?!isPurchaseOrderItem(x.p):!x.isMerchandise))||quantidadeOrfa
   const amount=chosen.reduce((sum,x)=>sum+(x.quote?.total??0),0)
   const referenceRows=otbReference?.state==="referencia"?otbReference.rows:[]
@@ -454,6 +458,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }):null
   type Requirement={text:string;tab?:string}
   const submissionIssues:Requirement[]=[]
+  if(expenseOrder&&!costCenter)submissionIssues.push({text:"Selecione o centro de custo",tab:"dados"})
   if(!selectedSupplier)submissionIssues.push({text:"Selecione o fornecedor",tab:"dados"})
   if(!installmentSummary||installmentSummary.needsSchedule)submissionIssues.push({text:"Informe os prazos de pagamento",tab:"dados"})
   if(!prazoEntregaValido||!chegadaEstimada)submissionIssues.push({text:"Confira o prazo e a data da entrega",tab:"transporte"})
@@ -510,7 +515,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       const exp=purchaseLines.some(({entry})=>purchaseCatalogExpenseKind(entry.p)!==null)
       const finalidade=resolvePurchaseOrderPurpose(selectedPurpose,exp,purchaseLines.some(({entry})=>entry.isMerchandise))
       return {branch:order.branch,notes:notes.trim()||null,items:purchaseLines.map(({line,entry},index)=>({
-        ...(index===0?{cabecalho_web:{data_pedido:baseDate,finalidade,fornecedor_codigo:selectedSupplier.codigo,
+        ...(index===0?{cabecalho_web:{data_pedido:baseDate,finalidade,venda_casada:tiedSale,...((exp||purchaseNeedsCostCenter(finalidade))&&costCenter?{centro_custo:costCenter}:{}),fornecedor_codigo:selectedSupplier.codigo,
          transportadora:carrier,endereco_entrega:"",informacoes_fiscais:taxNotes,parcelas:effectiveInstallments,
          primeira:installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),intervalo:installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays),
          condicao_digitada:paymentTerms,data_entrega_digitada:deliveryDate}}:{}),
@@ -552,7 +557,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
        quantidades:Object.fromEntries(selectedProducts.map(({product:p})=>[p.produto_cod,quantities[p.produto_cod]??""])),
        custos:Object.fromEntries(selectedProducts.map(({product:p})=>[p.produto_cod,costs[p.produto_cod]??String(p.ultimo_custo??"")])),
        lote:batchQty,dados:{fornecedor,codigo:supplierCode,comprador,pagamento:paymentTerms,prazo:prazoEntrega,data:deliveryDate,
-        frete,transportadora:carrier,endereco:branch==="REDE"?address:"",observacoes:notes,fiscal:taxNotes,desconto:discount,finalidade:selectedPurpose,valores:declaredCosts}}
+        frete,transportadora:carrier,endereco:branch==="REDE"?address:"",observacoes:notes,fiscal:taxNotes,desconto:discount,finalidade:selectedPurpose,centro_custo:costCenter,venda_casada:tiedSale,valores:declaredCosts}}
       if(prepKey.current?.id!==saveId)prepKey.current={id:saveId,branch}
     }
     inFlight.current=true;setPrepBusy(true);setNotice("")
@@ -569,7 +574,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         setQuantities(d.quantidades);setCosts(d.custos);setInspectedCode(d.itens[0]?.produto_cod??null);setBranchRows([]);setRateioError("")
         setFornecedor(fields.fornecedor);setSupplierRecord(null);setSupplierCode(fields.codigo);setComprador(fields.comprador);setPaymentTerms(fields.pagamento)
         setPrazoEntrega(fields.prazo);setDeliveryDate(fields.data);setFrete(fields.frete==="FOB"?"FOB":"CIF");setCarrier(fields.transportadora);setAddress(fields.endereco)
-        setNotes(fields.observacoes);setTaxNotes(fields.fiscal);setDiscount(fields.desconto);setSelectedPurpose(restorePurchaseOrderPurpose(fields.finalidade));setDeclaredCosts(fields.valores)
+        setNotes(fields.observacoes);setTaxNotes(fields.fiscal);setDiscount(fields.desconto);setSelectedPurpose(restorePurchaseOrderPurpose(fields.finalidade));setDeclaredCosts(fields.valores);setCostCenter(readPurchaseCostCenter(fields.centro_custo));setTiedSale(fields.venda_casada)
         prepKey.current={id:saveId,branch,updatedAt:prepList?.rows?.find(row=>row.id===saveId)?.atualizado_em};setOrderTab("dados");setNotice("Rascunho retomado. Confira a entrega e os preços antes de enviar.")
       }else if(action==="descartar"){
         if(prepKey.current?.id===saveId)prepKey.current=null
@@ -605,7 +610,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const rateio=allocation.find(a=>a.code===p.produto_cod)
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
-            data_pedido: baseDate, finalidade: purpose, fornecedor_codigo: selectedSupplier?.codigo??"", transportadora: carrier, endereco_entrega: deliveryAddresses&&branch!=="REDE"?"":address,
+            data_pedido: baseDate, finalidade: purpose, ...(operational||!expenseOrder||costCenter?{venda_casada:tiedSale}:{}), ...(expenseOrder&&costCenter?{centro_custo:costCenter}:{}), fornecedor_codigo: selectedSupplier?.codigo??"", transportadora: carrier, endereco_entrega: deliveryAddresses&&branch!=="REDE"?"":address,
             informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),
             intervalo: installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays), condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
@@ -690,7 +695,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       }
       const header = first.cabecalho_web ?? {}
       prepKey.current=null
-      setSelectedPurpose(restorePurchaseOrderPurpose(header.finalidade))
+      setSelectedPurpose(restorePurchaseOrderPurpose(header.finalidade));setCostCenter(readPurchaseCostCenter(header.centro_custo));setTiedSale(header.venda_casada===true)
       setSelectedProducts(restored); setQuantities(nextQty); setCosts(nextCosts)
       setInspectedCode(restored[0].product.produto_cod)
       setFornecedor(first.fornecedor === "Fornecedor a confirmar" ? "" : first.fornecedor ?? "")
@@ -932,6 +937,18 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               {PURCHASE_ORDER_PURPOSES.map(choice=><option key={choice} value={choice}>{choice}</option>)}
             </select>
           </label>
+          <label className="text-xs"><span className="novo-pedido-field-caption">Venda casada?</span>
+            <select className="erp-field mt-2 w-full px-3" value={tiedSale?"sim":"nao"} onChange={e=>setTiedSale(e.target.value==="sim")}>
+              <option value="nao">Não</option><option value="sim">Sim</option>
+            </select>
+          </label>
+          {expenseOrder&&<label className="text-xs sm:col-span-2"><span className="novo-pedido-field-caption">Centro de custo (obrigatório para enviar)</span>
+            <select className="erp-field mt-2 w-full px-3" value={costCenter} onChange={e=>setCostCenter(readPurchaseCostCenter(e.target.value))}>
+              <option value="">Selecione o centro de custo</option>
+              {purchaseCostCenters.map(center=><option key={center} value={center}>{center}</option>)}
+            </select>
+            <span className="mt-1 block text-xs text-muted-foreground">{batchActive?"Aplicado aos pedidos de despesa do lote. ":""}Lista inicial baseada no histórico do SISCOM.</span>
+          </label>}
           <div className="novo-pedido-readout rounded-md px-2 text-xs">
             <p><span className="sr-only">Filial e data: </span><span className="font-semibold">{batchActive?destination.length+" filiais":purchaseBranchLabel(destination[0])} · {baseDate.split("-").reverse().join("/")}</span></p>
             <p className="break-words">Condição aplicada: <span className="font-semibold">{termos || "—"}</span></p>

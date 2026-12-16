@@ -49,7 +49,7 @@ describe("ação de decisão interna do Novo pedido",()=>{
    data:{estado:"EM_ANALISE",motivos:[],cotacao_id:43,pedido_id:null},error:null,
   })
   const service={...valid.items[0],produto_codigo:"106399",descricao:"Manutenção industrial",quantidade:1,
-   cabecalho_web:{data_pedido:"2026-12-09",finalidade,fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
+   cabecalho_web:{data_pedido:"2026-12-09",finalidade,...(["Misto","Despesa","Despesas"].includes(finalidade)?{centro_custo:"CENTRO DE CUSTO MARKETING"}:{}),fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
     informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}}
   const input={...valid,items:finalidade==="Misto"?[service,valid.items[0]]:[service]}
   vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","a".repeat(64))

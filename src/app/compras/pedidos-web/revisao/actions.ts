@@ -1,8 +1,9 @@
 "use server"
 
+import {redirect,RedirectType} from "next/navigation"
 import {revalidatePath} from "next/cache"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
-import {auditCommercialReason,commercialReviewPath} from "@/domains/compras/domain/commercial-review"
+import {auditCommercialReason,commercialReviewPath,commercialReviewQueueQuery} from "@/domains/compras/domain/commercial-review"
 
 export type CommercialResult={status:"idle"|"success"|"error";message:string}
 export async function decideCommercialOrder(_previous:CommercialResult,form:FormData):Promise<CommercialResult>{
@@ -21,5 +22,6 @@ export async function decideCommercialOrder(_previous:CommercialResult,form:Form
  revalidatePath(commercialReviewPath+"/"+id)
  revalidatePath("/compras/atendimento/rascunho/"+id)
  revalidatePath("/compras/comprador/pedidos")
- return {status:"success",message:action==="APROVAR"?"Pedido autorizado para lançamento manual no SISCOM.":"Reprovação registrada."}
+ if(action==="APROVAR")redirect(commercialReviewPath+"?"+commercialReviewQueueQuery({situacao:form.get("situacao"),filial:form.get("filial"),busca:form.get("busca")}),RedirectType.replace)
+ return {status:"success",message:"Reprovação registrada."}
 }

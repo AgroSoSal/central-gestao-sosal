@@ -61,3 +61,12 @@ export function auditCommercialReason(value:string){
  if(reason.length>500)return null
  return !reason?"Sem observação informada.":reason.length<5?"Obs.: "+reason:reason
 }
+
+export function commercialReviewQueueQuery(values:{situacao?:unknown;filial?:unknown;busca?:unknown}){
+ const params=new URLSearchParams()
+ const status=typeof values.situacao==="string"&&["aprovacao","aprovados","reprovados","todos"].includes(values.situacao)?values.situacao:"aprovacao"
+ params.set("situacao",status)
+ if(typeof values.filial==="string"&&["BDS","CG","RIO","CX","PG","AN","CASSILANDIA","REDE"].includes(values.filial))params.set("filial",values.filial)
+ if(typeof values.busca==="string"&&values.busca.trim())params.set("busca",values.busca.trim().slice(0,80))
+ return params.toString()
+}

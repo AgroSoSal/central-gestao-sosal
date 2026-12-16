@@ -15,7 +15,7 @@ import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs"
 import {loadPurchaseNeeds,needDates,readPurchaseNeedsRaw} from "@/domains/compras/server/load-purchase-needs"
 import type {NeedProduct} from "@/domains/compras/domain/purchase-needs"
-import {commercialReviewPath,commercialStatus,projectedReviewDde,reviewCoverage,reviewCurves,reviewNumber,reviewStock,reviewTarget,reviewTone} from "@/domains/compras/domain/commercial-review"
+import {commercialReviewPath,commercialReviewQueueQuery,commercialStatus,projectedReviewDde,reviewCoverage,reviewCurves,reviewNumber,reviewStock,reviewTarget,reviewTone} from "@/domains/compras/domain/commercial-review"
 
 import {searchPurchaseSuppliers} from "@/app/compras/novo-pedido/supplier-search"
 import {matchesRecordedSupplier,supplierDetails} from "@/domains/compras/domain/supplier-analysis"
@@ -28,12 +28,13 @@ const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const num=(v:number|null)=>v===null?"—":format.format(v)
 const price=(v:unknown)=>{const n=reviewNumber(v);return n===null?"—":money.format(n)}
 const date=(v:string)=>new Date(v).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})
-const queue= commercialReviewPath+"?situacao=aprovacao"
+type ReviewQuery={situacao?:string;filial?:string;busca?:string}
+type PageProps={params:Promise<{id:string}>;searchParams:Promise<ReviewQuery>}
 
-export default function Page({params}:{params:Promise<{id:string}>}){
- return <Suspense fallback={<PurchasePageLoading label="Carregando revisão do pedido…"/>}><Content params={params}/></Suspense>
+export default function Page({params,searchParams}:PageProps){
+ return <Suspense fallback={<PurchasePageLoading label="Carregando revisão do pedido…"/>}><Content params={params} searchParams={searchParams}/></Suspense>
 }
-async function Content({params}:{params:Promise<{id:string}>}){
+async function Content({params,searchParams}:PageProps){
  await connection()
  const client=await createSupabaseServerClient()
  if(!client)return <ComprasLogin configured={false}/>
@@ -41,6 +42,8 @@ async function Content({params}:{params:Promise<{id:string}>}){
  if(authError||!user)return <ComprasLogin configured/>
  const {id}=await params
  if(!/^[1-9]\d{0,14}$/.test(id))return <p role="alert">Número de pedido inválido.</p>
+ const filterQuery=commercialReviewQueueQuery(await searchParams)
+ const queue=commercialReviewPath+"?"+filterQuery
  const p_id=Number(id)
  const access=await client.rpc("erp_acesso_estado")
  if(access.error||access.data?.master!==true)return <p role="alert">Acesso restrito ao Master ativo.</p>
@@ -83,7 +86,7 @@ async function Content({params}:{params:Promise<{id:string}>}){
    <h2 className="font-bold">Rateio por filial</h2>
    <ul className="mt-2 space-y-1 text-sm">{quote.itens.map((item,i)=><li key={item.produto_codigo+"-"+i}><strong>{item.produto_codigo}</strong>: {Array.isArray(item.rateio_filiais)&&item.rateio_filiais.length===6?item.rateio_filiais.map((v,index)=>{const qtd=reviewNumber(v);return qtd!==null&&qtd>0?["BDS","CG","RIO","CX","PG","AN"][index]+" "+num(qtd):null}).filter(Boolean).join(" · ")||"Não informado":"Não informado"}</li>)}</ul>
   </section>}
-  {latest?.estado==="EM_REVISAO"&&historyOk&&<CommercialDecisionForm id={p_id} revision={latest.id}/>}
+  {latest?.estado==="EM_REVISAO"&&historyOk&&<CommercialDecisionForm id={p_id} revision={latest.id} returnQuery={filterQuery}/>}
   {latest?.estado==="AUTORIZADO_SISCOM"&&<section className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">
    <h2 className="font-bold">Lançamento manual autorizado</h2>
    <p className="mt-1">{quote.filial==="REDE"?"Lance separadamente nas filiais e quantidades do rateio abaixo. Não faça um único lançamento para a Rede.":"Use os dados deste pedido para conferir e lançar na filial "+purchaseBranchLabel(quote.filial)+"."} A autorização não é um lançamento concluído.</p>

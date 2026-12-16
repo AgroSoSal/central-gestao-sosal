@@ -3,17 +3,21 @@
 import { useState } from "react"
 import { compareSupplierQuotes } from "@/domains/compras/domain/supplier-quote-comparison"
 
+import {SupplierPicker} from "./supplier-picker"
+import type {PurchaseSupplier} from "@/domains/compras/domain/supplier-analysis"
+
 export type ComparableSupplierItem={code:string;description:string;quantity:number;unitCost:number|null;discountPercent:number|null}
-type Props={items:ComparableSupplierItem[];baseSupplier:string;singleSupplier:boolean}
+type Props={items:ComparableSupplierItem[];baseSupplier:string;singleSupplier:boolean;branch?:string}
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 
-export function SupplierQuoteComparison({items,baseSupplier,singleSupplier}:Props){
-  const [alternativeSupplier,setAlternativeSupplier]=useState("")
+export function SupplierQuoteComparison({items,baseSupplier,singleSupplier,branch="REDE"}:Props){
+  const [alternativeSupplier,setAlternativeSupplier]=useState<PurchaseSupplier|null>(null)
+  const [supplierText,setSupplierText]=useState("")
   const [alternativeCosts,setAlternativeCosts]=useState<Record<string,string>>({})
   const [alternativeDiscount,setAlternativeDiscount]=useState("0")
   const [alternativeTerms,setAlternativeTerms]=useState("")
   const discount=alternativeDiscount.trim()?Number(alternativeDiscount):null
-  const quote=singleSupplier&&alternativeSupplier.trim()?compareSupplierQuotes(
+  const quote=singleSupplier&&alternativeSupplier?compareSupplierQuotes(
     items.map(x=>({code:x.code,quantity:x.quantity,unitCost:x.unitCost,discountPercent:x.discountPercent})),
     items.map(x=>({code:x.code,quantity:x.quantity,
       unitCost:alternativeCosts[x.code]?.trim()?Number(alternativeCosts[x.code]):null,
@@ -25,9 +29,7 @@ export function SupplierQuoteComparison({items,baseSupplier,singleSupplier}:Prop
     <p className="mt-2 max-w-4xl text-xs leading-6 text-slate-400">Compare a negociação de {baseSupplier} com uma segunda oferta para os mesmos produtos e quantidades. Este comparativo é auxiliar, não é uma fórmula de classificação de fornecedores da Zacarini, não salva os valores no banco e não autoriza pedidos.</p>
     {!singleSupplier?<p role="alert" className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-100">Para comparar, selecione produtos de um único fornecedor por vez ou confirme o fornecedor principal no Atendimento.</p>:<>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs text-slate-200">Fornecedor concorrente
-          <input value={alternativeSupplier} onChange={e=>setAlternativeSupplier(e.target.value)} maxLength={150} placeholder="Nome da segunda proposta" className="erp-field mt-2 w-full px-3"/>
-        </label>
+        <SupplierPicker branch={branch} label="Fornecedor concorrente" value={supplierText} selected={alternativeSupplier} onChange={(value,row)=>{setSupplierText(value);setAlternativeSupplier(row)}}/>
         <label className="text-xs text-slate-200">Desconto concorrente (%)
           <input type="number" min="0" max="100" step="0.01" value={alternativeDiscount} onChange={e=>setAlternativeDiscount(e.target.value)} className="erp-field mt-2 w-full px-3"/>
         </label>

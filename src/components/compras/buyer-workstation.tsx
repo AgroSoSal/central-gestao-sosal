@@ -5,6 +5,9 @@ import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 
+import {SupplierPicker} from "./supplier-picker"
+import type {PurchaseSupplier} from "@/domains/compras/domain/supplier-analysis"
+
 type Option = { codigo: string; nome: string }
 type OrderItem = Option & { quantidade: string; custo: string }
 type Options = { fornecedores: Option[]; produtos: Option[] }
@@ -81,15 +84,15 @@ function Portfolio({branch}:{branch:string}){
 function OrderForm({branch}:{branch:string}){
  const [query,setQuery]=useState(""),[term,setTerm]=useState("")
  const options=useQuery<Options>("compras_comprador_opcoes",{p_filial:branch,p_busca:term})
- const [supplier,setSupplier]=useState(""),[items,setItems]=useState<OrderItem[]>([])
+ const [supplier,setSupplier]=useState<PurchaseSupplier|null>(null),[supplierText,setSupplierText]=useState(""),[items,setItems]=useState<OrderItem[]>([])
  const [freight,setFreight]=useState("CIF"),[terms,setTerms]=useState(""),[delivery,setDelivery]=useState(""),[notes,setNotes]=useState("")
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[done,setDone]=useState(false)
  const request=useRef({payload:"",id:""})
  async function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
-  if(busy||done||!items.length)return
+  if(busy||done||!items.length||!supplier)return
   const send=((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null)?.value==="send"
-  const args={p_filial:branch,p_fornecedor:supplier,p_frete:freight,p_condicao:terms,p_entrega:delivery,p_observacao:notes,p_itens:items.map(i=>({codigo:i.codigo,quantidade:Number(i.quantidade),custo:Number(i.custo)}))}
+  const args={p_filial:branch,p_fornecedor:supplier.codigo,p_frete:freight,p_condicao:terms,p_entrega:delivery,p_observacao:notes,p_itens:items.map(i=>({codigo:i.codigo,quantidade:Number(i.quantidade),custo:Number(i.custo)}))}
   const payload=JSON.stringify(args)
   if(request.current.payload!==payload)request.current={payload,id:crypto.randomUUID()}
   setBusy(true)
@@ -102,7 +105,8 @@ function OrderForm({branch}:{branch:string}){
  function add(p:Option){if(items.length<40&&!items.some(i=>i.codigo===p.codigo))setItems([...items,{...p,quantidade:"1",custo:""}])}
  if(done)return <section className={panel}><p role="status">{message}</p><Link href="/compras/comprador/pedidos" className={button}>Ver meus pedidos</Link></section>
  return <form onSubmit={save} className={panel}><fieldset disabled={busy} className="space-y-4">
- <div className="grid gap-3 sm:grid-cols-2"><label>Fornecedor<select className={field} required value={supplier} onChange={e=>setSupplier(e.target.value)}><option value="">Selecione</option>{options.data?.fornecedores.map(f=><option key={f.codigo} value={f.codigo}>{f.nome}</option>)}</select></label>
+ <div className="grid gap-3 sm:grid-cols-2"><SupplierPicker branch={branch} label="Fornecedor" value={supplierText} selected={supplier}
+ onChange={(value,row)=>{setSupplierText(value);setSupplier(row)}} className={field}/>
  <label>Frete<select className={field} value={freight} onChange={e=>setFreight(e.target.value)}><option>CIF</option><option>FOB</option></select></label>
  <label>Condição de pagamento<input required maxLength={120} className={field} value={terms} onChange={e=>setTerms(e.target.value)}/></label>
  <label>Entrega prevista<input type="date" required className={field} value={delivery} onChange={e=>setDelivery(e.target.value)}/></label></div>
@@ -113,7 +117,7 @@ function OrderForm({branch}:{branch:string}){
  {(["quantidade","custo"] as const).map(k=><label key={k}>{k==="custo"?"Preço unitário (R$)":"Quantidade"}<input type="number" required min={k==="custo"?"0.01":"1"} step={k==="custo"?"0.01":"1"} max="100000000" className={field} value={i[k]} onChange={e=>setItems(items.map((v,j)=>index===j?{...v,[k]:e.target.value}:v))}/></label>)}<button type="button" className={button} onClick={()=>setItems(items.filter(v=>v.codigo!==i.codigo))}>Remover</button></div>)}
  <label className="block">Observação<textarea className={field} maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
  <strong>Total · {money.format(items.reduce((n,i)=>n+Number(i.quantidade)*Number(i.custo),0))}</strong>
- <div className="flex flex-wrap gap-2"><button className={button} disabled={!items.length} value="draft">Salvar rascunho</button><button className={primary} disabled={!items.length} value="send">Enviar para análise</button></div></fieldset><p role="status">{message}</p></form>
+ <div className="flex flex-wrap gap-2"><button className={button} disabled={!items.length||!supplier} value="draft">Salvar rascunho</button><button className={primary} disabled={!items.length||!supplier} value="send">Enviar para análise</button></div></fieldset><p role="status">{message}</p></form>
 }
 
 type Review = {cotacao:number; revisao:number; filial:string; comprador:string; fornecedor:string; total:number; itens:{produto_codigo:string;descricao:string;quantidade:number;custo_unitario:number}[]}

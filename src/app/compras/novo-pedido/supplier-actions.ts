@@ -1,10 +1,12 @@
 "use server"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
-import {buildSupplierAnalysisRows,productsForSupplier,resolveSupplier} from "@/domains/compras/domain/supplier-analysis"
+import {buildSupplierAnalysisRows,productsForSupplier} from "@/domains/compras/domain/supplier-analysis"
 import {readNeedSource} from "@/domains/compras/domain/purchase-needs"
 import {loadPurchaseNeeds,needDates,readPurchaseNeedsRaw} from "@/domains/compras/server/load-purchase-needs"
 import type {AttendanceProduct} from "@/components/compras/atendimento-fornecedor"
 import type {SupplierAnalysisRow} from "@/components/compras/supplier-purchase-analysis"
+
+import {searchPurchaseSuppliers} from "./supplier-search"
 
 type Response={state:"ready";rows:SupplierAnalysisRow[];complete:boolean;notice:string|null}|{state:"unavailable";reason:string}
 const unavailable=(reason:string):Response=>({state:"unavailable",reason})
@@ -18,9 +20,8 @@ export async function loadSupplierAnalysis(branch:string,code:string):Promise<Re
  const {data:{user},error}=await supabase.auth.getUser()
  if(error||!user)return unavailable("Entre novamente para consultar o catálogo.")
  try{
-  const supplierList=await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:branch}).abortSignal(AbortSignal.timeout(7000))
-  if(supplierList.error||!Array.isArray(supplierList.data))return unavailable("Não foi possível confirmar o fornecedor.")
-  const supplier=resolveSupplier(code,supplierList.data)
+  const rows=await searchPurchaseSuppliers(branch,code,true)
+  const supplier=rows?.length===1?rows[0]:null
   if(!supplier||supplier.codigo!==code)return unavailable("Não foi possível identificar este fornecedor sem ambiguidade na filial.")
   const token=supplier.nome.trim().slice(0,60)
   if(token.length<2)return unavailable("Nome de fornecedor insuficiente para a pesquisa.")

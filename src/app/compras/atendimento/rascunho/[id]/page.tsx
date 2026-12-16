@@ -19,6 +19,9 @@ import {SiscomOrderSheet} from "@/components/compras/siscom-order-sheet"
 import {FinanceOrderPanel,type FinanceStatus} from "@/components/compras/finance-order-panel"
 import {OrderSettlementPanel,type Settlement} from "@/components/compras/order-settlement-panel"
 
+import {searchPurchaseSuppliers} from "@/app/compras/novo-pedido/supplier-search"
+import {matchesRecordedSupplier,supplierDetails} from "@/domains/compras/domain/supplier-analysis"
+
 type StoredItem = {
   produto_codigo:string
   quantidade:number|string
@@ -95,6 +98,10 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
   const reserved=!!finance?.reserva&&!finance.reserva.estornada
   const releaseReady=!!internal?.ativo&&reviewRows[0]?.estado==="AGUARDANDO_VERBA"&&(!!manual||reserved)
   const showDecision=!!internal?.ativo&&!linked&&!reserved&&await hasPurchaseFinancialAccess(supabase,user)
+  const header=quote?.itens[0]?.cabecalho_web as {fornecedor_codigo?:unknown}|undefined
+  const supplierCode=typeof header?.fornecedor_codigo==="string"?header.fornecedor_codigo:null
+  const supplier=quote&&supplierCode?(await searchPurchaseSuppliers(quote.filial,supplierCode,true).catch(()=>null))?.[0]:undefined
+  const supplierInfo=supplier&&supplierCode&&matchesRecordedSupplier(supplier,supplierCode,quote?.itens[0]?.fornecedor)?supplierDetails(supplier):null
   const reportedCosts=declaredCostRows(quote?.itens[0]?.cabecalho_web)
   const settlement=linked&&finance?.reserva&&!finance.reserva.estornada?await supabase.rpc("fn_gestao_reserva_baixa_candidatos",{p_id:Number(id)}):null
   return <main className="mx-auto max-w-[1300px] space-y-6 pb-16 text-slate-100">
@@ -122,6 +129,7 @@ export async function QuoteContent({params}:{params:Promise<{id:string}>}) {
           <div className="rounded-xl border border-slate-700/70 p-4"><p className="text-xs text-slate-400">Total registrado</p><p className="mt-2 font-bold text-cyan-200">{formatMoney(quote.total)}</p></div>
           <div className="rounded-xl border border-slate-700/70 p-4"><p className="text-xs text-slate-400">Registrada em</p><p className="mt-2 text-sm font-bold">{new Date(quote.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p></div>
         </div>
+        {supplierInfo&&<p className="mt-4 text-sm"><strong>{quote.itens[0].fornecedor}:</strong> {supplierInfo}</p>}
         {quote.observacao&&<p className="mt-4 text-sm text-slate-300"><strong>Observação:</strong> {quote.observacao}</p>}
       </section>
 

@@ -8,6 +8,9 @@ import { ClipboardCopy, ReceiptText, Save } from "lucide-react"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 
+import {SupplierPicker} from "./supplier-picker"
+import type {PurchaseSupplier} from "@/domains/compras/domain/supplier-analysis"
+
 export type ExpenseCatalogEntry = {
   codigo: string; descricao: string; tipo: "MAT"|"SERV"
   grupo: "5.DESPESAS"|"6.INVESTIMENTO"; area: string; conta: string
@@ -27,7 +30,8 @@ export function AtendimentoDespesas({branch,catalog,unavailable=false,drafts=[],
   const router=useRouter()
   const [rows,setRows]=useState<ExpenseLine[]>(Array.from({length:8},(_,i)=>ref(i)))
   const [notes,setNotes]=useState("")
-  const [supplier,setSupplier]=useState("")
+  const [supplier,setSupplier]=useState<PurchaseSupplier|null>(null)
+  const [supplierText,setSupplierText]=useState("")
   const [saving,setSaving]=useState(false)
   const [status,setStatus]=useState("")
   const [active,setActive]=useState(false)
@@ -48,7 +52,7 @@ export function AtendimentoDespesas({branch,catalog,unavailable=false,drafts=[],
     setStatus("")
   }
   const draftMessage=valid.length&& !hasErrors? formatSupplierOrder({
-    kind:"Despesa",brand:"",supplier:supplier||"Fornecedor a confirmar",
+    kind:"Despesa",brand:"",supplier:supplier?.nome||"Fornecedor a confirmar",
     branch,deliveryDate:"",terms:"A negociar",installmentCount:1,freight:"A combinar",
     buyer:"Compras Só Sal",baseDate:new Date().toISOString().slice(0,10),
     authorized:false,items:valid.map(e=>({code:e.item!.codigo,description:e.item!.descricao,
@@ -63,7 +67,7 @@ export function AtendimentoDespesas({branch,catalog,unavailable=false,drafts=[],
       const {data,error}=await client.rpc("fn_compras_salvar_despesa_rascunho_237",{
         p_filial:branch,
         p_itens:valid.map(e=>({codigo:e.item!.codigo,quantidade:e.qty,valor_unitario:e.price})),
-        p_observacao:[supplier.trim(),notes.trim()].filter(Boolean).join(" · ")||null
+        p_observacao:[supplier?.nome,notes.trim()].filter(Boolean).join(" · ")||null
       })
       if(error){setStatus(error.code==="42501"?"Master ativo obrigatório.":"Falha na validação do cadastro ou das quantidades. Nenhum pedido emitido.");return}
       setStatus("Rascunho de despesa/investimento #"+String(data)+" gravado no Supabase. Nenhuma emissão realizada.")
@@ -84,9 +88,7 @@ export function AtendimentoDespesas({branch,catalog,unavailable=false,drafts=[],
       {unavailable&&<p role="alert" className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-200">Catálogo indisponível: simulação e gravação bloqueadas.</p>}
       {budgetUnavailable&&<p role="alert" className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-200">Orçamento Replanejado indisponível no Supabase. Nenhum teto financeiro foi inferido.</p>}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-300">Fornecedor
-          <input value={supplier} maxLength={100} onChange={e=>setSupplier(e.target.value)} className="erp-field mt-2 w-full px-3" placeholder="Identificação para a negociação"/>
-        </label>
+        <SupplierPicker branch={branch} label="Fornecedor" value={supplierText} selected={supplier} onChange={(value,row)=>{setSupplierText(value);setSupplier(row)}}/>
         <label className="text-xs font-semibold text-slate-300">Observações
           <input value={notes} maxLength={390} onChange={e=>setNotes(e.target.value)} className="erp-field mt-2 w-full px-3" placeholder="Entrega, condição, justificativa..."/>
         </label>

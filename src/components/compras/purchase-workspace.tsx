@@ -157,8 +157,6 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     catch{otbReference={state:"indisponivel",reason:"Não foi possível consultar a projeção compartilhada.",authorizesPurchases:false}}
   }
   if (novo) {
-    const options = buyerMode ? await supabase.rpc("compras_comprador_opcoes",{p_filial:filial,p_busca:""}) : null
-    const suppliers = buyerMode ? {data:options?.data?.fornecedores} : await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
     const addressResult=await supabase.rpc("compras_enderecos_entrega")
     const deliveryAddresses:Record<string,string>=Object.fromEntries((!addressResult.error&&Array.isArray(addressResult.data)?addressResult.data:[])
       .filter((row):row is {filial:string;endereco:string}=>typeof row?.filial==="string"&&availableBranches.includes(row.filial)&&typeof row.endereco==="string"&&!!row.endereco.trim())
@@ -166,7 +164,7 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     return <main className="novo-pedido-page mx-auto w-full max-w-[1600px] text-foreground">
       {cass&&<p role="status" className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">Cassilândia: pedido individual para revisão. Catálogo da rede; estoque, giro e DDE da filial ainda não integrados.</p>}
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor orderEntry deliveryAddresses={deliveryAddresses} destinationBranches={availableBranches.map(code=>({code,name:nomes[filiais.findIndex(f=>f===code)]??purchaseBranchLabel(code)}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
+      <AtendimentoFornecedor orderEntry deliveryAddresses={deliveryAddresses} destinationBranches={availableBranches.map(code=>({code,name:nomes[filiais.findIndex(f=>f===code)]??purchaseBranchLabel(code)}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} decisionReference={decisionReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>

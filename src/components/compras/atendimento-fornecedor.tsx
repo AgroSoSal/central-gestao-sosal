@@ -21,7 +21,9 @@ import { PURCHASE_ORDER_PURPOSES, resolvePurchaseOrderPurpose, restorePurchaseOr
 import { formatSupplierOrder } from "@/domains/compras/domain/purchase-order-messages"
 import { buildAttendanceManualScenario, type ManualInput } from "@/domains/compras/domain/siscom-manual-inputs"
 import type {AttendanceOtbReference} from "@/domains/compras/domain/attendance-otb-reference"
-import { resolveOrderSupplier, resolveSupplier } from "@/domains/compras/domain/supplier-analysis"
+import { resolveOrderSupplier, type PurchaseSupplier } from "@/domains/compras/domain/supplier-analysis"
+import {SupplierPicker} from "./supplier-picker"
+import {searchPurchaseSuppliers} from "@/app/compras/novo-pedido/supplier-search"
 import { SupplierCatalogSection } from "./supplier-catalog-section"
 import { isPurchaseCatalogMerchandise, isPurchaseOrderItem, purchaseCatalogExpenseKind, PurchaseCatalogAutocomplete } from "./purchase-catalog-autocomplete"
 import { buyerQuery } from "@/app/compras/novo-pedido/buyer-query"
@@ -45,7 +47,7 @@ export type AttendanceDdeMeta = { produto_codigo: string; grupo_subgrupo: string
 export type AttendanceObservedDde = { grupo_subgrupo:string; dde_observado:number|null }
 export type PurchaseDraft = { id: number; filial: string; total: number | string; itens_count: number; observacao: string | null; criado_em: string }
 type Props = { products: AttendanceProduct[]; branch: string; baseDate: string; drafts: PurchaseDraft[]; ddeMetas:AttendanceDdeMeta[];
-  deliveryAddresses?:Readonly<Record<string,string>>; destinationBranches?:readonly {code:string;name:string}[]; ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; initialCatalogQuery?: string; suppliers?: {codigo:string;nome:string}[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
+  deliveryAddresses?:Readonly<Record<string,string>>; destinationBranches?:readonly {code:string;name:string}[]; ddeObservado:AttendanceObservedDde[]; posicaoConectada:boolean; competencia:string; userId?:string; buyerMode?:boolean; orderEntry?:boolean; needOnly?:boolean; initialCatalogQuery?: string; suppliers?: PurchaseSupplier[]; otbReference?:AttendanceOtbReference|null; decisionReference?:BuyerDecisionReference|null; strictPlan?:boolean; projectedCosts?:AttendanceProjectedCost[]; initialQuantities?:Record<string,string>; showFinancialDecision?:boolean; allowDecisionTest?:boolean }
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qtyFmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1})
 const ddeDefaults: Record<number, number> = { 1:45, 2:60, 3:60, 4:50 }
@@ -134,6 +136,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const pct = Number(discount)
   const validDiscount=Number.isFinite(pct)&&pct>=0&&pct<=100
   const [supplierCode,setSupplierCode] = useState("")
+  const [supplierRecord,setSupplierRecord] = useState<PurchaseSupplier|null>(null)
+  const trustedSupplier = supplierRecord?.codigo===supplierCode ? supplierRecord : null
+  useEffect(()=>{
+    if(!orderEntry||!supplierCode||trustedSupplier||suppliers.length)return
+    let live=true
+    void searchPurchaseSuppliers(branch,supplierCode,true).then(rows=>{if(live&&rows?.length===1)setSupplierRecord(rows[0])}).catch(()=>{})
+    return()=>{live=false}
+  },[branch,orderEntry,supplierCode,suppliers.length,trustedSupplier])
   const [carrier,setCarrier] = useState("")
   const [address,setAddress] = useState("")
   const [taxNotes,setTaxNotes] = useState("")
@@ -363,9 +373,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const marcas=[...new Set(chosen.map(x=>x.p.marca).filter(Boolean))]
   const marca=marcas.length===1?marcas[0]!:"Marcas diversas"
   const fornecedores=[...new Set(chosen.map(x=>x.p.fornecedor).filter(Boolean))]
-  const selectedSupplier=orderEntry?resolveOrderSupplier(fornecedor,suppliers)??(supplierCode ? resolveOrderSupplier(supplierCode+" · "+fornecedor,suppliers) : null):null
+  const selectedSupplier=orderEntry?trustedSupplier??resolveOrderSupplier(fornecedor,suppliers)??(supplierCode ? resolveOrderSupplier(supplierCode+" · "+fornecedor,suppliers) : null):null
   const fornecedorProposto=selectedSupplier?.nome??(fornecedor.trim()||(fornecedores.length===1?fornecedores[0]!:"Fornecedor a confirmar"))
-  const singleSupplier=fornecedor.trim().length>0||(fornecedores.length===1
+  const singleSupplier=orderEntry?!!selectedSupplier:fornecedor.trim().length>0||(fornecedores.length===1
     &&chosen.every(x=>x.p.fornecedor===fornecedores[0]))
   const mensagens=chosen.length&&!invalid?formatSupplierOrder({
     kind:"Mercadoria",brand:marca,supplier:fornecedorProposto,branch,
@@ -461,7 +471,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const rateio=allocation.find(a=>a.code===p.produto_cod)
         return {
           ...(orderEntry && index === 0 ? { cabecalho_web: {
-            data_pedido: baseDate, finalidade: purpose, fornecedor_codigo: supplierCode, transportadora: carrier, endereco_entrega: deliveryAddresses&&branch!=="REDE"?"":address,
+            data_pedido: baseDate, finalidade: purpose, fornecedor_codigo: selectedSupplier?.codigo??"", transportadora: carrier, endereco_entrega: deliveryAddresses&&branch!=="REDE"?"":address,
             informacoes_fiscais: taxNotes, ...(Object.keys(parsedDeclaredCosts.costs).length?{custos_informados_centavos:parsedDeclaredCosts.costs}:{}), parcelas: effectiveInstallments, primeira: installmentSummary?.firstDays==null?"":String(installmentSummary.firstDays),
             intervalo: installmentSummary?.intervalDays==null?"":String(installmentSummary.intervalDays), condicao_digitada: paymentTerms, data_entrega_digitada: deliveryDate,
           }} : {}),
@@ -478,7 +488,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         }
       })
       if (buyerMode) {
-        const vendor = supplierCode.trim() || suppliers.find(s => s.nome === fornecedorProposto)?.codigo
+        const vendor = selectedSupplier?.codigo
         if (!vendor || !chegadaEstimada) {setNotice("Selecione o fornecedor da filial e informe a entrega prevista.");return}
         const args = {p_filial:branch,p_fornecedor:vendor,p_frete:frete,p_condicao:termos,p_entrega:chegadaEstimada,
           p_observacao:notes.trim()||null,p_enviar:operational,p_itens:itens.map(i=>({
@@ -554,29 +564,21 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       setPaymentTerms(header.condicao_digitada || first.condicao_pagamento || "")
       setDeliveryDate(header.data_entrega_digitada || first.chegada_prevista || "")
       setNumeroParcelas(header.parcelas ?? "1"); setPrimeiraParcela(header.primeira ?? "90"); setIntervaloParcelas(header.intervalo ?? "30")
-      setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
+      setSupplierRecord(null); setSupplierCode(header.fornecedor_codigo ?? ""); setCarrier(header.transportadora ?? "")
       setAddress(header.endereco_entrega ?? ""); setTaxNotes(header.informacoes_fiscais ?? ""); setDeclaredCosts(restoreDeclaredCosts(header))
       setNotes(data.observacao ?? ""); setBranchRows([]); setRateioError("")
       setNotice("Rascunho #" + id + " carregado. Salvar novamente cria uma nova versão.")
     } catch { setNotice("Não foi possível recuperar todos os itens e condições deste rascunho. O preenchimento atual foi preservado.") }
     finally { inFlight.current = false; setSaving(false) }
   }
-  const supplierForProducts=!cass&&!buyerMode&&selectedSupplier?resolveSupplier(selectedSupplier.codigo,suppliers):null
+  const supplierForProducts=!cass&&!buyerMode?selectedSupplier:null
   const supplierKey=supplierForProducts?branch+":"+supplierForProducts.codigo:null
-  const supplierField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Fornecedor confirmado</span>
-    <input list={orderEntry ? "fornecedores-do-pedido" : undefined} value={fornecedor} onChange={e=>{
-      const value = e.target.value
-      const match = orderEntry ? resolveOrderSupplier(value,suppliers) : null
-      setFornecedor(match && value.includes(" · ") ? match.nome : value)
-      if (orderEntry) setSupplierCode(match?.codigo ?? "")
-    }} onBlur={()=>{
-      if(!orderEntry||!selectedSupplier)return
-      setFornecedor(selectedSupplier.nome)
-      setSupplierCode(selectedSupplier.codigo)
-    }} maxLength={150} placeholder={orderEntry ? "Código ou nome do fornecedor" : "Razão social ou nome do fornecedor"} className="erp-field mt-2 w-full px-3"/>
-    {orderEntry && <datalist id="fornecedores-do-pedido">{suppliers.map(s=><option key={s.codigo+"|"+s.nome} value={s.codigo+" · "+s.nome} label={s.nome}/>)}</datalist>}
-    {orderEntry && fornecedor.trim() && !selectedSupplier && <span className="mt-1 block text-[11px] text-muted-foreground">Selecione uma opção pelo código ou pelo nome completo do fornecedor.</span>}
-  </label>
+  const supplierField = <SupplierPicker branch={branch} label="Fornecedor confirmado" value={fornecedor}
+    selected={selectedSupplier??trustedSupplier} initial={suppliers}
+    onChange={(value,row)=>{
+      const match=row??resolveOrderSupplier(value,suppliers)
+      setFornecedor(match&&row?match.nome:value);setSupplierRecord(match);setSupplierCode(match?.codigo??"")
+    }}/>
   const buyerField = <label className="text-xs text-slate-300"><span className="novo-pedido-field-caption">Comprador</span>
     <input value={comprador} onChange={e=>setComprador(e.target.value)} maxLength={100} placeholder="Padrão por linha da Zacarini" className="erp-field mt-2 w-full px-3"/>
   </label>
@@ -657,7 +659,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
-    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setOrderTab("dados");setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setSelectedPurpose("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
+    <button type="button" className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground" onClick={()=>{setOrderTab("dados");setSelectedProducts([]);setQuantities({});setCosts({});setInspectedCode(null);setBranchRows([]);setRateioError("");setFornecedor("");setSupplierCode("");setSupplierRecord(null);setComprador("");setCarrier("");setAddress("");setTaxNotes("");setDeclaredCosts(emptyDeclaredCosts);setSelectedPurpose("");setNotes("");setFrete("CIF");setDiscount("0");setPaymentTerms("");setPrazoEntrega("7");setNumeroParcelas("1");setPrimeiraParcela("90");setIntervaloParcelas("30");setDeliveryDate("");operationRequest.current=null;setNotice("");setSavedOrder(null);router.refresh()}}>Criar outro pedido</button>
   </section>
 
   const draftsList=drafts.length>0&&<div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-xs font-bold text-slate-200">Últimos rascunhos salvos</h3><div className="mt-3 flex flex-wrap gap-2">{drafts.map(d=><div key={d.id} className="rounded-lg border border-white/10 bg-[#071625] p-3 text-xs"><p className="font-bold text-cyan-200">#{d.id} · {d.filial}</p><p className="mt-1">{money.format(Number(d.total))} · {d.itens_count} item(ns)</p><p className="mt-1 text-[11px] text-slate-400">{new Date(d.criado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</p>{!orderEntry&&<Link href={`/compras/atendimento/rascunho/${d.id}`} className="mt-2 inline-flex text-xs font-bold text-cyan-300 underline">Conferir itens e valores</Link>}{orderEntry && d.filial === branch && <button type="button" disabled={saving} onClick={()=>void resumeDraft(d.id)} className="ml-3 text-xs font-bold underline">Retomar rascunho</button>}</div>)}</div></div>
@@ -787,7 +789,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       <div role="tabpanel" hidden={orderTab!=="dados"} id={orderTabsId+"-panel-dados"} aria-labelledby={orderTabsId+"-tab-dados"} className="novo-pedido-tab outline-offset-[-2px]">
         <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
           <div className="sm:col-span-2">{supplierField}</div>
-          <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={supplierCode} onChange={e=>setSupplierCode(e.target.value)}/></label>{buyerField}
+          <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={selectedSupplier?.codigo??supplierCode} readOnly/></label>{buyerField}
           <div className="sm:col-span-2">{termsField}</div>{installmentsField}{installmentIntervalField}{averagePaymentField}
           {discountField}
           <label className="text-xs"><span className="novo-pedido-field-caption">Finalidade</span>
@@ -987,7 +989,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     </section>}
     {!orderEntry&&chosen.length>0&&!invalid&&<SupplierQuoteComparison
       key={chosen.map(x=>`${x.p.produto_cod}:${x.qty}`).join("|")+"/"+fornecedorProposto}
-      baseSupplier={fornecedorProposto} singleSupplier={singleSupplier}
+      baseSupplier={fornecedorProposto} singleSupplier={singleSupplier} branch={branch}
       items={chosen.map(x=>({code:x.p.produto_cod,description:x.p.descricao||x.p.produto_cod,
         quantity:x.qty,unitCost:x.cost,discountPercent:pct}))}/>}
 

@@ -969,3 +969,11 @@ aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {backgr
 @media (min-width: 768px) {
   .mobile-compras-more { display: none; }
 }
+
+.novo-pedido-editor:has([role="combobox"][aria-expanded="true"]) {
+  position: relative;
+  z-index: 30;
+}
+.novo-pedido-tab:has([role="combobox"][aria-expanded="true"]):not([hidden]) {
+  overflow: visible;
+}

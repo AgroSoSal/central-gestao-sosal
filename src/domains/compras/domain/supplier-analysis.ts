@@ -2,8 +2,12 @@ import type {AttendanceProduct} from "@/components/compras/atendimento-fornecedo
 import type {SupplierAnalysisRow} from "@/components/compras/supplier-purchase-analysis"
 import type {NeedRow} from "./purchase-needs"
 
-export type PurchaseSupplier={codigo:string;nome:string}
+export type PurchaseSupplier={codigo:string;nome:string;fantasia?:string|null;cnpj?:string|null;cidade?:string|null;uf?:string|null}
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toUpperCase()
+export const supplierDetails=(row:PurchaseSupplier)=>
+ ["CNPJ "+(row.cnpj||"não informado"),row.cidade?[row.cidade,row.uf].filter(Boolean).join("/"):"Cidade não informada"].join(" · ")
+export const matchesRecordedSupplier=(row:PurchaseSupplier|undefined,code:string,name:string|null|undefined)=>
+ row?.codigo===code&&!!name&&normalize(row.nome)===normalize(name)
 // O pedido pode selecionar um código inequívoco, mesmo se dois códigos compartilham o nome.
 export function resolveOrderSupplier(value:string,suppliers:readonly PurchaseSupplier[]){
  const term=normalize(value)

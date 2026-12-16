@@ -9,8 +9,9 @@ import {SharedSiscomEntry} from "./shared-siscom-entry"
 import {SendBuyerDraft} from "./send-buyer-draft"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
 import {purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
-import {webOrderNumber,webOrderStatus} from "@/domains/compras/domain/web-order-detail"
-import {canMarkSiscomEntry,historyCursor,sharedSiscomStatus} from "@/domains/compras/domain/shared-web-history"
+import {webOrderNumber} from "@/domains/compras/domain/web-order-detail"
+import {reviewTone} from "@/domains/compras/domain/commercial-review"
+import {canMarkSiscomEntry,historyCursor,sharedDecisionBadge,sharedSiscomStatus} from "@/domains/compras/domain/shared-web-history"
 
 export type SharedWebHistoryParams={filial?:string;situacao?:string;busca?:string;antes?:string}
 type Row={id:number;filial:string;registrado_em:string;numero:number|null;pedido_siscom:string|null;comprador:string|null;fornecedor:string|null;
@@ -21,7 +22,7 @@ const branches=["BDS","CG","RIO","CX","PG","AN","CASSILANDIA","REDE"]
 const states=["EM_REVISAO","AUTORIZADO_SISCOM","VINCULADO_SISCOM","REPROVADO","DEVOLVIDO","CANCELADO","AGUARDANDO_VERBA"]
 const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const day=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Campo_Grande",dateStyle:"short",timeStyle:"short"})
-const status=(code:string)=>webOrderStatus[code]??(code==="AGUARDANDO_VERBA"?"Etapa anterior":"Conferir situação")
+const status=(code:string)=>sharedDecisionBadge(code).label
 
 export function SharedWebHistory({searchParams,buyerRoute=false}:{searchParams:Promise<SharedWebHistoryParams>;buyerRoute?:boolean}){
  return <Suspense fallback={<PurchasePageLoading label="Carregando pedidos da rede…"/>}><Content searchParams={searchParams} buyerRoute={buyerRoute}/></Suspense>
@@ -53,7 +54,7 @@ async function Content({searchParams,buyerRoute}:{searchParams:Promise<SharedWeb
  return <main className="mx-auto grid max-w-[1450px] gap-4 pb-12">
   <header className="erp-surface rounded-xl border p-5">
    <h1 className="text-2xl font-bold">Pedidos web · rede</h1>
-   <p className="mt-1 text-sm text-muted-foreground">Histórico dos pedidos enviados por todos os compradores. Rascunhos não são compartilhados.</p>
+   <p className="mt-1 text-sm text-muted-foreground">A mesma lista de pedidos enviados para toda a equipe de Compras, independentemente de quem criou o pedido. Rascunhos não são compartilhados.</p>
    <p className="mt-1 text-xs text-muted-foreground">“Digitado (manual)” indica conferência da equipe. Não é aprovação nem vínculo confirmado com o SISCOM.</p>
   </header>
   {history.comprador&&!!drafts.length&&<details className="erp-surface rounded-xl border p-4">
@@ -71,7 +72,7 @@ async function Content({searchParams,buyerRoute}:{searchParams:Promise<SharedWeb
    </form>
    {!history.pedidos.length?<p className="border-t p-4 text-sm">Nenhum pedido encontrado.</p>:<div className="overflow-auto"><table role="table" className="mobile-review-table erp-table w-full min-w-[1040px] text-left text-sm">
     <thead role="rowgroup"><tr role="row">{["Pedido","Data","Filial","Comprador","Fornecedor","Itens","Total","Situação","Digitação no SISCOM","Consulta"].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-    <tbody role="rowgroup">{history.pedidos.map(o=><tr role="row" key={o.id}>
+    <tbody role="rowgroup">{history.pedidos.map(o=>{const decision=sharedDecisionBadge(o.estado);return <tr role="row" key={o.id}>
      <td role="cell" data-mobile-label="Pedido" className="p-3"><PurchaseOrderReference id={o.id} number={webOrderNumber(o.numero)}/></td>
      <td role="cell" data-mobile-label="Data" className="p-3">{day.format(new Date(o.registrado_em))}</td>
      <td role="cell" data-mobile-label="Filial" className="p-3">{purchaseBranchLabel(o.filial)}</td>
@@ -79,13 +80,17 @@ async function Content({searchParams,buyerRoute}:{searchParams:Promise<SharedWeb
      <td role="cell" data-mobile-label="Fornecedor" className="p-3">{o.fornecedor??"Não informado"}</td>
      <td role="cell" data-mobile-label="Itens" className="p-3">{o.itens}</td>
      <td role="cell" data-mobile-label="Total" className="p-3 tabular-nums">{money.format(Number(o.total))}</td>
-     <td role="cell" data-mobile-label="Situação" className="p-3">{status(o.estado)}</td>
+     <td role="cell" data-mobile-label="Situação" className="p-3">
+      <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold "+reviewTone[decision.tone]}>
+       {decision.tone!=="neutral"&&<span aria-hidden="true" className="size-1.5 rounded-full bg-current"/>}{decision.label}
+      </span>
+     </td>
      <td role="cell" data-mobile-label="Digitação no SISCOM" className="p-3"><span className={o.digitado||o.pedido_siscom?"font-semibold text-emerald-800":"text-muted-foreground"}>{sharedSiscomStatus(o.estado,o.digitado,o.pedido_siscom)}</span>
       {o.pedido_siscom&&<span className="block text-xs">Nº {o.pedido_siscom}</span>}
       {canMarkSiscomEntry(history.pode_marcar,o.estado,o.pedido_siscom)&&<SharedSiscomEntry key={o.versao_digitacao??0} id={o.id} entered={o.digitado} version={o.versao_digitacao}/>}
      </td>
      <td role="cell" data-mobile-label="Consulta" className="p-3"><WebOrderPreview id={o.id} number={webOrderNumber(o.numero)} buyer={history.comprador&&o.meu}/></td>
-    </tr>)}</tbody>
+    </tr>})}</tbody>
    </table></div>}
    {(cursor||history.proximo)&&<nav className="flex flex-wrap justify-end gap-2 border-t p-3 text-sm" aria-label="Paginação dos pedidos">
     {cursor&&<Link className="rounded border px-3 py-2" href={href()}>Mais recentes</Link>}

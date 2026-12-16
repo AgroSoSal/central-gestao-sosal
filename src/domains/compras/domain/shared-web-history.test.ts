@@ -15,3 +15,14 @@ it("separa conferência manual do vínculo confirmado",()=>{
  expect(historyCursor("34")).toBe(34)
  expect(historyCursor("-34")).toBeNull()
 })
+
+it("destaca decisão sem misturar digitação ou cancelamento com aprovação",async()=>{
+ const {sharedDecisionBadge}=await import("./shared-web-history")
+ expect(sharedDecisionBadge("AUTORIZADO_SISCOM")).toEqual({label:"Aprovado",tone:"green"})
+ expect(sharedDecisionBadge("REPROVADO")).toEqual({label:"Reprovado",tone:"red"})
+ expect(sharedDecisionBadge("EM_REVISAO")).toEqual({label:"Em análise",tone:"yellow"})
+ expect(sharedDecisionBadge("EM_ANALISE")).toEqual({label:"Em análise",tone:"yellow"})
+ expect(sharedDecisionBadge("VINCULADO_SISCOM")).toEqual({label:"Vinculado ao SISCOM",tone:"green"})
+ expect(sharedDecisionBadge("CANCELADO")).toEqual({label:"Cancelado",tone:"neutral"})
+ expect(sharedDecisionBadge("QUALQUER_VALOR")).toEqual({label:"Conferir situação",tone:"neutral"})
+})

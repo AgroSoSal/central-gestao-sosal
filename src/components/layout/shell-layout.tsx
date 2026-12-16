@@ -4,7 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { SosalGestaoLogo } from "@/components/shared/sosal-gestao-logo"
-import { LayoutDashboard, ClipboardCheck, MessageSquareText, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight, Settings, Home, ListChecks } from "lucide-react"
+import { LayoutDashboard, ClipboardCheck, MessageSquareText, ShoppingCart, FileText, Truck, Plus, ArrowLeftRight, Settings, Home, ListChecks, UserRoundPlus } from "lucide-react"
 import { BRANCH_REQUESTS_PATH } from "@/domains/compras/domain/branch-requests"
 import { ComprasSair } from "@/components/compras/compras-auth"
 import { getPurchaseCommandLinks,isBuyerPreviewPath,PURCHASE_ADMIN,PURCHASE_ENTRY,PURCHASE_MANAGEMENT,PURCHASE_REVIEW_QUEUE } from "@/domains/compras/domain/purchase-portals"
@@ -13,6 +13,7 @@ import { isCommercialReviewPath } from "@/domains/compras/domain/commercial-revi
 import { Sidebar } from "@/components/nav/sidebar"
 import { Header } from "@/components/nav/header"
 import {PurchaseLinkStatus} from "@/components/compras/purchase-loading"
+import {OPERATIONAL_USER_ENROLLMENT_PATH} from "@/domains/shared/operational-user-enrollment"
 import { cn } from "@/lib/utils"
 
 const buyerCommandIcons:Record<string,typeof LayoutDashboard> = {
@@ -33,9 +34,10 @@ export interface ShellLayoutProps {
   purchaseManagement?: boolean
   purchaseOnly?: boolean
   purchaseReview?: boolean
+  allowOperationalEnrollment?: boolean
 }
 
-export function ShellLayout({ children, className, allowUserAdmin = false, purchaseManagement = false, purchaseOnly = false, purchaseReview = false }: ShellLayoutProps) {
+export function ShellLayout({ children, className, allowUserAdmin = false, purchaseManagement = false, purchaseOnly = false, purchaseReview = false, allowOperationalEnrollment = false }: ShellLayoutProps) {
   const pathname = usePathname()
   const isHome = pathname === "/"
   const [mobileOpen, setMobileOpen] = React.useState(false)
@@ -61,7 +63,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
                 <p className="text-base font-bold tracking-tight text-foreground">Portal de Compras</p>
               </div>
             </div>
-            <div className="mobile-compras-account flex flex-wrap items-center justify-end gap-2">{!purchaseOnly&&<><Link href="/" title="Voltar à Central de Gestão" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Home size={15}/> Central</Link><Link href={PURCHASE_ADMIN} title="Administração de compras · Master" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Settings size={15}/> Administração</Link></>}<ComprasSair/></div>
+            <div className="mobile-compras-account flex flex-wrap items-center justify-end gap-2">{!purchaseOnly&&<><Link href="/" title="Voltar à Central de Gestão" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Home size={15}/> Central</Link><Link href={PURCHASE_ADMIN} title="Administração de compras · Master" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><Settings size={15}/> Administração</Link>{allowOperationalEnrollment&&<Link href={OPERATIONAL_USER_ENROLLMENT_PATH} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-primary"><UserRoundPlus size={15}/> Cadastrar usuário</Link>}</>}<ComprasSair/></div>
           </div>
           <div className="mobile-compras-controls border-t border-border/70 pb-3 pt-2.5">
             <nav id={purchaseCommandsId} aria-label="Comandos de compras" data-expanded={purchaseCommandsOpen} className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1.5 shadow-sm sm:gap-2">
@@ -93,7 +95,7 @@ export function ShellLayout({ children, className, allowUserAdmin = false, purch
   }
   return (
     <div className={cn(isHome?"relative h-dvh bg-[#f3f1ef]":"relative h-screen bg-background", className)}>
-      <Sidebar open={mobileOpen} onToggle={onToggleMobile} allowUserAdmin={allowUserAdmin} isHome={isHome} />
+      <Sidebar open={mobileOpen} onToggle={onToggleMobile} allowUserAdmin={allowUserAdmin} allowOperationalEnrollment={allowOperationalEnrollment} isHome={isHome} />
 
       <main
         className={cn(

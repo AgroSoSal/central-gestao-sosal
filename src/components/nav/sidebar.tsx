@@ -3,7 +3,8 @@
 import Link from "next/link"
 import {usePathname} from "next/navigation"
 import * as Dialog from "@radix-ui/react-dialog"
-import {ArrowRight,Home,ShoppingCart,X} from "lucide-react"
+import {ArrowRight,Home,ShoppingCart,UserRoundPlus,X} from "lucide-react"
+import {OPERATIONAL_USER_ENROLLMENT_PATH} from "@/domains/shared/operational-user-enrollment"
 import {cn} from "@/lib/utils"
 import {PURCHASE_ENTRY} from "@/domains/compras/domain/purchase-portals"
 import {ComprasSair} from "@/components/compras/compras-auth"
@@ -13,14 +14,16 @@ export interface SidebarProps{
  open?:boolean
  onToggle?:()=>void
  allowUserAdmin?:boolean
+ allowOperationalEnrollment?:boolean
  isHome?:boolean
 }
 
-export function Sidebar({open=false,onToggle,isHome=false}:SidebarProps){
+export function Sidebar({open=false,onToggle,isHome=false,allowOperationalEnrollment=false}:SidebarProps){
  const pathname=usePathname()
  const links=[
   {href:"/",title:"Início",subtitle:"Tela institucional",icon:Home,active:pathname==="/"},
   {href:PURCHASE_ENTRY,title:"Compras",subtitle:"Pedidos e acompanhamento",icon:ShoppingCart,active:pathname.startsWith("/compras")},
+  ...(allowOperationalEnrollment?[{href:OPERATIONAL_USER_ENROLLMENT_PATH,title:"Cadastrar usuário",subtitle:"Convites de Compras",icon:UserRoundPlus,active:pathname===OPERATIONAL_USER_ENROLLMENT_PATH}]:[]),
  ]
  const body=(mobile:boolean)=><div className="flex h-full min-h-0 flex-col">
   <div className="flex min-h-[84px] items-center justify-between gap-2 border-b border-[#e0e9f3] px-4">

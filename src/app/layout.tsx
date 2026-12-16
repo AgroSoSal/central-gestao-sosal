@@ -12,6 +12,7 @@ import { ComprasSair } from "@/components/compras/compras-auth"
 import { CorporateLogin } from "@/components/access/corporate-login"
 import { RequestAccess, type AccessState } from "@/components/access/access-control"
 import Link from "next/link"
+import {canInviteOperationalUsers,OPERATIONAL_USER_ENROLLMENT_PATH} from "@/domains/shared/operational-user-enrollment"
 const cargoLabels={gerente_filial:"Gerente de filial",gerente_linha:"Gerente de linha",vendedor:"Vendedor",outro:"Outro cargo",diretoria:"Diretoria"}
 
 const geistSans = Geist({
@@ -55,9 +56,10 @@ async function AuthenticatedWorkspace({ children }: { children: React.ReactNode 
   const {data:raw,error:accessError}=await supabase.rpc("erp_acesso_estado")
   if(accessError||!raw)return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-bold">Acesso não liberado</h1><p className="my-4 text-sm">Confirme seu e-mail ou consulte o administrador. Não foi possível validar sua autorização.</p><ComprasSair/></main>
   const state=raw as AccessState
-  if(state.master)return <ShellLayout purchaseReview allowUserAdmin={state.admin_usuarios===true} purchaseManagement={userCanManagePurchases(user,state)}>{children}</ShellLayout>
+  const canInvite=canInviteOperationalUsers(raw)
+  if(state.master)return <ShellLayout purchaseReview allowOperationalEnrollment={canInvite} allowUserAdmin={state.admin_usuarios===true} purchaseManagement={userCanManagePurchases(user,state)}>{children}</ShellLayout>
   if(isPilotBuyer(raw))return <ShellLayout purchaseOnly>{children}</ShellLayout>
  const scope=state.solicitacao
   if(scope?.status!=="aprovado"||(!state.catalogo.diretoria&&!state.catalogo.lojas.length&&!state.catalogo.linhas.length))return <RequestAccess state={state}/>
-  return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-4 sm:px-8"><div><Link href="/metas-remuneracao" className="text-lg font-bold">Só Sal · Metas e remuneração</Link><p className="text-sm text-slate-600">{cargoLabels[scope.cargo_aprovado??scope.cargo]}{scope.loja_aprovada?" · "+scope.loja_aprovada:""}{scope.linha_aprovada?" · "+(state.catalogo.linhas.find(x=>x.chave===String(scope.linha_aprovada))?.nome??"Linha autorizada"):""}</p></div><div className="flex flex-wrap items-center gap-3">{scope.cargo_aprovado==="gerente_filial"&&<Link href={BRANCH_REQUESTS_PATH} className="rounded-lg border px-3 py-2 text-sm font-semibold">Solicitar produtos</Link>}<ComprasSair/></div></header><main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main></div>
+  return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-4 sm:px-8"><div><Link href="/metas-remuneracao" className="text-lg font-bold">Só Sal · Metas e remuneração</Link><p className="text-sm text-slate-600">{cargoLabels[scope.cargo_aprovado??scope.cargo]}{scope.loja_aprovada?" · "+scope.loja_aprovada:""}{scope.linha_aprovada?" · "+(state.catalogo.linhas.find(x=>x.chave===String(scope.linha_aprovada))?.nome??"Linha autorizada"):""}</p></div><div className="flex flex-wrap items-center gap-3">{canInvite&&<Link href={OPERATIONAL_USER_ENROLLMENT_PATH} className="rounded-lg border px-3 py-2 text-sm font-semibold">Cadastrar usuário</Link>}{scope.cargo_aprovado==="gerente_filial"&&<Link href={BRANCH_REQUESTS_PATH} className="rounded-lg border px-3 py-2 text-sm font-semibold">Solicitar produtos</Link>}<ComprasSair/></div></header><main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main></div>
 }

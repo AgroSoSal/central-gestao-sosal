@@ -10,6 +10,12 @@ describe("Navegação da Só Sal", () => {
     render(<Sidebar />)
     expect(screen.getByRole("img", { name: /só sal gestão/i })).toBeVisible()
   })
+  it("mostra o novo atalho apenas quando autorizado",()=>{
+    const view=render(<Sidebar/>)
+    expect(screen.queryByRole("link",{name:/Cadastrar usuário/})).not.toBeInTheDocument()
+    view.rerender(<Sidebar allowOperationalEnrollment/>)
+    expect(screen.getByRole("link",{name:/Cadastrar usuário/})).toHaveAttribute("href","/metas-remuneracao/cadastrar-usuario")
+  })
   it("mantém só Início e o acesso direto a Compras mesmo no Master",()=>{
    render(<Sidebar allowUserAdmin/>)
    expect(screen.getAllByRole("link").map(l=>l.getAttribute("href"))).toEqual(["/","/","/compras/portal/comprador"])

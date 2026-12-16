@@ -64,8 +64,8 @@ async function Content({params}:{params:Promise<{id:string}>}){
  return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">
   <header className="erp-surface rounded-xl border p-4">
    <Link href={queue} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16}/> Voltar à fila</Link>
-   <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">Revisão do pedido #{p_id}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
-   {portalNumber!==undefined&&<p className="mt-2 text-sm"><strong>Nº do pedido no portal:</strong> {portalNumber}</p>}
+   <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">{portalNumber===undefined?"Revisão do pedido":"Revisão do pedido nº "+portalNumber}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
+   <p className="mt-2 text-xs text-muted-foreground">Protocolo interno #{p_id}</p>
    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd>{label==="Fornecedor"&&supplierInfo&&<dd className="text-xs text-muted-foreground">{supplierInfo}</dd>}</div>)}</dl>
    {typeof head.endereco_entrega==="string"&&head.endereco_entrega.trim()&&<p className="mt-3 text-sm"><strong>Endereço de entrega:</strong> {head.endereco_entrega}</p>}
    {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}

@@ -31,8 +31,8 @@ describe("Novo Pedido com destino unificado",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Conferir e enviar 2 pedidos"}))
   expect(submit).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button",{name:"Confirmar envio para revisão"}))
-  expect(await screen.findByText("Pedido web #20")).toBeVisible()
-  expect(screen.getByText("Pedido web #21")).toBeVisible()
+  expect(await screen.findByText("Protocolo #20")).toBeVisible()
+  expect(screen.getByText("Protocolo #21")).toBeVisible()
   const [orders,buyer]=submit.mock.calls[0]
   expect(buyer).toBe(false)
   expect(new Set(orders.map((x:{request:string})=>x.request)).size).toBe(2)

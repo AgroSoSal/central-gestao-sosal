@@ -2,6 +2,8 @@
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
+import { PurchasePortalNumber } from "@/components/compras/purchase-portal-number"
+import { buyerOrderRetryMayHaveSaved } from "@/domains/compras/domain/purchase-portal-number"
 import { CASSILANDIA_PURCHASE_BRANCH, purchaseBranchLabel, purchaseCatalogBranch } from "@/domains/compras/domain/purchase-order-destination"
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
@@ -486,7 +488,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         if(operationRequest.current && operationRequest.current.payload!==payload){setNotice("Confira a tentativa anterior em Pedidos web antes de alterar o pedido.");return}
         operationRequest.current??={key:crypto.randomUUID(),payload}
         const {data,error}=await buyerQuery("compras_comprador_gravar",{...args,p_requisicao:operationRequest.current.key})
-        if(error){operationRequest.current=null;setNotice(error.message);return}
+        if(error){
+          if(buyerOrderRetryMayHaveSaved(error.code,error.message)){
+            setNotice("Não foi possível confirmar o pedido. Repita sem alterar os dados ou confira em Pedidos web.")
+          }else{operationRequest.current=null;setNotice(error.message)}
+          return
+        }
         if(operational)setSavedOrder({ok:true,test:false,status:"EM_ANALISE",reasons:[],cotacao_id:Number(data),pedido_id:null})
         else {operationRequest.current=null;setNotice("Rascunho #"+data+" salvo.");router.refresh()}
         return
@@ -646,6 +653,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   if(orderEntry&&savedOrder!==null) return <section className="erp-surface rounded-2xl p-8 text-center" role="status">
     <h2 className="text-2xl font-bold">{internalOrderLabels[savedOrder.status]}</h2>
     <p className="mt-2 text-sm">Protocolo #{savedOrder.cotacao_id}{savedOrder.pedido_id!==null?" · Pedido interno #"+savedOrder.pedido_id:""}</p>
+    <PurchasePortalNumber id={savedOrder.cotacao_id}/>
     {savedOrder.reasons.length>0&&<ul className="mt-3 text-sm">{savedOrder.reasons.map(reason=><li key={reason}>{internalReasonLabels[reason]}</li>)}</ul>}
     <p className="mt-3 text-sm text-muted-foreground">Não houve reserva financeira nem envio ao SISCOM ou ao fornecedor.</p>
     <Link href={(buyerMode?"/compras/comprador/pedidos?busca=":"/compras/pedidos-web?busca=")+savedOrder.cotacao_id} className="mt-4 inline-block text-sm font-semibold underline">Consultar situação em Pedidos web</Link>{" "}
@@ -758,7 +766,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   ]
   if(orderEntry&&batchSaved.length)return <section className="erp-surface rounded-lg border p-5 text-foreground" aria-label="Pedidos enviados">
     <h2 className="text-lg font-bold">{batchSaved.length} pedidos enviados para revisão do Master</h2>
-    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{batchSaved.map(o=><li key={o.id} className="rounded-md border p-3"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong><p className="text-sm">Pedido web #{o.id}</p></li>)}</ul>
+    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{batchSaved.map(o=><li key={o.id} className="rounded-md border p-3"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong><p className="text-sm">Protocolo #{o.id}</p><PurchasePortalNumber id={o.id}/></li>)}</ul>
     <p className="mt-3 text-xs text-muted-foreground">Nenhum pedido foi lançado no SISCOM.</p>
     <Link href={buyerMode?"/compras/comprador/pedidos":"/compras/pedidos-web"} className="mt-3 inline-block font-semibold underline">Ver pedidos web</Link>
   </section>

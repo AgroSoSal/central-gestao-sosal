@@ -6,9 +6,9 @@ const allowed=new Set(["compras_comprador_catalogo","compras_comprador_historico
 
 /** RPCs check the session identity, role and branch again in Postgres. */
 export async function buyerQuery(name:string,args:Record<string,unknown>){
- if(!allowed.has(name))return {data:null,error:{message:"Operação indisponível"}}
+ if(!allowed.has(name))return {data:null,error:{message:"Operação indisponível",code:"42501"}}
  const client=await createSupabaseServerClient()
  if(!client)return {data:null,error:{message:"Conexão indisponível"}}
  const {data,error}=await client.rpc(name,args)
- return {data,error:error?{message:error.message}:null}
+ return {data,error:error?{message:error.message,code:error.code}:null}
 }

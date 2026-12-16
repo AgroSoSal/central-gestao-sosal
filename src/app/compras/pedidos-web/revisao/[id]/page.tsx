@@ -1,5 +1,6 @@
 import {Suspense} from "react"
 import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
+import {purchasePortalNumbers} from "@/domains/compras/domain/purchase-portal-number"
 import Link from "next/link"
 import {connection} from "next/server"
 import {ArrowLeft} from "lucide-react"
@@ -36,9 +37,10 @@ async function Content({params}:{params:Promise<{id:string}>}){
  const p_id=Number(id)
  const access=await client.rpc("erp_acesso_estado")
  if(access.error||access.data?.master!==true)return <p role="alert">Acesso restrito ao Master ativo.</p>
- const [detail,history]=await Promise.all([
+ const [detail,history,numbers]=await Promise.all([
   client.rpc("fn_compras_cotacao_rascunho_detalhar_238",{p_id}),
   client.rpc("fn_gestao_pedido_revisoes_listar",{p_id}),
+  client.rpc("compras_numeros_portal",{p_ids:[p_id]}),
  ])
  const q=detail.data as Partial<Quote>|null
  if(detail.error||q?.id!==p_id||typeof q.filial!=="string"||!Array.isArray(q.itens)||q.itens.length<1||q.itens.length>40)
@@ -47,6 +49,7 @@ async function Content({params}:{params:Promise<{id:string}>}){
  const historyOk=!history.error&&Array.isArray(history.data)
  const revisions=historyOk?history.data as Revision[]:[]
  const latest=revisions[0]
+ const portalNumber=purchasePortalNumbers(!numbers.error?numbers.data:null).get(p_id)
  const first=quote.itens[0]
  const reportedCosts=declaredCostRows(first.cabecalho_web)
  const head=first.cabecalho_web&&typeof first.cabecalho_web==="object"?first.cabecalho_web as Record<string,unknown>:{}
@@ -57,6 +60,7 @@ async function Content({params}:{params:Promise<{id:string}>}){
   <header className="erp-surface rounded-xl border p-4">
    <Link href={queue} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16}/> Voltar à fila</Link>
    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">Revisão do pedido #{p_id}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
+   {portalNumber!==undefined&&<p className="mt-2 text-sm"><strong>Nº do pedido no portal:</strong> {portalNumber}</p>}
    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>)}</dl>
    {typeof head.endereco_entrega==="string"&&head.endereco_entrega.trim()&&<p className="mt-3 text-sm"><strong>Endereço de entrega:</strong> {head.endereco_entrega}</p>}
    {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}

@@ -1,4 +1,5 @@
 import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
+import {purchasePortalNumbers} from "@/domains/compras/domain/purchase-portal-number"
 import Link from "next/link"
 import {Suspense} from "react"
 import {connection} from "next/server"
@@ -28,6 +29,8 @@ async function Queue({searchParams}:{searchParams:Promise<Params>}){
  const search=typeof query.busca==="string"?query.busca.trim().slice(0,80):""
  const {data,error}=await client.rpc("fn_gestao_fila_revisao_comercial",{p_estado:statusFor[key]??null,p_filial:branch||null,p_busca:search||null})
  const rows=!error&&Array.isArray(data)?data as Row[]:null
+ const numbers=rows?.length?await client.rpc("compras_numeros_portal",{p_ids:rows.map(row=>row.cotacao_id)}):null
+ const portalNumbers=purchasePortalNumbers(!numbers?.error?numbers?.data:null)
  return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">
   <header className="erp-surface rounded-xl border p-5">
    <h1 className="text-2xl font-bold">Revisão de pedidos de compra</h1>
@@ -43,7 +46,7 @@ async function Queue({searchParams}:{searchParams:Promise<Params>}){
    {rows===null?<p role="alert" className="p-5">{error?.code==="42501"?"Acesso restrito ao Master ativo.":"Fila indisponível. Nenhum pedido foi presumido."}</p>:rows.length===0?<p className="p-5 text-sm text-muted-foreground">Nenhum pedido com esses filtros.</p>:<>
     <div className="overflow-x-auto"><table role="table" className="mobile-review-table erp-table w-full min-w-[760px] text-left text-sm">
      <thead role="rowgroup"><tr role="row">{["Pedido web","Última revisão","Filial","Fornecedor","Itens","Valor comercial","Situação","Ação"].map(label=><th role="columnheader" className="p-3" scope="col" key={label}>{label}</th>)}</tr></thead>
-     <tbody role="rowgroup">{rows.map(row=><tr role="row" key={row.cotacao_id} className="border-t"><th role="rowheader" className="p-3" scope="row">#{row.cotacao_id}</th><td role="cell" data-mobile-label="Data" className="p-3">{new Date(row.registrado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</td><td role="cell" data-mobile-label="Filial" className="p-3">{purchaseBranchLabel(row.filial)}</td><td role="cell" data-mobile-label="Fornecedor" className="p-3">{row.fornecedor??"—"}</td><td role="cell" data-mobile-label="Itens" className="p-3">{row.itens}</td><td role="cell" data-mobile-label="Valor comercial" className="p-3 tabular-nums">{reviewNumber(row.total)===null?"—":brl.format(Number(row.total))}</td><td role="cell" data-mobile-label="Situação" className="p-3">{commercialStatus[row.estado]??row.estado}</td><td role="cell" data-mobile-label="" className="p-3"><Link className="font-semibold text-primary underline" href={commercialReviewPath+"/"+row.cotacao_id}>{row.estado==="EM_REVISAO"?"Revisar pedido":"Consultar decisão"}</Link></td></tr>)}</tbody>
+     <tbody role="rowgroup">{rows.map(row=><tr role="row" key={row.cotacao_id} className="border-t"><th role="rowheader" className="p-3" scope="row">#{row.cotacao_id}{portalNumbers.has(row.cotacao_id)&&<span className="block text-xs text-muted-foreground">Nº no portal: {portalNumbers.get(row.cotacao_id)}</span>}</th><td role="cell" data-mobile-label="Data" className="p-3">{new Date(row.registrado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</td><td role="cell" data-mobile-label="Filial" className="p-3">{purchaseBranchLabel(row.filial)}</td><td role="cell" data-mobile-label="Fornecedor" className="p-3">{row.fornecedor??"—"}</td><td role="cell" data-mobile-label="Itens" className="p-3">{row.itens}</td><td role="cell" data-mobile-label="Valor comercial" className="p-3 tabular-nums">{reviewNumber(row.total)===null?"—":brl.format(Number(row.total))}</td><td role="cell" data-mobile-label="Situação" className="p-3">{commercialStatus[row.estado]??row.estado}</td><td role="cell" data-mobile-label="" className="p-3"><Link className="font-semibold text-primary underline" href={commercialReviewPath+"/"+row.cotacao_id}>{row.estado==="EM_REVISAO"?"Revisar pedido":"Consultar decisão"}</Link></td></tr>)}</tbody>
     </table></div><p className="p-3 text-xs text-muted-foreground">{rows.length} pedido(s) · até 200 por consulta.</p>
    </>}
   </section>

@@ -70,7 +70,7 @@ const validTestDate=(value:string):string|null=>{
   return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?value:null
 }
 
-export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],deliveryAddresses,destinationBranches=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
+export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,ddeObservado,posicaoConectada,competencia,otbReference,decisionReference=null,strictPlan=false,projectedCosts=[],initialCatalogQuery,suppliers=[],deliveryAddresses:initialDeliveryAddresses,destinationBranches=[],buyerMode=false,orderEntry=false,needOnly=false,initialQuantities={},showFinancialDecision=false,allowDecisionTest=false}:Props) {
   const router = useRouter()
   const [orderTab,setOrderTab] = useState("dados")
   const orderTabsId = useId()
@@ -104,6 +104,40 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const [batchSaved,setBatchSaved]=useState<{branch:string;id:number}[]>([])
   const batchPending=useRef<{payload:string;ids:Record<string,string>}|null>(null)
   const batchActive=orderEntry&&batchSelected.length>=2
+  const addressScope=destinationBranches.map(b=>b.code).sort().join("|")
+  const missingFromServer=!!initialDeliveryAddresses&&(batchActive?batchSelected:[branch]).some(
+    code=>code!=="REDE"&&!initialDeliveryAddresses[code])
+  const [addressAttempt,setAddressAttempt]=useState(0)
+  const [addressLookup,setAddressLookup]=useState<{scope:string;attempt:number;addresses:Record<string,string>|null}>()
+  const activeAddressLookup=addressLookup?.scope===addressScope?addressLookup:undefined
+  const deliveryAddresses=initialDeliveryAddresses&&{...activeAddressLookup?.addresses,...initialDeliveryAddresses}
+  const refreshAddresses=orderEntry&&orderTab==="transporte"&&missingFromServer&&!!addressScope
+  useEffect(()=>{
+    if(!refreshAddresses)return
+    const allowed=new Set(addressScope.split("|"))
+    const controller=new AbortController()
+    const timeout=window.setTimeout(()=>controller.abort(),6500)
+    let live=true
+    void (async()=>{
+      let addresses:Record<string,string>|null=null
+      try{
+        const client=createSupabaseBrowserClient()
+        if(client){
+          const {data,error}=await client.rpc("compras_enderecos_entrega").abortSignal(controller.signal)
+          if(!error&&Array.isArray(data))addresses=Object.fromEntries(data
+            .filter(row=>typeof row?.filial==="string"&&allowed.has(row.filial)&&typeof row.endereco==="string"&&!!row.endereco.trim())
+            .map(row=>[row.filial,row.endereco.trim()]))
+        }
+      }catch{/* The form stays intact so the buyer can retry. */}
+      finally{
+        window.clearTimeout(timeout)
+        if(live)setAddressLookup({scope:addressScope,attempt:addressAttempt,addresses})
+      }
+    })()
+    return()=>{live=false;window.clearTimeout(timeout);controller.abort()}
+  },[refreshAddresses,addressScope,addressAttempt])
+  const retryingAddress=refreshAddresses&&activeAddressLookup?.attempt!==addressAttempt
+  const addressLookupFailed=activeAddressLookup?.addresses===null
   const configuredAddress=deliveryAddresses?.[branch]
   const missingAddress=!!deliveryAddresses&&branch!=="REDE"&&!configuredAddress
   const missingBatchAddresses=deliveryAddresses?batchSelected.filter(code=>!deliveryAddresses[code]):[]
@@ -915,9 +949,12 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <ul className={batchActive?"mt-1 grid gap-1 sm:grid-cols-2":"mt-1"}>
               {(batchActive?batchSelected:[branch]).map(code=><li key={code} className="break-words">
                 {batchActive&&<strong>{branchName(code)}: </strong>}
-                {deliveryAddresses[code]??<span className="text-amber-800">Endereço indisponível. Não é preciso digitar manualmente.</span>}
+                {deliveryAddresses[code]??<span role="status" className="text-amber-800">{retryingAddress?"Consultando endereço de entrega…":addressLookupFailed?"Não foi possível consultar o endereço de entrega.":"Endereço oficial não retornado para esta filial."}</span>}
               </li>)}
             </ul>
+            {(batchActive?missingBatchAddresses.length>0:missingAddress)&&<button type="button"
+              className="mt-2 rounded border border-border bg-background px-3 py-1.5 font-semibold text-primary disabled:opacity-50"
+              disabled={retryingAddress} onClick={()=>setAddressAttempt(n=>n+1)}>Consultar endereço novamente</button>}
           </section>:<label className="text-xs sm:col-span-2">Endereço complementar (opcional)
             <input className="erp-field mt-2 w-full px-3" maxLength={250} value={address} onChange={e=>setAddress(e.target.value)}/>
             {branch==="REDE"&&<span className="mt-1 block text-muted-foreground">A rede com rateio não tem um endereço único. Para ver o endereço oficial, selecione uma filial.</span>}

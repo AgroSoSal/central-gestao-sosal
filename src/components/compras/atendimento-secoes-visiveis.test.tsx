@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AtendimentoFornecedor, type AttendanceProduct } from "./atendimento-fornecedor"
 
+const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}))
+vi.mock("@/lib/supabase/client",()=>({createSupabaseBrowserClient:()=>({rpc})}))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
-afterEach(cleanup)
+afterEach(()=>{cleanup();rpc.mockReset()})
 
 const product: AttendanceProduct = {
   produto_cod: "101", descricao: "Produto de teste", fornecedor: "Teste", marca: null,
@@ -15,7 +17,7 @@ function renderOrder(withResult = false, deliveryAddresses?:Record<string,string
   return render(<AtendimentoFornecedor
     products={withResult ? [product] : []} branch="CG" baseDate="2026-12-09" drafts={[]}
     ddeMetas={[]} ddeObservado={[]} posicaoConectada={false} competencia="2027-01-01"
-    initialQuantities={withResult ? {"101":"3"} : {}} orderEntry deliveryAddresses={deliveryAddresses} suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]}
+    initialQuantities={withResult ? {"101":"3"} : {}} orderEntry destinationBranches={[{code:"CG",name:"Campo Grande"}]} deliveryAddresses={deliveryAddresses} suppliers={[{codigo:"472",nome:"Distribuidora Lopes"}]}
   />)
 }
 
@@ -51,6 +53,20 @@ describe("seções do Novo Pedido", () => {
     const card=screen.getByRole("region",{name:"Endereço de entrega da filial"})
     expect(card).toHaveTextContent("Av. Coronel Antonino, 1429 · Campo Grande/MS · CEP 79022-000")
     expect(card).toHaveTextContent(/preenchido automaticamente/i)
+  })
+  it("recupera o endereço sem recarregar a tela nem perder o pedido",async()=>{
+    const request=vi.fn().mockResolvedValueOnce({data:null,error:{message:"temporário"}})
+      .mockResolvedValueOnce({data:[{filial:"CG",endereco:"Endereço oficial CG"},{filial:"BDS",endereco:"Outra filial"}],error:null})
+    rpc.mockImplementation((name:string)=>name==="compras_enderecos_entrega"?{abortSignal:request}:Promise.resolve({data:[],error:null}))
+    renderOrder(true,{})
+    const quantity=screen.getByRole("spinbutton",{name:"Quantidade 101"})
+    fireEvent.change(quantity,{target:{value:"7"}})
+    fireEvent.click(screen.getByRole("tab",{name:"Transporte / entrega"}))
+    expect(await screen.findByText("Não foi possível consultar o endereço de entrega.")).toBeVisible()
+    fireEvent.click(screen.getByRole("button",{name:"Consultar endereço novamente"}))
+    expect(await screen.findByText("Endereço oficial CG")).toBeVisible()
+    expect(screen.queryByText("Outra filial")).not.toBeInTheDocument()
+    expect(quantity).toHaveValue(7)
   })
   it("mostra as pendências exatas e não habilita o envio com preço zero",()=>{
     renderOrder(true,{CG:"Av. Teste, 999 · Campo Grande/MS"})

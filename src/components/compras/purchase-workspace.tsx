@@ -1,3 +1,4 @@
+import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel,purchaseCatalogBranch} from "@/domains/compras/domain/purchase-order-destination"
 import {hasPurchaseFinancialAccess} from "@/domains/compras/server/purchase-financial-access"
 import {PurchaseQueryForm} from "@/components/compras/purchase-loading"
 import {loadOperationalNeeds,loadPurchaseNeeds} from "@/domains/compras/server/load-purchase-needs"
@@ -54,9 +55,11 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   const novo = mode === "order"
   const busca = (typeof params.busca === "string" ? params.busca : "").trim().slice(0,60)
   const scope = buyerMode ? await supabase.rpc("compras_minhas_filiais") : null
-  const availableBranches = filiais.filter(code => !buyerMode || (code !== "REDE" && scope?.data?.includes(code)))
+  const availableBranches: string[] = filiais.filter(code => !buyerMode || (code !== "REDE" && scope?.data?.includes(code)))
+  if(novo&&!buyerMode&&!state?.error&&state?.data?.master===true)availableBranches.push(CASSILANDIA_PURCHASE_BRANCH)
   if (!availableBranches.length) return <p role="alert">Nenhuma filial disponível para este pedido.</p>
   const filial = availableBranches.find(code => code === params.filial) ?? availableBranches[0]
+  const cass=filial===CASSILANDIA_PURCHASE_BRANCH
   const parts = new Intl.DateTimeFormat("en-CA", {
     year: "numeric",month: "2-digit",day: "2-digit", timeZone: "America/Campo_Grande",
   }).formatToParts(new Date())
@@ -93,30 +96,30 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   mesPlano.setUTCDate(1)
   mesPlano.setUTCMonth(mesPlano.getUTCMonth()+1)
   const competencia=mesPlano.toISOString().slice(0,7)+"-01"
-  const selection=novo?readSelection(params.selecionados):[]
+  const selection=novo&&!cass?readSelection(params.selecionados):[]
   const needSeed=selection.length?buyerMode?await loadOperationalNeeds(supabase,filial,baseDate,competencia):await loadPurchaseNeeds(supabase,filial,baseDate,competencia,selection):null
   const seededRows=needSeed?.state==="ready"?needSeed.rows.filter(r=>selection.includes(r.product.produto_cod)&&isNeed(r)&&r.cost!==null&&!!r.product.fornecedor&&r.quantity!==null&&r.quantity<=100000000):[]
   const seedValid=selection.length>0&&seededRows.length===selection.length&&new Set(seededRows.map(r=>r.product.fornecedor)).size===1
   const initialQuantities:Record<string,string>=seedValid?Object.fromEntries(seededRows.map(r=>[r.product.produto_cod,String(r.quantity)])):{}
   const { data, error } = seedValid?{data:seededRows.map(r=>r.product),error:null}:busca.length >= 2
-    ? await supabase.rpc(buyerMode?"compras_comprador_catalogo":"fn_compras_atendimento_catalogo", { p_busca: busca, p_filial: filial, p_limite: 40 })
+    ? await supabase.rpc(buyerMode?"compras_comprador_catalogo":"fn_compras_atendimento_catalogo", { p_busca: busca, p_filial: purchaseCatalogBranch(filial), p_limite: 40 })
     : { data: [], error: null }
-  const products = (data ?? []) as AttendanceProduct[]
+  const products = ((data ?? []) as AttendanceProduct[]).map(p=>cass?{...p,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}:p)
   const draftsResult = buyerMode?await supabase.rpc("compras_comprador_rascunhos",{p_filial:filial}):mode==="need"?{data:[],error:null}:await supabase.rpc("fn_compras_listar_cotacoes_rascunho",{p_limite:10})
   const drafts = draftsResult.error ? [] : (draftsResult.data??[]) as PurchaseDraft[]
-  const metasResult=!buyerMode&&products.length>0?await supabase.rpc("fn_compras_dde_plano_237",{
+  const metasResult=!cass&&!buyerMode&&products.length>0?await supabase.rpc("fn_compras_dde_plano_237",{
     p_codigos:products.map(p=>p.produto_cod),p_mes:competencia,
   }):{data:[],error:null}
   let metas=(metasResult.data??[]) as AttendanceDdeMeta[]
   // Estoque/CMV oficiais já agregados por subgrupo no domínio OTB.
   // Não revarrer vendas nem recalcular a API completa a cada consulta.
-  const posicaoResult=buyerMode?{data:null,error:null}:await supabase.rpc("fn_otb_posicao_subgrupos",{p_data_base:baseDate})
+  const posicaoResult=buyerMode||cass?{data:null,error:null}:await supabase.rpc("fn_otb_posicao_subgrupos",{p_data_base:baseDate})
   const posicao=interpretOtbStockPosition(posicaoResult.data,posicaoResult.error)
   const ddeObservado=posicao.status==="conectado"
     ?posicao.subgroups.map(s=>({grupo_subgrupo:s.subgroup,dde_observado:s.observedDde})):[]
 
-  const strictPlan=stockPlanMonths2314.some(m=>m===competencia)
-  if(!buyerMode&&strictPlan&&products.length){
+  const strictPlan=!cass&&stockPlanMonths2314.some(m=>m===competencia)
+  if(!cass&&!buyerMode&&strictPlan&&products.length){
     const [abc,orders]=await Promise.all([supabase.rpc("fn_otb_abc_previsao_237",{p_data_base:baseDate}),supabase.rpc("fn_otb_carteira_subgrupos_238",{p_data_base:baseDate})])
     const plan=buildStockPlan2314(posicao,interpretOtbAbcProjection(abc.data,abc.error),interpretOtbOrderSource238(orders.data,orders.error,baseDate))
     metas=products.map(p=>{const t=p.grupo_subgrupo&&p.linha!==null?resolveStockPlan2314(plan,p.grupo_subgrupo,p.linha,competencia):null;return {produto_codigo:p.produto_cod,grupo_subgrupo:p.grupo_subgrupo,competencia,dde_meta:t?.days??null,origem:t?.days==null?null:t.source==="combinado"?"Meta combinada 2.3.14":"Meta sugerida 2.3.14 · estimativa de CMV e carteira identificada"}})
@@ -127,13 +130,13 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
     <PurchaseQueryForm action="/compras/comprador/necessidades" scroll={false} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">Busca<input name="busca" className="erp-field mt-1 w-full px-3" defaultValue={busca} minLength={2} maxLength={60} required placeholder="Produto, código, marca ou fornecedor"/></label><label className="text-sm">Filial<select name="filial" defaultValue={filial} className="erp-field mt-1 block px-3">{filiais.map((f,i)=><option key={f} value={f}>{nomes[i]}</option>)}</select></label><button className="rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">Consultar</button></PurchaseQueryForm></header>
     {error?<p role="alert">Catálogo indisponível. Tente novamente.</p>:busca.length>=2?<AtendimentoFornecedor needOnly key={busca+"-"+filial} products={products} branch={filial} baseDate={baseDate} drafts={[]} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"} competencia={competencia} strictPlan={strictPlan}/>:<p className="erp-surface rounded-xl p-4 text-sm">Digite pelo menos dois caracteres para consultar produtos.</p>}
   </main>
-  const projectedCostResult=!buyerMode&&products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
+  const projectedCostResult=!cass&&!buyerMode&&products.length?await supabase.rpc("fn_compras_atendimento_cmv_2314",{p_data_base:baseDate,p_codigos:products.map(p=>String(p.produto_cod))}):{data:[],error:null}
   const projectedCosts=readAttendanceProjectedCosts(projectedCostResult.data,projectedCostResult.error)
   let otbReference:AttendanceOtbReference|null=null
   let decisionReference:BuyerDecisionReference|null=null
   const wantsFinancial=(novo && (busca.length >= 2||seedValid)) || (params.conferirOtb === "1" && products.length > 0)
   const manageFinancial=!buyerMode&&(novo||wantsFinancial)&&await hasPurchaseFinancialAccess(supabase,user)
-  const showFinancialDecision=wantsFinancial&&manageFinancial
+  const showFinancialDecision=!cass&&wantsFinancial&&manageFinancial
   if (showFinancialDecision) {
     try{
       const [snapshot,internal]=await Promise.all([loadOtbSnapshot(supabase),supabase.rpc("fn_gestao_pedido_interno_compromissos",{p_inicio:competencia,p_fim:new Date(Date.UTC(Number(competencia.slice(0,4)),Number(competencia.slice(5,7))+1,1)).toISOString().slice(0,10)})])
@@ -156,9 +159,14 @@ async function Content({ searchParams, mode }: { searchParams: Promise<PurchaseW
   if (novo) {
     const options = buyerMode ? await supabase.rpc("compras_comprador_opcoes",{p_filial:filial,p_busca:""}) : null
     const suppliers = buyerMode ? {data:options?.data?.fornecedores} : await supabase.rpc("fn_compras_fornecedores_pedidos_web",{p_filial:filial})
+    const addressResult=await supabase.rpc("compras_enderecos_entrega")
+    const deliveryAddresses:Record<string,string>=Object.fromEntries((!addressResult.error&&Array.isArray(addressResult.data)?addressResult.data:[])
+      .filter((row):row is {filial:string;endereco:string}=>typeof row?.filial==="string"&&availableBranches.includes(row.filial)&&typeof row.endereco==="string"&&!!row.endereco.trim())
+      .map(row=>[row.filial,row.endereco]))
     return <main className="novo-pedido-page mx-auto w-full max-w-[1600px] text-foreground">
+      {cass&&<p role="status" className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">Cassilândia: pedido individual para revisão. Catálogo da rede; estoque, giro e DDE da filial ainda não integrados.</p>}
       {typeof params.selecionados==="string"&&<div role="status" className="erp-surface rounded-xl border p-4 text-sm">{seedValid?"Itens e quantidades sugeridas recalculados no servidor. Revise custo, fornecedor e condições antes de registrar.":"A seleção original mudou ou está indisponível. Volte à carteira de necessidades e selecione novamente."} <Link href={"/compras/comprador/necessidades?filial="+filial} className="font-semibold underline">Voltar à carteira</Link></div>}
-      <AtendimentoFornecedor orderEntry destinationBranches={availableBranches.map(code=>({code,name:nomes[filiais.indexOf(code)]}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
+      <AtendimentoFornecedor orderEntry deliveryAddresses={deliveryAddresses} destinationBranches={availableBranches.map(code=>({code,name:nomes[filiais.findIndex(f=>f===code)]??purchaseBranchLabel(code)}))} buyerMode={buyerMode} showFinancialDecision={showFinancialDecision} initialQuantities={initialQuantities} suppliers={suppliers.data ?? []} initialCatalogQuery={seedValid ? undefined : busca} products={products} branch={filial} baseDate={baseDate}
         drafts={drafts.filter(d=>d.filial===filial)} ddeMetas={metas} ddeObservado={ddeObservado} posicaoConectada={posicao.status==="conectado"}
         competencia={competencia} userId={user.id} otbReference={otbReference} decisionReference={decisionReference} strictPlan={strictPlan} projectedCosts={projectedCosts} />
     </main>

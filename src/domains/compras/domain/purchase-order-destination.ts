@@ -1,6 +1,12 @@
+export const CASSILANDIA_PURCHASE_BRANCH="CASSILANDIA"
+export const purchaseBranchLabel=(code:string)=>code===CASSILANDIA_PURCHASE_BRANCH?"Cassilândia":code
+export const purchaseCatalogBranch=(code:string)=>code===CASSILANDIA_PURCHASE_BRANCH?"REDE":code
+
 export function togglePurchaseDestination(current:readonly string[],code:string):string[]{
  if(code==="REDE")return ["REDE"]
- return current.includes(code)?current.filter(c=>c!==code):[...current.filter(c=>c!=="REDE"),code]
+ if(current.includes(code))return current.filter(c=>c!==code)
+ if(code===CASSILANDIA_PURCHASE_BRANCH)return [code]
+ return [...current.filter(c=>c!=="REDE"&&c!==CASSILANDIA_PURCHASE_BRANCH),code]
 }
 
 type Qty=Record<string,string>

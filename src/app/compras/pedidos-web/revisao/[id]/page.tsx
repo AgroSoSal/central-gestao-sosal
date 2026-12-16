@@ -1,4 +1,5 @@
 import {Suspense} from "react"
+import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
 import Link from "next/link"
 import {connection} from "next/server"
 import {ArrowLeft} from "lucide-react"
@@ -51,12 +52,13 @@ async function Content({params}:{params:Promise<{id:string}>}){
  const head=first.cabecalho_web&&typeof first.cabecalho_web==="object"?first.cabecalho_web as Record<string,unknown>:{}
  const supplierCode=typeof head.fornecedor_codigo==="string"?head.fornecedor_codigo:null
  const finalidade=typeof head.finalidade==="string"?head.finalidade.trim():""
- const facts=[["Fornecedor",[supplierCode,first.fornecedor].filter(Boolean).join(" · ")||"—"],["Comprador",first.comprador||"—"],["Filial",quote.filial],["Finalidade",finalidade||"Não informada"],["Pagamento",first.condicao_pagamento||"—"],["Entrega",first.chegada_prevista||"—"],["Frete",first.frete||"—"],["Total",price(quote.total)]]
+ const facts=[["Fornecedor",[supplierCode,first.fornecedor].filter(Boolean).join(" · ")||"—"],["Comprador",first.comprador||"—"],["Filial",purchaseBranchLabel(quote.filial)],["Finalidade",finalidade||"Não informada"],["Pagamento",first.condicao_pagamento||"—"],["Entrega",first.chegada_prevista||"—"],["Frete",first.frete||"—"],["Total",price(quote.total)]]
  return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">
   <header className="erp-surface rounded-xl border p-4">
    <Link href={queue} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16}/> Voltar à fila</Link>
    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-bold">Revisão do pedido #{p_id}</h1><span className="rounded-full border bg-muted/40 px-3 py-1 text-xs font-semibold">{!historyOk?"Histórico indisponível":commercialStatus[latest?.estado]??latest?.estado??"Sem envio para revisão"}</span></div>
    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">{facts.map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>)}</dl>
+   {typeof head.endereco_entrega==="string"&&head.endereco_entrega.trim()&&<p className="mt-3 text-sm"><strong>Endereço de entrega:</strong> {head.endereco_entrega}</p>}
    {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}
    {quote.observacao&&<p className="mt-3 text-sm"><strong>Observação:</strong> {quote.observacao}</p>}
   </header>
@@ -68,7 +70,7 @@ async function Content({params}:{params:Promise<{id:string}>}){
   {latest?.estado==="EM_REVISAO"&&historyOk&&<CommercialDecisionForm id={p_id} revision={latest.id}/>}
   {latest?.estado==="AUTORIZADO_SISCOM"&&<section className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">
    <h2 className="font-bold">Lançamento manual autorizado</h2>
-   <p className="mt-1">{quote.filial==="REDE"?"Lance separadamente nas filiais e quantidades do rateio abaixo. Não faça um único lançamento para a Rede.":"Use os dados deste pedido para conferir e lançar na filial "+quote.filial+"."} A autorização não é um lançamento concluído.</p>
+   <p className="mt-1">{quote.filial==="REDE"?"Lance separadamente nas filiais e quantidades do rateio abaixo. Não faça um único lançamento para a Rede.":"Use os dados deste pedido para conferir e lançar na filial "+purchaseBranchLabel(quote.filial)+"."} A autorização não é um lançamento concluído.</p>
   </section>}
   {latest?.estado==="AGUARDANDO_VERBA"&&<p className="erp-surface rounded-xl border p-4 text-sm">Registro da etapa financeira anterior. <Link className="font-semibold underline" href={"/compras/atendimento/rascunho/"+p_id}>Consultar registro</Link></p>}
   {!historyOk&&<p role="alert">Histórico indisponível. Decisões bloqueadas.</p>}
@@ -77,6 +79,10 @@ async function Content({params}:{params:Promise<{id:string}>}){
 }
 type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
+ if(quote.filial===CASSILANDIA_PURCHASE_BRANCH)return <section className="erp-surface rounded-xl border p-4">
+  <h2 className="font-bold">Itens do pedido</h2><p className="mt-1 text-xs text-muted-foreground">Cassilândia ainda não tem estoque, curva ABC ou DDE integrados.</p>
+  <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{i.produto_codigo} · {i.descricao||"Item do pedido"}</span><span>{num(reviewNumber(i.quantidade))} un. · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%</span></li>)}</ul>
+ </section>
  const {base,month}=needDates()
  const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
  const [raw,stocks,configured]=await Promise.all([

@@ -18,3 +18,9 @@ describe("destino do pedido",()=>{
   expect(changePurchaseDestination(["BDS","CG"],["CG","RIO"],{},byStore)).toEqual({quantities:{},allocations:{P:{CG:"6"},Q:{CG:"2"}},discarded:["BDS"]})
  })
 })
+
+it("mantém Cassilândia como destino individual sem entrar no rateio ou lote", () => {
+ expect(togglePurchaseDestination(["BDS","CG"],"CASSILANDIA")).toEqual(["CASSILANDIA"])
+ expect(togglePurchaseDestination(["CASSILANDIA"],"CG")).toEqual(["CG"])
+ expect(togglePurchaseDestination(["CASSILANDIA"],"CASSILANDIA")).toEqual([])
+})

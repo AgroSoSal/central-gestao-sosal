@@ -2,7 +2,7 @@
 
 import {useEffect,useId,useRef,useState} from "react"
 import {ChevronDown,MapPin} from "lucide-react"
-import {togglePurchaseDestination} from "@/domains/compras/domain/purchase-order-destination"
+import {CASSILANDIA_PURCHASE_BRANCH,togglePurchaseDestination} from "@/domains/compras/domain/purchase-order-destination"
 
 type Props={
  selection:readonly string[]
@@ -40,7 +40,7 @@ export function NovoPedidoHeader({selection,branches,onApply,syncing=false,outOf
    <p className="mt-0.5 text-[11px] text-muted-foreground">{syncing?"Atualizando a consulta da filial…":outOfDate?"Consulta não atualizada. Abra o seletor e aplique novamente.":explanation}</p>
    {draft&&<div ref={popup} id={id} role="group" aria-label="Filiais do pedido" className="mobile-destination-popover absolute top-full z-20 mt-1 w-[min(21rem,calc(100vw-3rem))] rounded-xl border border-border bg-background p-3 shadow-lg sm:right-0"
     onKeyDown={event=>{if(event.key==="Escape"){setDraft(null);trigger.current?.focus()}}}>
-    <p className="text-xs text-muted-foreground">Marque uma ou mais lojas. A quantidade de cada loja é definida na grade do pedido.</p>
+    <p className="text-xs text-muted-foreground">Marque uma ou mais lojas. A quantidade de cada loja é definida na grade do pedido.{branches.some(b=>b.code===CASSILANDIA_PURCHASE_BRANCH)?" Cassilândia só pode ser selecionada individualmente.":""}</p>
     <div className="mt-2 grid grid-cols-2 gap-1.5">{branches.filter(b=>b.code!=="REDE").map(({code,name})=><label key={code} className="flex min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-xs font-medium">
      <input className="accent-primary" type="checkbox" checked={draft.includes(code)} onChange={()=>setDraft(togglePurchaseDestination(draft,code))}/>{name}
     </label>)}</div>

@@ -1,6 +1,7 @@
 "use server"
 
 import {createHmac} from "node:crypto"
+import {CASSILANDIA_PURCHASE_BRANCH} from "@/domains/compras/domain/purchase-order-destination"
 import {z} from "zod"
 import {STORED_PURCHASE_ORDER_PURPOSES} from "@/domains/compras/domain/purchase-order-purpose"
 import {DECLARED_COST_MAX_CENTS} from "@/domains/compras/domain/purchase-declared-costs"
@@ -27,7 +28,7 @@ const item=z.object({
   parcelas:z.string().max(16),primeira:z.string().max(16),intervalo:z.string().max(16),
   condicao_digitada:z.string().max(120),data_entrega_digitada:z.union([date,z.literal("")])}).optional(),
 })
-const payload=z.object({request:z.uuid(),branch:z.enum(["REDE","BDS","CG","RIO","CX","PG","AN"]),
+const payload=z.object({request:z.uuid(),branch:z.enum(["REDE","BDS","CG","RIO","CX","PG","AN",CASSILANDIA_PURCHASE_BRANCH]),
  items:z.array(item).min(1).max(40),notes:z.string().max(2000).nullable()})
 
 type ActionResult={ok:false;retry:boolean;message:string}|{ok:true;status:InternalStatus;reasons:InternalReason[];test:boolean;cotacao_id:number|null;pedido_id:number|null}
@@ -77,7 +78,7 @@ export async function testNewPurchaseOrder(input:unknown):Promise<ActionResult>{
   return {...result,ok:true,test:true,cotacao_id:null,pedido_id:null}
 }
 
-const batchPayload=z.array(payload.refine(order=>order.branch!=="REDE"&&order.items.every(i=>i.rateio_filiais===null))).min(2).max(6)
+const batchPayload=z.array(payload.refine(order=>order.branch!=="REDE"&&order.branch!==CASSILANDIA_PURCHASE_BRANCH&&order.items.every(i=>i.rateio_filiais===null))).min(2).max(6)
 const batchIds=z.array(z.object({branch:z.enum(["BDS","CG","RIO","CX","PG","AN"]),id:z.number().int().positive()}))
 type BatchActionResult={ok:true;orders:z.infer<typeof batchIds>}|{ok:false;retry:boolean;message:string}
 

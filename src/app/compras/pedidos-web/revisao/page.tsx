@@ -1,3 +1,4 @@
+import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
 import Link from "next/link"
 import {Suspense} from "react"
 import {connection} from "next/server"
@@ -10,7 +11,7 @@ type Params={situacao?:string;filial?:string;busca?:string}
 type Row={cotacao_id:number;filial:string;fornecedor:string|null;total:number|string;itens:number;estado:string;registrado_em:string}
 const filters={aprovacao:"Aguardando aprovação",aprovados:"Autorizados para SISCOM",reprovados:"Reprovados",todos:"Todos"} as const
 const statusFor:Record<string,string>={aprovacao:"EM_REVISAO",aprovados:"AUTORIZADO_SISCOM",reprovados:"REPROVADO"}
-const branches=["BDS","CG","RIO","CX","PG","AN","REDE"]
+const branches=["BDS","CG","RIO","CX","PG","AN",CASSILANDIA_PURCHASE_BRANCH,"REDE"]
 const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 export default function Page({searchParams}:{searchParams:Promise<Params>}){
  return <Suspense fallback={<PurchasePageLoading label="Carregando fila de revisão…"/>}><Queue searchParams={searchParams}/></Suspense>
@@ -35,14 +36,14 @@ async function Queue({searchParams}:{searchParams:Promise<Params>}){
   <section className="erp-surface overflow-hidden rounded-xl border">
    <form method="get" className="mobile-review-filter flex flex-wrap items-end gap-3 p-4">
     <label className="grid min-w-48 flex-1 gap-1 text-xs">Busca<input name="busca" defaultValue={search} placeholder="Número ou fornecedor" maxLength={80} className="erp-field px-3"/></label>
-    <label className="grid gap-1 text-xs">Filial<select name="filial" defaultValue={branch} className="erp-field px-3"><option value="">Todas</option>{branches.map(f=><option key={f}>{f}</option>)}</select></label>
+    <label className="grid gap-1 text-xs">Filial<select name="filial" defaultValue={branch} className="erp-field px-3"><option value="">Todas</option>{branches.map(f=><option key={f} value={f}>{purchaseBranchLabel(f)}</option>)}</select></label>
     <label className="grid gap-1 text-xs">Situação<select name="situacao" defaultValue={key} className="erp-field px-3">{Object.entries(filters).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     <button className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">Filtrar</button>
    </form>
    {rows===null?<p role="alert" className="p-5">{error?.code==="42501"?"Acesso restrito ao Master ativo.":"Fila indisponível. Nenhum pedido foi presumido."}</p>:rows.length===0?<p className="p-5 text-sm text-muted-foreground">Nenhum pedido com esses filtros.</p>:<>
     <div className="overflow-x-auto"><table role="table" className="mobile-review-table erp-table w-full min-w-[760px] text-left text-sm">
      <thead role="rowgroup"><tr role="row">{["Pedido web","Última revisão","Filial","Fornecedor","Itens","Valor comercial","Situação","Ação"].map(label=><th role="columnheader" className="p-3" scope="col" key={label}>{label}</th>)}</tr></thead>
-     <tbody role="rowgroup">{rows.map(row=><tr role="row" key={row.cotacao_id} className="border-t"><th role="rowheader" className="p-3" scope="row">#{row.cotacao_id}</th><td role="cell" data-mobile-label="Data" className="p-3">{new Date(row.registrado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</td><td role="cell" data-mobile-label="Filial" className="p-3">{row.filial}</td><td role="cell" data-mobile-label="Fornecedor" className="p-3">{row.fornecedor??"—"}</td><td role="cell" data-mobile-label="Itens" className="p-3">{row.itens}</td><td role="cell" data-mobile-label="Valor comercial" className="p-3 tabular-nums">{reviewNumber(row.total)===null?"—":brl.format(Number(row.total))}</td><td role="cell" data-mobile-label="Situação" className="p-3">{commercialStatus[row.estado]??row.estado}</td><td role="cell" data-mobile-label="" className="p-3"><Link className="font-semibold text-primary underline" href={commercialReviewPath+"/"+row.cotacao_id}>{row.estado==="EM_REVISAO"?"Revisar pedido":"Consultar decisão"}</Link></td></tr>)}</tbody>
+     <tbody role="rowgroup">{rows.map(row=><tr role="row" key={row.cotacao_id} className="border-t"><th role="rowheader" className="p-3" scope="row">#{row.cotacao_id}</th><td role="cell" data-mobile-label="Data" className="p-3">{new Date(row.registrado_em).toLocaleString("pt-BR",{timeZone:"America/Campo_Grande"})}</td><td role="cell" data-mobile-label="Filial" className="p-3">{purchaseBranchLabel(row.filial)}</td><td role="cell" data-mobile-label="Fornecedor" className="p-3">{row.fornecedor??"—"}</td><td role="cell" data-mobile-label="Itens" className="p-3">{row.itens}</td><td role="cell" data-mobile-label="Valor comercial" className="p-3 tabular-nums">{reviewNumber(row.total)===null?"—":brl.format(Number(row.total))}</td><td role="cell" data-mobile-label="Situação" className="p-3">{commercialStatus[row.estado]??row.estado}</td><td role="cell" data-mobile-label="" className="p-3"><Link className="font-semibold text-primary underline" href={commercialReviewPath+"/"+row.cotacao_id}>{row.estado==="EM_REVISAO"?"Revisar pedido":"Consultar decisão"}</Link></td></tr>)}</tbody>
     </table></div><p className="p-3 text-xs text-muted-foreground">{rows.length} pedido(s) · até 200 por consulta.</p>
    </>}
   </section>

@@ -1,30 +1,28 @@
 "use client"
 
 import * as Dialog from "@radix-ui/react-dialog"
-import {Eye,X} from "lucide-react"
+import {Download,Eye,X} from "lucide-react"
 import {useRef,useState} from "react"
 import {createSupabaseBrowserClient} from "@/lib/supabase/client"
 import {purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
 import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs"
 import {PurchaseOrderReference} from "./purchase-order-reference"
 
-type OrderLine={codigo:string;descricao:string|null;marca:string|null;quantidade:number|string;preco:number|string;desconto:number|string;rateio?:unknown}
-type OrderDetail={protocolo:number;numero?:number|null;numero_siscom?:string|null;filial:string;estado:string;registrado_em:string;
- fornecedor?:string|null;codigo_fornecedor?:string|null;cnpj?:string|null;cidade?:string|null;uf?:string|null;
- comprador?:string|null;pagamento?:string|null;frete?:string|null;entrega?:string|null;transportadora?:string|null;endereco?:string|null;
- finalidade?:string|null;observacoes?:string|null;fiscal?:string|null;custos_informados?:unknown;total:number|string;itens:OrderLine[]}
+import {downloadPurchaseOrderPng} from "@/domains/compras/client/purchase-order-png"
+import {webOrderNumber,webOrderStatus,type WebOrderDetail} from "@/domains/compras/domain/web-order-detail"
+
 const amount=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const quantity=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4})
 const format=(n:number|string)=>Number.isFinite(Number(n))?amount.format(Number(n)):"—"
 const date=(value:string|null|undefined)=>value&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split("-").reverse().join("/"):value??"—"
-const labels:Record<string,string>={RASCUNHO:"Rascunho",EM_REVISAO:"Em revisão",EM_ANALISE:"Em revisão",AUTORIZADO_SISCOM:"Autorizado para lançar no SISCOM",VINCULADO_SISCOM:"Vinculado ao SISCOM",REPROVADO:"Reprovado",DEVOLVIDO:"Devolvido",CANCELADO:"Cancelado"}
 
 export function WebOrderPreview({id,number}: {id:number;number?:number}){
  const [open,setOpen]=useState(false)
- const [result,setResult]=useState<{status:"loading"}|{status:"error"}|{status:"ready";order:OrderDetail}>({status:"loading"})
+ const [result,setResult]=useState<{status:"loading"}|{status:"error"}|{status:"ready";order:WebOrderDetail}>({status:"loading"})
+ const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false)
  const pending=useRef<AbortController|null>(null)
  function openPreview(value:boolean){
-  setOpen(value)
+  setOpen(value);setExportError(false)
   pending.current?.abort()
   if(!value)return
   const controller=new AbortController()
@@ -40,14 +38,23 @@ export function WebOrderPreview({id,number}: {id:number;number?:number}){
    }catch{if(!controller.signal.aborted)setResult({status:"error"})}
   })()
  }
+ async function exportPng(){
+  if(result.status!=="ready"||exporting)return
+  setExporting(true);setExportError(false)
+  try{await downloadPurchaseOrderPng(result.order)}
+  catch{setExportError(true)}
+  finally{setExporting(false)}
+ }
  return <Dialog.Root open={open} onOpenChange={openPreview}>
   <Dialog.Trigger type="button" className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary" aria-label={number!==undefined?"Ver pedido "+number:"Ver pedido do protocolo "+id} title="Ver pedido completo"><Eye size={17} aria-hidden/><span>Ver pedido</span></Dialog.Trigger>
   <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/45"/>
    <Dialog.Content className="fixed left-1/2 top-1/2 z-[51] flex max-h-[90dvh] w-[min(96vw,56rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-background text-foreground shadow-xl focus:outline-none">
     <header className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
      <div><Dialog.Title className="text-lg font-bold">Pedido completo</Dialog.Title><Dialog.Description className="text-xs text-muted-foreground">Ficha comercial do pedido, somente para consulta.</Dialog.Description></div>
-     <Dialog.Close className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border hover:bg-muted" aria-label="Fechar pedido"><X size={20} aria-hidden/></Dialog.Close>
+     <div className="flex shrink-0 items-center gap-2">{result.status==="ready"&&<button type="button" disabled={exporting} onClick={()=>void exportPng()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2 font-semibold text-xs text-primary hover:bg-muted disabled:opacity-50 sm:px-3"><Download size={16} aria-hidden/>{exporting?"Gerando…":"Exportar PNG"}</button>}
+     <Dialog.Close className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border hover:bg-muted" aria-label="Fechar pedido"><X size={20} aria-hidden/></Dialog.Close></div>
     </header>
+    {exportError&&<p role="alert" className="border-b px-4 py-2 text-sm">Não foi possível gerar o PNG. Tente novamente.</p>}
     <div className="overflow-auto p-4 sm:p-5">
      {result.status==="loading"?<p role="status" className="text-sm">Carregando pedido…</p>:result.status==="error"?<div role="alert" className="space-y-2 text-sm"><p>Não foi possível abrir este pedido. Ele pode não estar no seu acesso.</p><button type="button" className="rounded-md border px-3 py-2 font-semibold" onClick={()=>openPreview(true)}>Tentar novamente</button></div>:<OrderPreviewContent order={result.order}/>}
     </div>
@@ -56,12 +63,12 @@ export function WebOrderPreview({id,number}: {id:number;number?:number}){
  </Dialog.Root>
 }
 
-function OrderPreviewContent({order:o}:{order:OrderDetail}){
+function OrderPreviewContent({order:o}:{order:WebOrderDetail}){
  const costs=declaredCostRows({custos_informados_centavos:o.custos_informados})
- const numeric=Number(o.numero), number=Number.isSafeInteger(numeric)&&numeric>0?numeric:undefined
+ const number=webOrderNumber(o.numero)
  const registered=new Date(o.registrado_em)
  const terms=[
-  ["Data do pedido",Number.isNaN(registered.getTime())?"—":registered.toLocaleDateString("pt-BR",{timeZone:"America/Campo_Grande"})],["Filial",purchaseBranchLabel(o.filial)],["Situação",labels[o.estado]??o.estado],["Fornecedor",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],
+  ["Data do pedido",Number.isNaN(registered.getTime())?"—":registered.toLocaleDateString("pt-BR",{timeZone:"America/Campo_Grande"})],["Filial",purchaseBranchLabel(o.filial)],["Situação",webOrderStatus[o.estado]??o.estado],["Fornecedor",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],
   ["CNPJ",o.cnpj],["Cidade/UF",[o.cidade,o.uf].filter(Boolean).join("/")],["Comprador",o.comprador],["Finalidade",o.finalidade],
   ["Condição de pagamento",o.pagamento],["Modalidade de frete",o.frete],["Transportadora",o.transportadora],
   ["Entrega prevista",date(o.entrega)],["Nº SISCOM vinculado",o.numero_siscom],

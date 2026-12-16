@@ -1,5 +1,5 @@
 import {declaredCostRows} from "../domain/purchase-declared-costs"
-import {webOrderNumber,webOrderStatus,type WebOrderDetail} from "../domain/web-order-detail"
+import {canExportWebOrderPng,webOrderNumber,webOrderStatus,type WebOrderDetail} from "../domain/web-order-detail"
 
 const W=1024, M=44, E=W-M
 const ink="#142d47", muted="#526679", rule="#d4dee8", light="#eef3f7"
@@ -156,6 +156,7 @@ export function paintPurchaseOrderPng(ctx:CanvasRenderingContext2D,o:WebOrderDet
 }
 
 export async function downloadPurchaseOrderPng(o:WebOrderDetail){
+ if(!canExportWebOrderPng(o))throw Error("Exportação não autorizada.")
  const canvas=document.createElement("canvas")
  const probe=canvas.getContext("2d")
  if(!probe)throw Error("Canvas indisponível")

@@ -9,7 +9,7 @@ import {declaredCostRows} from "@/domains/compras/domain/purchase-declared-costs
 import {PurchaseOrderReference} from "./purchase-order-reference"
 
 import {downloadPurchaseOrderPng} from "@/domains/compras/client/purchase-order-png"
-import {webOrderNumber,webOrderStatus,type WebOrderDetail} from "@/domains/compras/domain/web-order-detail"
+import {canExportWebOrderPng,webOrderNumber,webOrderStatus,type WebOrderDetail} from "@/domains/compras/domain/web-order-detail"
 
 const amount=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const quantity=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4})
@@ -19,10 +19,10 @@ const date=(value:string|null|undefined)=>value&&/^\d{4}-\d{2}-\d{2}$/.test(valu
 export function WebOrderPreview({id,number}: {id:number;number?:number}){
  const [open,setOpen]=useState(false)
  const [result,setResult]=useState<{status:"loading"}|{status:"error"}|{status:"ready";order:WebOrderDetail}>({status:"loading"})
- const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false)
+ const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState("")
  const pending=useRef<AbortController|null>(null)
  function openPreview(value:boolean){
-  setOpen(value);setExportError(false)
+  setOpen(value);setExportError("")
   pending.current?.abort()
   if(!value)return
   const controller=new AbortController()
@@ -39,10 +39,17 @@ export function WebOrderPreview({id,number}: {id:number;number?:number}){
   })()
  }
  async function exportPng(){
-  if(result.status!=="ready"||exporting)return
-  setExporting(true);setExportError(false)
-  try{await downloadPurchaseOrderPng(result.order)}
-  catch{setExportError(true)}
+  if(result.status!=="ready"||!canExportWebOrderPng(result.order)||exporting)return
+  setExporting(true);setExportError("")
+  try{
+   const client=createSupabaseBrowserClient()
+   if(!client)throw Error()
+   const {data,error}=await client.rpc("compras_pedido_web_ficha",{p_id:id}).abortSignal(AbortSignal.timeout(8000))
+   if(error||!data||Number(data.protocolo)!==id||!Array.isArray(data.itens))throw Error()
+   setResult({status:"ready",order:data})
+   if(!canExportWebOrderPng(data)){setExportError("O pedido não está autorizado para exportação.");return}
+   await downloadPurchaseOrderPng(data)
+  }catch{setExportError("Não foi possível confirmar a autorização ou gerar o PNG. Tente novamente.")}
   finally{setExporting(false)}
  }
  return <Dialog.Root open={open} onOpenChange={openPreview}>
@@ -51,11 +58,12 @@ export function WebOrderPreview({id,number}: {id:number;number?:number}){
    <Dialog.Content className="fixed left-1/2 top-1/2 z-[51] flex max-h-[90dvh] w-[min(96vw,56rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-background text-foreground shadow-xl focus:outline-none">
     <header className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
      <div><Dialog.Title className="text-lg font-bold">Pedido completo</Dialog.Title><Dialog.Description className="text-xs text-muted-foreground">Ficha comercial do pedido, somente para consulta.</Dialog.Description></div>
-     <div className="flex shrink-0 items-center gap-2">{result.status==="ready"&&<button type="button" disabled={exporting} onClick={()=>void exportPng()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2 font-semibold text-xs text-primary hover:bg-muted disabled:opacity-50 sm:px-3"><Download size={16} aria-hidden/>{exporting?"Gerando…":"Exportar PNG"}</button>}
+     <div className="flex shrink-0 items-center gap-2">{result.status==="ready"&&canExportWebOrderPng(result.order)&&<button type="button" disabled={exporting} onClick={()=>void exportPng()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2 font-semibold text-xs text-primary hover:bg-muted disabled:opacity-50 sm:px-3"><Download size={16} aria-hidden/>{exporting?"Gerando…":"Exportar PNG"}</button>}
      <Dialog.Close className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border hover:bg-muted" aria-label="Fechar pedido"><X size={20} aria-hidden/></Dialog.Close></div>
     </header>
-    {exportError&&<p role="alert" className="border-b px-4 py-2 text-sm">Não foi possível gerar o PNG. Tente novamente.</p>}
+    {exportError&&<p role="alert" className="border-b px-4 py-2 text-sm">{exportError}</p>}
     <div className="overflow-auto p-4 sm:p-5">
+     {result.status==="ready"&&!canExportWebOrderPng(result.order)&&<p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">O PNG fica disponível após a aprovação do Alex e a atribuição do número do pedido.</p>}
      {result.status==="loading"?<p role="status" className="text-sm">Carregando pedido…</p>:result.status==="error"?<div role="alert" className="space-y-2 text-sm"><p>Não foi possível abrir este pedido. Ele pode não estar no seu acesso.</p><button type="button" className="rounded-md border px-3 py-2 font-semibold" onClick={()=>openPreview(true)}>Tentar novamente</button></div>:<OrderPreviewContent order={result.order}/>}
     </div>
    </Dialog.Content>

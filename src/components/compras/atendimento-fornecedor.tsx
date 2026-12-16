@@ -2,6 +2,7 @@
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
+import {PurchaseItemInsights} from "@/components/compras/purchase-item-insights"
 import { PurchasePortalNumber } from "@/components/compras/purchase-portal-number"
 import { buyerOrderRetryMayHaveSaved } from "@/domains/compras/domain/purchase-portal-number"
 import { CASSILANDIA_PURCHASE_BRANCH, purchaseBranchLabel, purchaseCatalogBranch } from "@/domains/compras/domain/purchase-order-destination"
@@ -970,7 +971,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
             <p className="text-sm font-bold tabular-nums text-primary">{batchActive?(batchPlan.ok?money.format(batchPlan.total):"—"):(invalid?"—":money.format(amount))}</p>
           </div>
         </div>
-        <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected&&!batchActive ? "lg:grid-cols-[minmax(0,1fr)_13rem]" : "grid-cols-1"}`}>
+        <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : "grid-cols-1"}`}>
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
             <table role="table" className="mobile-pedido-items erp-table w-full min-w-[680px] text-left text-xs">
               <colgroup><col/><col className="novo-pedido-col-brand"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
@@ -1011,9 +1012,9 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               })}</tbody>
             </table>
           </div>
-          {inspected && !batchActive && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
-            <h3 className="text-sm font-semibold text-white">Consulta do item</h3>
-            <p className="mt-1 text-xs text-cyan-200">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
+          {inspected && <aside className="min-h-0 overflow-auto border-t border-border bg-muted/25 px-3 py-2 lg:border-l lg:border-t-0" aria-label="Consulta do item">
+            <h3 className="text-sm font-semibold text-foreground">Consulta do item</h3>
+            <p className="mt-1 text-xs text-primary">{inspected.p.produto_cod} · {inspected.p.descricao}</p>
             {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
               <div className="flex justify-between gap-2"><dt>Estoque atual</dt><dd>{inspected.stock === null ? "—" : qtyFmt.format(inspected.stock)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
@@ -1023,6 +1024,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 90 dias</dt><dd>{inspected.p.venda_qtde_90d == null ? "—" : qtyFmt.format(Number(inspected.p.venda_qtde_90d))}</dd></div>
             </dl>}
+            {!purchaseCatalogExpenseKind(inspected.p)&&<PurchaseItemInsights code={inspected.p.produto_cod} branch={branch} branches={batchActive?batchBranches.filter(b=>batchSelected.includes(b.code)):undefined}/>}
             {!purchaseCatalogExpenseKind(inspected.p)&&itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>

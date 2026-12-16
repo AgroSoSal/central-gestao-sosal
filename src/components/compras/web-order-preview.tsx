@@ -61,7 +61,7 @@ export function WebOrderPreview({id,number,buyer=false}: {id:number;number?:numb
   <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/45"/>
    <Dialog.Content className="fixed left-1/2 top-1/2 z-[51] flex max-h-[90dvh] w-[min(96vw,56rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-background text-foreground shadow-xl focus:outline-none">
     <header className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
-     <div><Dialog.Title className="text-lg font-bold">Pedido completo</Dialog.Title><Dialog.Description className="text-xs text-muted-foreground">Ficha comercial do pedido, somente para consulta.</Dialog.Description></div>
+     <div><Dialog.Title className="text-lg font-bold">Pedido completo</Dialog.Title><Dialog.Description className="text-xs text-muted-foreground">{result.status==="ready"&&buyer&&buyerOrderMayChange(result.order)?"Você pode corrigir os dados enquanto o pedido aguarda decisão.":"Ficha comercial do pedido, somente para consulta."}</Dialog.Description></div>
      <div className="flex shrink-0 items-center gap-2">{result.status==="ready"&&canExportWebOrderPng(result.order)&&<button type="button" disabled={exporting} onClick={()=>void exportPng()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2 font-semibold text-xs text-primary hover:bg-muted disabled:opacity-50 sm:px-3"><Download size={16} aria-hidden/>{exporting?"Gerando…":"Exportar PNG"}</button>}
      <Dialog.Close className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border hover:bg-muted" aria-label="Fechar pedido"><X size={20} aria-hidden/></Dialog.Close></div>
     </header>
@@ -70,8 +70,8 @@ export function WebOrderPreview({id,number,buyer=false}: {id:number;number?:numb
      {result.status==="ready"&&!canExportWebOrderPng(result.order)&&<p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">O PNG fica disponível após a aprovação do Alex e a atribuição do número do pedido.</p>}
      {result.status==="loading"?<p role="status" className="text-sm">Carregando pedido…</p>:result.status==="error"?<div role="alert" className="space-y-2 text-sm"><p>Não foi possível abrir este pedido. Ele pode não estar no seu acesso.</p><button type="button" className="rounded-md border px-3 py-2 font-semibold" onClick={()=>openPreview(true)}>Tentar novamente</button></div>:<>
        {changeNotice&&<p role="status" className="mb-3 text-sm font-semibold">{changeNotice}</p>}
-       <OrderPreviewContent order={result.order}/>
        {buyer&&buyerOrderMayChange(result.order)&&<BuyerOrderChange key={result.order.revisao_editavel} order={result.order} onChanged={message=>{openPreview(true);setChangeNotice(message)}}/>}
+       <OrderPreviewContent order={result.order}/>
       </>}
     </div>
    </Dialog.Content>

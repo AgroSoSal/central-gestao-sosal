@@ -8,3 +8,11 @@ export function buyerOrderChanges(lines:readonly Line[]){
  const parsed=lines.map(x=>({index:x.index,quantidade:Number(x.qty),preco:Number(x.price),desconto:Number(x.discount)}))
  return parsed.every(x=>Number.isInteger(x.index)&&x.index>=0&&x.index<40&&Number.isInteger(x.quantidade)&&x.quantidade>0&&x.quantidade<=1e8&&x.preco>0&&x.preco<=1e8&&x.desconto>=0&&x.desconto<100)?parsed:null
 }
+
+type CompleteLine={codigo:string;qty:string;price:string;discount:string}
+export function completeBuyerOrderLines(lines:readonly CompleteLine[]){
+ if(!lines.length||lines.length>40||new Set(lines.map(x=>x.codigo)).size!==lines.length||
+  lines.some(x=>!/^[-A-Za-z0-9._]{1,60}$/.test(x.codigo)))return null
+ const values=buyerOrderChanges(lines.map((line,index)=>({...line,index})))
+ return values?.map(({index,quantidade,preco,desconto})=>({codigo:lines[index].codigo,quantidade,preco,desconto}))??null
+}

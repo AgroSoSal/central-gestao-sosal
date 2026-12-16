@@ -38,7 +38,7 @@ export function NovoPedidoHeader({selection,branches,onApply,syncing=false,outOf
     className="erp-field flex min-h-8 w-full max-w-full items-center gap-2 rounded-md px-3 text-sm font-semibold"
     onClick={()=>setDraft(draft?null:[...selection])} disabled={syncing}><MapPin size={14} aria-hidden/><span className="min-w-0">{summary}</span><ChevronDown className="ml-auto shrink-0" size={15} aria-hidden/></button>
    <p className="mt-0.5 text-[11px] text-muted-foreground">{syncing?"Atualizando a consulta da filial…":outOfDate?"Consulta não atualizada. Abra o seletor e aplique novamente.":explanation}</p>
-   {draft&&<div ref={popup} id={id} role="group" aria-label="Filiais do pedido" className="absolute top-full z-20 mt-1 w-[min(21rem,calc(100vw-3rem))] rounded-xl border border-border bg-background p-3 shadow-lg sm:right-0"
+   {draft&&<div ref={popup} id={id} role="group" aria-label="Filiais do pedido" className="mobile-destination-popover absolute top-full z-20 mt-1 w-[min(21rem,calc(100vw-3rem))] rounded-xl border border-border bg-background p-3 shadow-lg sm:right-0"
     onKeyDown={event=>{if(event.key==="Escape"){setDraft(null);trigger.current?.focus()}}}>
     <p className="text-xs text-muted-foreground">Marque uma ou mais lojas. A quantidade de cada loja é definida na grade do pedido.</p>
     <div className="mt-2 grid grid-cols-2 gap-1.5">{branches.filter(b=>b.code!=="REDE").map(({code,name})=><label key={code} className="flex min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-xs font-medium">

@@ -908,3 +908,64 @@ aside[aria-label="Menu principal de navegação"] a[aria-current="page"] {backgr
   .novo-pedido-grid-with-branches .novo-pedido-col-total { width: 6.5rem; }
   .novo-pedido-grid-with-branches .novo-pedido-col-action { width: 2.4rem; }
 }
+
+/* Celular: comandos enxutos e as mesmas ações operacionais, sem rolagem lateral. */
+@media (max-width: 767px) {
+  .mobile-compras-shell > .mobile-compras-header { position: relative; }
+  .mobile-compras-brandbar { min-height: 51px; gap: .35rem; }
+  .mobile-compras-title { display: none; }
+  .mobile-compras-account { gap: .25rem; }
+  .mobile-compras-account :is(a,button) { min-height: 44px; padding-inline: .45rem; }
+  .mobile-compras-controls { padding-block: .25rem 0; }
+  .mobile-compras-controls nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; padding: .25rem; }
+  .mobile-compras-controls nav a { min-height: 44px; flex-direction: row; gap: .35rem; padding: .35rem .25rem; }
+  .mobile-compras-controls nav a > span:first-child { width: 1.35rem; height: 1.35rem; flex-shrink: 0; }
+  .mobile-compras-controls nav a > span:first-child > svg { width: .875rem; height: .875rem; }
+  .mobile-compras-controls nav[data-expanded="false"] a[data-mobile-main="false"]:not([aria-current="page"]) { display: none; }
+  .mobile-compras-more { display: block; width: 100%; }
+  .mobile-compras-content { padding-inline: .75rem; padding-block: .75rem; }
+  .novo-pedido-page .erp-field:not(textarea), .mobile-review-filter :is(input,select), .mobile-review-decision textarea, .sosal-gate-page .sosal-gate-field, .sosal-login-stage :is(input,select) {
+    min-height: 44px; height: auto; font-size: 16px;
+  }
+  .novo-pedido-page textarea.erp-field { min-height: 64px; height: auto; font-size: 16px; }
+  .mobile-pedido-tabs { flex-wrap: wrap; overflow: visible; padding-block: .15rem; }
+  .mobile-pedido-tabs button { min-height: 44px; }
+  .mobile-destination-popover { max-height: min(70dvh, 24rem); overflow-y: auto; }
+  .mobile-destination-popover :is(label,button) { min-height: 44px; }
+  .novo-pedido-page .novo-pedido-catalog-list { max-height: 15rem; }
+  .novo-pedido-page .novo-pedido-catalog-row button { min-width: 44px; min-height: 44px; }
+  .novo-pedido-item-table { max-height: none; overflow: visible; }
+  :is(.mobile-pedido-items,.mobile-review-table) { min-width: 0; width: 100%; display: block; table-layout: auto; }
+  :is(.mobile-pedido-items,.mobile-review-table) thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  :is(.mobile-pedido-items,.mobile-review-table) colgroup { display: none; }
+  :is(.mobile-pedido-items,.mobile-review-table) tbody { display: grid; gap: .55rem; padding: .55rem; }
+  :is(.mobile-pedido-items,.mobile-review-table) tbody tr {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem .5rem;
+    padding: .65rem; border: 1px solid #dce7f2; border-radius: .65rem; background: var(--background);
+  }
+  :is(.mobile-pedido-items,.mobile-review-table) tbody :is(th,td) { min-width: 0; padding: .15rem .25rem; text-align: left; white-space: normal; overflow-wrap: anywhere; border: 0; }
+  :is(.mobile-pedido-items,.mobile-review-table) tbody th, .mobile-pedido-items :is(.novo-pedido-empty-row,.novo-pedido-batch-edit) td { grid-column: 1/-1; }
+  :is(.mobile-pedido-items,.mobile-review-table) tbody td[data-mobile-label]:not([data-mobile-label=""])::before {
+    display: block; content: attr(data-mobile-label); font-size: .7rem; font-weight: 600; color: #496179; margin-bottom: .12rem;
+  }
+  .mobile-pedido-items tbody :is(button,input) { min-height: 44px; }
+  .mobile-pedido-items td input { width: 100%!important; min-width: 0; }
+  .mobile-pedido-items .novo-pedido-batch-edit { margin-top: -.3rem; }
+  .mobile-pedido-items .novo-pedido-batch-edit label { width: min(100%,8rem); }
+  .mobile-pedido-items .novo-pedido-batch-edit input { width: 100%!important; }
+  .mobile-pedido-items tbody td:last-child { justify-self: end; }
+  .mobile-review-table:not(.mobile-review-items) tbody td:last-child { grid-column: 1/-1; }
+  .mobile-review-table tbody td a { display: inline-flex; align-items: center; min-height: 44px; }
+  .mobile-review-filter { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .mobile-review-filter label { min-width: 0; }
+  .mobile-review-filter label:first-child, .mobile-review-filter button { grid-column: 1/-1; }
+  .mobile-review-filter button, .mobile-review-decision button { min-height: 44px; }
+  .mobile-review-decision button { flex: 1 1 8.5rem; white-space: normal; }
+  .novo-pedido-actions { position: static; padding-bottom: calc(.65rem + env(safe-area-inset-bottom,0px)); }
+  .novo-pedido-actions button { min-height: 44px; }
+}
+@media (min-width: 768px) {
+  .mobile-compras-more { display: none; }
+}

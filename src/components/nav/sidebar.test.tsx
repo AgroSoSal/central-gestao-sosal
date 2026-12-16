@@ -13,7 +13,7 @@ describe("Navegação da Só Sal", () => {
   it("mantém só Início e o acesso direto a Compras mesmo no Master",()=>{
    render(<Sidebar allowUserAdmin/>)
    expect(screen.getAllByRole("link").map(l=>l.getAttribute("href"))).toEqual(["/","/","/compras/portal/comprador"])
-   expect(screen.getByRole("link",{name:"Compras"})).toBeVisible()
+   expect(screen.getByRole("link",{name:/^Compras/})).toBeVisible()
    for(const label of ["Financeiro","Comercial","Planejamento e Gestão","Administração","Operações e Suprimentos"])
     expect(screen.queryByText(label,{exact:true})).not.toBeInTheDocument()
   })

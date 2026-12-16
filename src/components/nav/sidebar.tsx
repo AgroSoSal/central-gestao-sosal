@@ -1,70 +1,62 @@
 "use client"
 
-import { SosalGestaoLogo } from "@/components/shared/sosal-gestao-logo"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import {Home,ShoppingCart,X} from "lucide-react"
+import {usePathname} from "next/navigation"
+import * as Dialog from "@radix-ui/react-dialog"
+import {ArrowRight,Home,ShoppingCart,X} from "lucide-react"
 import {cn} from "@/lib/utils"
 import {PURCHASE_ENTRY} from "@/domains/compras/domain/purchase-portals"
 import {ComprasSair} from "@/components/compras/compras-auth"
+import {SosalGestaoLogo} from "@/components/shared/sosal-gestao-logo"
 
-export interface SidebarProps {
-  open?: boolean
-  onToggle?: () => void
-  allowUserAdmin?: boolean
-  isHome?: boolean
+export interface SidebarProps{
+ open?:boolean
+ onToggle?:()=>void
+ allowUserAdmin?:boolean
+ isHome?:boolean
 }
 
 export function Sidebar({open=false,onToggle,isHome=false}:SidebarProps){
-  const pathname=usePathname()
-  const isMobileOpen=open
-  const close=()=>{if(open)onToggle?.()}
-  const navClass=(active:boolean)=>cn("flex items-center gap-2 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors",active?"bg-primary/10 text-primary font-semibold":"text-muted-foreground hover:bg-accent hover:text-foreground")
-
-  return (
-    <aside
-      className={cn(
-        "fixed left-0 top-0 z-30 h-screen border-r border-[#203047] bg-[#09111e] shadow-[20px_0_70px_-45px_rgba(0,0,0,.9)] transition-transform duration-300",
-        isMobileOpen ? "translate-x-0 lg:translate-x-0" : "-translate-x-full lg:translate-x-0",
-        "w-56 lg:w-48",
-      )}
-      aria-label="Menu principal de navegação"
-    >
-      <div className="flex h-full flex-col">
-        <div className="flex items-center gap-3 h-[86px] px-5 border-b border-[#1e3049]">
-          <button
-            onClick={onToggle}
-            className="-mr-2 lg:hidden p-1 rounded-md text-muted-foreground hover:bg-accent"
-            aria-label="Fechar menu"
-            aria-expanded={isMobileOpen}
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <Link href="/" onClick={open?onToggle:undefined} className="flex min-w-0 flex-1 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página inicial do Só Sal Gestão">
-            <SosalGestaoLogo className="w-full max-w-40"/>
-          </Link>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 py-5">
-          <nav aria-label="Navegação por setor" className="space-y-1">
-            <Link href="/" onClick={close} aria-current={pathname==="/"? "page":undefined} className={navClass(pathname==="/")}><Home size={17}/> Início</Link>
-            <Link href={PURCHASE_ENTRY} onClick={close} aria-current={pathname.startsWith("/compras")?"page":undefined} className={cn(navClass(pathname.startsWith("/compras")),"font-semibold")}><ShoppingCart size={17}/> Compras</Link>
-          </nav>
-        </div>
-
-        {isHome&&<div className="hidden border-t border-border p-4 lg:block"><ComprasSair/></div>}
-      </div>
-    </aside>
-  )
-}
-
-export function MobileBackdrop({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  if (!open) return null
-  return (
-    <div
-      className="fixed inset-0 z-20 bg-black/70 lg:hidden backdrop-blur-sm"
-      onClick={onToggle}
-      aria-hidden="true"
-    />
-  )
+ const pathname=usePathname()
+ const links=[
+  {href:"/",title:"Início",subtitle:"Tela institucional",icon:Home,active:pathname==="/"},
+  {href:PURCHASE_ENTRY,title:"Compras",subtitle:"Pedidos e acompanhamento",icon:ShoppingCart,active:pathname.startsWith("/compras")},
+ ]
+ const body=(mobile:boolean)=><div className="flex h-full min-h-0 flex-col">
+  <div className="flex min-h-[84px] items-center justify-between gap-2 border-b border-[#e0e9f3] px-4">
+   <Link href="/" onClick={mobile?onToggle:undefined} className="rounded-lg focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página inicial do Só Sal Gestão">
+    <SosalGestaoLogo className={mobile?"w-40":"w-[152px]"}/>
+   </Link>
+   {mobile&&<Dialog.Close className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#dce6f1] text-[#36516d]" aria-label="Fechar menu"><X size={20}/></Dialog.Close>}
+  </div>
+  <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+   <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#526980]">Navegação</p>
+   <nav aria-label="Navegação por setor" className="grid gap-1.5">
+    {links.map(({href,title,subtitle,icon:Icon,active})=><Link key={href} href={href} onClick={mobile?onToggle:undefined} aria-current={active?"page":undefined}
+     className={cn("group flex min-h-[54px] items-center gap-2 rounded-xl border px-2 py-1.5 text-[#173554] transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+       active?"border-[#d4e4f5] bg-[#edf4fb]":"border-transparent hover:border-[#dce8f4] hover:bg-[#f4f8fc]")}>
+     <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg",active?"bg-[#164575] text-white":"bg-[#e8f1fa] text-[#245681]")}><Icon size={16} aria-hidden/></span>
+     <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{title}</span><span className="block text-[10px] leading-3 text-[#496079]">{subtitle}</span></span>
+     <ArrowRight size={13} aria-hidden className="shrink-0 text-[#507599]"/>
+    </Link>)}
+   </nav>
+  </div>
+  {(isHome||mobile)&&<div className="flex shrink-0 items-center justify-between gap-1 border-t border-[#e0e9f3] px-3 py-3">
+   {mobile&&<span className="text-xs font-medium text-[#496079]">Ambiente corporativo</span>}
+   <ComprasSair/>
+  </div>}
+ </div>
+ return <>
+  <aside className="fixed inset-y-0 left-0 z-30 hidden w-48 border-r border-[#dce7f2] bg-white lg:block" aria-label="Menu principal de navegação">{body(false)}</aside>
+  <Dialog.Root open={open} onOpenChange={next=>{if(next!==open)onToggle?.()}}>
+   <Dialog.Portal>
+    <Dialog.Overlay className="fixed inset-0 z-40 bg-[#06223c]/45 lg:hidden"/>
+    <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-[min(82vw,19rem)] bg-white shadow-xl outline-none lg:hidden"
+     aria-describedby={undefined} onCloseAutoFocus={event=>{event.preventDefault();document.getElementById("central-mobile-menu-trigger")?.focus()}}>
+     <Dialog.Title className="sr-only">Menu do Só Sal Gestão</Dialog.Title>
+     {body(true)}
+    </Dialog.Content>
+   </Dialog.Portal>
+  </Dialog.Root>
+ </>
 }

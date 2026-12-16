@@ -750,7 +750,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   if(orderEntry)return <fieldset disabled={saving||destinationSyncing} className="novo-pedido-workbench min-w-0">
     <NovoPedidoHeader selection={destination} branches={destinationBranches} onApply={applyDestination} syncing={destinationSyncing} outOfDate={!destinationReady}/>
     <section className="erp-surface novo-pedido-editor min-w-0 rounded-lg border" aria-label="Editor do pedido">
-      <div role="tablist" aria-label="Seções do pedido" className="novo-pedido-tabs flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b px-2">
+      <div role="tablist" aria-label="Seções do pedido" className="mobile-pedido-tabs novo-pedido-tabs flex min-w-0 gap-1 overflow-x-auto rounded-t-lg border-b px-2">
         {orderTabs.map(([id,label],index)=><button type="button" role="tab" key={id} id={orderTabsId+"-tab-"+id}
           aria-selected={orderTab===id} aria-controls={orderTabsId+"-panel-"+id} tabIndex={orderTab===id?0:-1}
           ref={el=>{if(el)tabButtons.current.set(id,el);else tabButtons.current.delete(id)}}
@@ -816,11 +816,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </div>
         <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected&&!batchActive ? "lg:grid-cols-[minmax(0,1fr)_13rem]" : "grid-cols-1"}`}>
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
-            <table className="erp-table w-full min-w-[680px] text-left text-xs">
+            <table role="table" className="mobile-pedido-items erp-table w-full min-w-[680px] text-left text-xs">
               <colgroup><col/><col className="novo-pedido-col-brand"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
-              <thead className="sticky top-0 z-[1] bg-background shadow-sm"><tr>{["Código / Item", "Marca", batchActive?"Filiais / Qtde.":"Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
-                <th key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
-              <tbody>{entries.length===0&&<tr className="novo-pedido-empty-row"><td colSpan={6}>
+              <thead role="rowgroup" className="sticky top-0 z-[1] bg-background shadow-sm"><tr role="row">{["Código / Item", "Marca", batchActive?"Filiais / Qtde.":"Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
+                <th role="columnheader" key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
+              <tbody role="rowgroup">{entries.length===0&&<tr role="row" className="novo-pedido-empty-row"><td role="cell" colSpan={6}>
                 <div className="novo-pedido-empty">
                   <PackageSearch size={21} aria-hidden="true"/>
                   <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Selecione um produto ou serviço no catálogo.</p></div>
@@ -832,21 +832,21 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
                   return sum+(allocated?purchaseBatchLineCents(allocated.qty,num(costs[code]??p.ultimo_custo)??0,pct):0)
                 },0)/100:null
                 const place=batchSelected.map(b=>[b,Number(batchQty[code]?.[b]??0)] as const).filter(([,v])=>v>0)
-                return <Fragment key={code}><tr onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
-                  <th scope="row" className="px-2 py-1.5">
+                return <Fragment key={code}><tr role="row" onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
+                  <th role="rowheader" scope="row" className="px-2 py-1.5">
                     <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
                       className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}{purchaseCatalogExpenseKind(p)&&<span className="ml-2 whitespace-nowrap text-[10px] font-semibold text-primary">{purchaseCatalogExpenseKind(p)}</span>}</button>
                   </th>
-                  <td className="px-2 py-1.5">{p.marca || "—"}</td>
-                  <td className="px-2 py-1.5">{batchActive?<button type="button" aria-expanded={batchEditor===code} aria-label={"Editar filiais de "+code}
+                  <td role="cell" data-mobile-label="Marca" className="px-2 py-1.5">{p.marca || "—"}</td>
+                  <td role="cell" data-mobile-label={batchActive?"Filiais / quantidade":"Quantidade"} className="px-2 py-1.5">{batchActive?<button type="button" aria-expanded={batchEditor===code} aria-label={"Editar filiais de "+code}
                     className="novo-pedido-batch-count rounded-md border px-2 py-1 text-left text-xs font-semibold" onClick={()=>setBatchEditor(previous=>previous===code?null:code)}>{place.length?place.map(([b,v],index)=><span className="inline-block whitespace-nowrap" key={b}>{index>0?" · ":""}{b} {v}</span>):"Definir"} ▾</button>:<input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
                     value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" />}</td>
-                  <td className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
+                  <td role="cell" data-mobile-label="Preço unitário" className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
                     value={costs[code] ?? p.ultimo_custo ?? ""} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-24 px-2" /></td>
-                  <td className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{batchActive?(batchLineTotal!==null?money.format(batchLineTotal):"—"):(quote&&qty>0?money.format(quote.total):"—")}</td>
-                  <td className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
+                  <td role="cell" data-mobile-label="Total" className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{batchActive?(batchLineTotal!==null?money.format(batchLineTotal):"—"):(quote&&qty>0?money.format(quote.total):"—")}</td>
+                  <td role="cell" className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
                     className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
-                </tr>{batchActive&&batchEditor===code&&<tr className="novo-pedido-batch-edit"><td colSpan={6}>
+                </tr>{batchActive&&batchEditor===code&&<tr role="row" className="novo-pedido-batch-edit"><td role="cell" colSpan={6}>
                   <div className="flex flex-wrap gap-2"><span className="self-center font-semibold">Quantidade por filial</span>{batchBranches.filter(b=>batchSelected.includes(b.code)).map(b=><label key={b.code} className="grid gap-1 text-[11px] font-semibold">
                     {b.name}<input type="number" min={0} max={100000000} step={1} aria-label={b.name+" · "+code} value={batchQty[code]?.[b.code]??""}
                      className="erp-field !w-24 px-2" placeholder="0" onChange={event=>{const value=event.target.value;setBatchQty(previous=>({...previous,[code]:{...previous[code],[b.code]:value}}));setBatchReview(false)}}/>

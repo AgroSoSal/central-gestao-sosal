@@ -1,4 +1,7 @@
 import Image from "next/image"
+import Link from "next/link"
+import {ShoppingCart} from "lucide-react"
+import {PURCHASE_ENTRY} from "@/domains/compras/domain/purchase-portals"
 
 const art="/brand/sosal-missao-visao-valores"
 const values=[
@@ -29,6 +32,9 @@ export default function Home(){
       className="block h-auto w-full lg:h-full lg:object-contain"
     />
    </picture>
+   <div className="bg-background px-5 pt-5 lg:hidden">
+    <Link href={PURCHASE_ENTRY} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-base font-bold text-primary-foreground"><ShoppingCart size={20}/> Abrir Compras</Link>
+   </div>
    <section aria-label="Texto institucional da Só Sal" className="space-y-4 bg-background p-5 text-sm leading-relaxed lg:sr-only">
     <div>
      <h2 className="font-bold text-primary">Missão</h2>

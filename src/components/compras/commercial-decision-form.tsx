@@ -7,7 +7,7 @@ const initial:CommercialResult={status:"idle",message:""}
 
 export function CommercialDecisionForm({id,revision}:{id:number;revision:number}){
  const [state,submit,busy]=useActionState(decideCommercialOrder,initial)
- return <form action={submit} className="erp-surface grid gap-3 rounded-xl border p-4">
+ return <form action={submit} className="mobile-review-decision erp-surface grid gap-3 rounded-xl border p-4">
   <h2 className="font-bold">Decisão manual</h2>
   <p className="text-sm text-muted-foreground">Aprovar autoriza a equipe a lançar o pedido no SISCOM. Nada é lançado automaticamente e não há desconto de verba.</p>
   <input type="hidden" name="id" value={id}/><input type="hidden" name="revision" value={revision}/>

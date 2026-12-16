@@ -94,19 +94,19 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
  const configuredByCode=new Map<string,{days:unknown;month:unknown}>(!configured?.error&&Array.isArray(configured?.data)?configured.data.map(r=>[String(r.produto_codigo),{days:r.dde_meta,month:r.competencia}]):[])
  return <section className="erp-surface overflow-hidden rounded-xl border">
   <header className="p-4"><h2 className="font-bold">Itens e cobertura de estoque</h2><p className="mt-1 text-xs text-muted-foreground">Posição da filial do pedido · DDE físico pelo giro dos últimos 90 dias · Curva ABC histórica por filial · Base {base.split("-").reverse().join("/")}</p></header>
-  <div className="overflow-x-auto"><table className="erp-table w-full min-w-[780px] text-left text-sm">
-   <thead><tr>{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE / Meta","Cobertura"].map(v=><th key={v} scope="col" className="p-3">{v}</th>)}</tr></thead>
-   <tbody>{quote.itens.map((item,i)=>{
+  <div className="overflow-x-auto"><table role="table" className="mobile-review-table mobile-review-items erp-table w-full min-w-[780px] text-left text-sm">
+   <thead role="rowgroup"><tr role="row">{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE / Meta","Cobertura"].map(v=><th key={v} scope="col" className="p-3">{v}</th>)}</tr></thead>
+   <tbody role="rowgroup">{quote.itens.map((item,i)=>{
     const r=byCode.get(item.produto_codigo)
     const sales=abcOk?reviewNumber(r?.venda_qtde_90d):null
     const stock=reviewStock(byStock.get(item.produto_codigo),r?.estoque_qtde,comparable&&sales!==null&&sales>0)
     const target=reviewTarget(targets.get(item.produto_codigo),configuredByCode.get(item.produto_codigo),month)
     const dde=reviewCoverage(stock,sales,90,target.days)
     const curve=abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"
-    return <tr key={item.produto_codigo+"-"+i} className="border-t"><th scope="row" className="p-3">{item.descricao||item.produto_codigo}<span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
-     <td className="p-3 tabular-nums">{num(reviewNumber(item.quantidade))}</td><td className="p-3 tabular-nums">{price(item.custo_unitario)}</td><td className="p-3 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
-     <td className="p-3 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">Sem registro</span>:num(stock)}</td><td className="p-3">{curve==="—"?<span className="text-xs text-muted-foreground">Sem classificação</span>:curve}</td>
-     <td className="whitespace-nowrap p-3 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">DDE indisponível</span>:num(dde.days)+" dias"}<span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
+    return <tr role="row" key={item.produto_codigo+"-"+i} className="border-t"><th role="rowheader" scope="row" className="p-3">{item.descricao||item.produto_codigo}<span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
+     <td role="cell" data-mobile-label="Quantidade" className="p-3 tabular-nums">{num(reviewNumber(item.quantidade))}</td><td role="cell" data-mobile-label="Preço unitário" className="p-3 tabular-nums">{price(item.custo_unitario)}</td><td role="cell" data-mobile-label="Desconto" className="p-3 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
+     <td role="cell" data-mobile-label="Estoque" className="p-3 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">Sem registro</span>:num(stock)}</td><td role="cell" data-mobile-label="Curva ABC" className="p-3">{curve==="—"?<span className="text-xs text-muted-foreground">Sem classificação</span>:curve}</td>
+     <td role="cell" data-mobile-label="DDE / Meta" className="whitespace-nowrap p-3 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">DDE indisponível</span>:num(dde.days)+" dias"}<span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td role="cell" data-mobile-label="Cobertura" className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
    })}</tbody>
   </table></div>
   <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou até 15 dias abaixo da meta. Sem giro apurado ou sem meta (exceto ruptura) não recebe cor. A meta cadastrada é a referência mensal, usada quando o plano não retorna um valor. Serviços não têm cobertura de estoque.</p>

@@ -7,9 +7,26 @@ const money=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"})
 const qty=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4})
 const branchNames:Record<string,string>={BDS:"Bandeirantes",CG:"Campo Grande",RIO:"Rio Verde",CX:"Coxim",PG:"Pedro Gomes",AN:"Anastácio",CASSILANDIA:"Cassilândia",REDE:"Rede com rateio"}
 
+const ratedBranches=["BDS","CG","RIO","CX","PG","AN"]
+export function purchaseOrderDeliveryCity(o:Pick<WebOrderDetail,"filial"|"itens">):string {
+ if(o.filial!=="REDE"){
+  const city=branchNames[o.filial]
+  return city?city+" / MS":"Cidade de destino não informada"
+ }
+ const branches=ratedBranches.filter((_,index)=>o.itens.some(item=>Array.isArray(item.rateio)&&Number(item.rateio[index])>0))
+ if(branches.length===1)return branchNames[branches[0]]+" / MS (rede com rateio)"
+ if(branches.length===0)return "Rede com rateio · sem cidade única"
+ return branches.map(branch=>branchNames[branch]).join(", ")+" / MS"
+}
+
 function amount(n:unknown,fmt=money){
  if(n===null||n===undefined||n===""||!Number.isFinite(Number(n)))return "—"
  return fmt.format(Number(n))
+}
+export function purchaseOrderInvoiceNotice(o:Pick<WebOrderDetail,"numero">):string {
+ const n=webOrderNumber(o.numero)
+ return n===undefined?"Este pedido ainda não tem número oficial. Aguarde a ordem numerada antes de faturar.":
+  "É obrigatório informar o número do pedido de compra "+n+" na nota fiscal."
 }
 export function purchaseOrderPngFilename(o:Pick<WebOrderDetail,"numero"|"protocolo"|"filial">){
  const branch=String(o.filial).replace(/[^A-Z0-9_-]/gi,"").slice(0,24)
@@ -79,10 +96,17 @@ export function paintPurchaseOrderPng(ctx:CanvasRenderingContext2D,o:WebOrderDet
  y+=78
  bar(M,y-14,E-M,36,submitted?light:"#fff3dd")
  g("SITUAÇÃO  ·  "+status+(submitted?"":" · NÃO AUTORIZADO PARA ENVIO"),M+12,y+9,13,true,submitted?ink:"#6e4311")
- y+=35
+ y+=38
+ g("",0,0,22,true)
+ const destination=purchaseOrderDeliveryCity(o), destHeight=wrap(destination,E-M-24,ctx).length*28
+ bar(M,y-8,E-M,destHeight+43,light)
+ bar(M,y-8,4,destHeight+43,ink)
+ g("CIDADE DE DESTINO DA ENTREGA",M+12,y+13,13,true,muted)
+ paragraph(destination,M+12,y+40,E-M-24,22,true)
+ y+=destHeight+60
  facts([
   ["FILIAL",branchNames[o.filial]??o.filial],["DATA DO PEDIDO",day],
-  ["FORNECEDOR",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],["CNPJ / CIDADE",[o.cnpj,[o.cidade,o.uf].filter(Boolean).join("/")].filter(Boolean).join(" · ")],
+  ["FORNECEDOR",[o.codigo_fornecedor,o.fornecedor].filter(Boolean).join(" · ")],["CNPJ / CIDADE DO FORNECEDOR",[o.cnpj,[o.cidade,o.uf].filter(Boolean).join("/")].filter(Boolean).join(" · ")],
   ["COMPRADOR",o.comprador],["FINALIDADE",o.finalidade],
   ["PAGAMENTO",o.pagamento],["MODALIDADE DE FRETE",o.frete],
   ["ENTREGA PREVISTA",/^\d{4}-\d{2}-\d{2}$/.test(o.entrega??"")?o.entrega!.split("-").reverse().join("/"):null],["TRANSPORTADORA",o.transportadora],
@@ -116,6 +140,15 @@ export function paintPurchaseOrderPng(ctx:CanvasRenderingContext2D,o:WebOrderDet
  y+=24;bar(M,y,E-M,46,light);g("TOTAL NEGOCIADO",M+12,y+29,15,true);g(amount(o.total),E-12,y+29,23,true,ink,"right");y+=50
  const costs=declaredCostRows({custos_informados_centavos:o.custos_informados})
  if(costs.length){section("IMPOSTOS E FRETE INFORMADOS À PARTE");facts(costs.map(c=>[c.label,c.value]))}
+ y+=14
+ const invoiceNotice=purchaseOrderInvoiceNotice(o)
+ g("",0,0,16,true)
+ const noticeHeight=wrap(invoiceNotice,E-M-24,ctx).length*22
+ bar(M,y,E-M,noticeHeight+53,"#fff3dd")
+ bar(M,y,4,noticeHeight+53,"#b85428")
+ g("OBSERVAÇÃO PARA O FORNECEDOR",M+12,y+23,13,true,"#6e4311")
+ paragraph(invoiceNotice,M+12,y+45,E-M-24,16,true,"#6e4311")
+ y+=noticeHeight+65
  if(o.observacoes){section("OBSERVAÇÕES");y+=paragraph(o.observacoes,M,y,E-M)}
  if(o.fiscal){section("INFORMAÇÕES FISCAIS");y+=paragraph(o.fiscal,M,y,E-M)}
  y+=16;bar(M,y,E-M,1,rule);g("Só Sal Gestão · Cópia de consulta. A exportação não lança o pedido no SISCOM.",M,y+24,12,false,muted)

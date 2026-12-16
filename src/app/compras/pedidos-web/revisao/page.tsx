@@ -1,3 +1,4 @@
+import {isArchivedPurchaseTest} from "@/domains/compras/domain/purchase-cutover"
 import {PurchaseOrderReference} from "@/components/compras/purchase-order-reference"
 import {CASSILANDIA_PURCHASE_BRANCH,purchaseBranchLabel} from "@/domains/compras/domain/purchase-order-destination"
 import {purchasePortalNumbers} from "@/domains/compras/domain/purchase-portal-number"
@@ -29,7 +30,7 @@ async function Queue({searchParams}:{searchParams:Promise<Params>}){
  const branch=branches.includes(query.filial??"")?query.filial!:""
  const search=typeof query.busca==="string"?query.busca.trim().slice(0,80):""
  const {data,error}=await client.rpc("fn_gestao_fila_revisao_comercial",{p_estado:statusFor[key]??null,p_filial:branch||null,p_busca:search||null})
- const rows=!error&&Array.isArray(data)?data as Row[]:null
+ const rows=!error&&Array.isArray(data)?(data as Row[]).filter(row=>!isArchivedPurchaseTest(row.cotacao_id)):null
  const numbers=rows?.length?await client.rpc("compras_numeros_portal",{p_ids:rows.map(row=>row.cotacao_id)}):null
  const portalNumbers=purchasePortalNumbers(!numbers?.error?numbers?.data:null)
  return <main className="mx-auto grid max-w-[1380px] gap-4 pb-10">

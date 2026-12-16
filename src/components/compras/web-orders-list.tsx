@@ -1,3 +1,4 @@
+import {isArchivedPurchaseTest} from "@/domains/compras/domain/purchase-cutover"
 import {WebOrderPreview} from "@/components/compras/web-order-preview"
 import {PurchaseOrderReference} from "@/components/compras/purchase-order-reference"
 import { SendBuyerDraft } from "@/components/compras/send-buyer-draft"
@@ -48,7 +49,7 @@ async function Content({searchParams,operational,buyerPreview}:{searchParams:Pro
   }),
   ...decisionRows.filter(r=>!baseRows.some(o=>o.cotacao_id===r.cotacao_id))
    .map(r=>({...r,id:r.pedido_id??r.cotacao_id,pedido_siscom:null,decisaoInterna:true})),
- ].sort((a,b)=>b.registrado_em.localeCompare(a.registrado_em)).slice(0,200)
+ ].filter(o=>!isArchivedPurchaseTest(o.cotacao_id)).sort((a,b)=>b.registrado_em.localeCompare(a.registrado_em)).slice(0,200)
  const ids=rows?.map(o=>o.cotacao_id)??[]
  const numberResult=ids.length?await client.rpc("compras_numeros_portal",{p_ids:ids}):null
  const portalNumbers=purchasePortalNumbers(!numberResult?.error?numberResult?.data:null)

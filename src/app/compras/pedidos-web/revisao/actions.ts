@@ -8,13 +8,14 @@ export type CommercialResult={status:"idle"|"success"|"error";message:string}
 export async function decideCommercialOrder(_previous:CommercialResult,form:FormData):Promise<CommercialResult>{
  const id=String(form.get("id")??""),revision=String(form.get("revision")??"")
  const action=String(form.get("decision")??""),reason=String(form.get("reason")??"").trim()
- if(!/^[1-9]\d{0,14}$/.test(id)||!/^[1-9]\d{0,14}$/.test(revision)||!["APROVAR","REPROVAR"].includes(action)||reason.length<5||reason.length>500)
-  return {status:"error",message:"Escolha a decisão e informe uma justificativa de 5 a 500 caracteres."}
+ if(!/^[1-9]\d{0,14}$/.test(id)||!/^[1-9]\d{0,14}$/.test(revision)||!["APROVAR","REPROVAR"].includes(action))
+  return {status:"error",message:"Escolha aprovar ou reprovar o pedido."}
+ if(reason.length!==0&&(reason.length<5||reason.length>500))return {status:"error",message:"A observação é opcional. Se preencher, use entre 5 e 500 caracteres."}
  const client=await createSupabaseServerClient()
  if(!client)return {status:"error",message:"Conexão indisponível."}
  const {data:{user},error:session}=await client.auth.getUser()
  if(session||!user)return {status:"error",message:"Sessão expirada. Entre de novo e confira o pedido."}
- const {data,error}=await client.rpc("fn_gestao_pedido_decisao_manual_comercial",{p_id:Number(id),p_esperado:Number(revision),p_acao:action,p_motivo:reason})
+ const {data,error}=await client.rpc("fn_gestao_pedido_decisao_manual_comercial",{p_id:Number(id),p_esperado:Number(revision),p_acao:action,p_motivo:reason||"Sem observação informada."})
  if(error||!Number.isSafeInteger(Number(data))||Number(data)<=0)return {status:"error",message:error?.code==="40001"?"O pedido já mudou. Atualize a página antes de decidir.":error?.code==="42501"?"Apenas Master ativo pode decidir.":error?.code==="22023"?"O pedido não está elegível ou tem dados incompletos. Confira fornecedor, comprador, pagamento, entrega, frete e o rateio, se for da Rede.":"Não foi possível confirmar a decisão. Confira a situação antes de tentar novamente."}
  revalidatePath(commercialReviewPath)
  revalidatePath(commercialReviewPath+"/"+id)

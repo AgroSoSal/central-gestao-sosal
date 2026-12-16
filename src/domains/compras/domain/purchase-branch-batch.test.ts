@@ -25,6 +25,11 @@ describe("pedido separado por filial",()=>{
    expect(buildPurchaseBranchBatch(branches,items,0).ok).toBe(false)
   }
  })
+ it("inclui Cassilândia como pedido separado, sem usar rateio de estoque",()=>{
+  expect(buildPurchaseBranchBatch(["CG","CASSILANDIA"],[{code:"X",unitCost:100,quantities:{CG:"1"}},{code:"Y",unitCost:75,quantities:{CASSILANDIA:"2"}}],0)).toEqual({
+   ok:true,total:250,orders:[{branch:"CG",total:100,items:[{code:"X",qty:1}]},{branch:"CASSILANDIA",total:150,items:[{code:"Y",qty:2}]}],
+  })
+ })
  it("não replica a quantidade ao marcar outra filial e não cobra custo de linhas zeradas",()=>{
   expect(buildPurchaseBranchBatch(["BDS","CG"],[{code:"X",unitCost:10,quantities:{BDS:"0",CG:"1"}},{code:"Y",unitCost:2,quantities:{BDS:"3"}}],0))
     .toMatchObject({ok:true,total:16})

@@ -78,6 +78,8 @@ describe("seções do Novo Pedido", () => {
     fireEvent.change(price,{target:{value:"0"}})
     expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeDisabled()
     fireEvent.change(price,{target:{value:"10"}})
+    expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeDisabled()
+    fireEvent.change(screen.getByLabelText("Vendedor do fornecedor"),{target:{value:"Vendedor de teste"}})
     expect(screen.getByRole("button",{name:"Enviar para revisão do Master"})).toBeEnabled()
   })
   it("inicia o frete em CIF e deixa escolher FOB",()=>{

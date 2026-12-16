@@ -3,7 +3,7 @@
 import {createHmac} from "node:crypto"
 import {CASSILANDIA_PURCHASE_BRANCH} from "@/domains/compras/domain/purchase-order-destination"
 import {z} from "zod"
-import {supplierSalesperson} from "@/domains/compras/domain/purchase-supplier-salesperson"
+import {readSupplierSalesperson,supplierSalesperson} from "@/domains/compras/domain/purchase-supplier-salesperson"
 import {purchaseNeedsCostCenter,readPurchaseCostCenter} from "@/domains/compras/domain/purchase-cost-centers"
 import {readPurchaseUnit} from "@/domains/compras/domain/purchase-network-reference"
 import {STORED_PURCHASE_ORDER_PURPOSES} from "@/domains/compras/domain/purchase-order-purpose"
@@ -45,6 +45,7 @@ export async function decideNewPurchaseOrder(input:unknown):Promise<ActionResult
  const parsed=payload.safeParse(input)
  if(!parsed.success)return {ok:false,retry:false,message:"Revise fornecedor, quantidades, custos e condições do pedido."}
  const {request,branch,items,notes}=parsed.data
+ if(!readSupplierSalesperson(items[0].cabecalho_web?.vendedor_fornecedor))return {ok:false,retry:false,message:"Informe o vendedor do fornecedor."}
  if(costCenterMissing(items))return {ok:false,retry:false,message:"Selecione o centro de custo do pedido de despesa."}
  if(new Set(items.map(i=>i.produto_codigo)).size!==items.length||new Set(items.map(i=>i.fornecedor)).size!==1||
     (branch==="REDE"&&items.some(i=>!i.rateio_filiais||i.rateio_filiais.reduce((a,b)=>a+b,0)!==i.quantidade)))
@@ -87,8 +88,8 @@ export async function testNewPurchaseOrder(input:unknown):Promise<ActionResult>{
   return {...result,ok:true,test:true,cotacao_id:null,pedido_id:null}
 }
 
-const batchPayload=z.array(payload.refine(order=>order.branch!=="REDE"&&order.branch!==CASSILANDIA_PURCHASE_BRANCH&&order.items.every(i=>i.rateio_filiais===null))).min(2).max(6)
-const batchIds=z.array(z.object({branch:z.enum(["BDS","CG","RIO","CX","PG","AN"]),id:z.number().int().positive()}))
+const batchPayload=z.array(payload.refine(order=>order.branch!=="REDE"&&order.items.every(i=>i.rateio_filiais===null))).min(2).max(7)
+const batchIds=z.array(z.object({branch:z.enum(["BDS","CG","RIO","CX","PG","AN",CASSILANDIA_PURCHASE_BRANCH]),id:z.number().int().positive()}))
 type BatchActionResult={ok:true;orders:z.infer<typeof batchIds>}|{ok:false;retry:boolean;message:string}
 
 export async function submitPurchaseBatch(input:unknown,buyerMode:boolean):Promise<BatchActionResult>{
@@ -96,6 +97,7 @@ export async function submitPurchaseBatch(input:unknown,buyerMode:boolean):Promi
  const parsed=batchPayload.safeParse(input)
  if(!parsed.success)return invalid
  const rows=parsed.data
+ if(rows.some(r=>!readSupplierSalesperson(r.items[0].cabecalho_web?.vendedor_fornecedor)))return {ok:false,retry:false,message:"Informe o vendedor do fornecedor."}
  if(rows.some(r=>costCenterMissing(r.items)))return {ok:false,retry:false,message:"Selecione o centro de custo dos pedidos de despesa."}
  const first=rows[0].items[0]
  const supplierCode=first.cabecalho_web?.fornecedor_codigo.trim()

@@ -5,12 +5,19 @@ export function readPurchaseUnit(value:unknown):string{
  return /^[A-Z0-9²³ .\/-]{1,12}$/.test(unit)?unit:""
 }
 const positive=(x:unknown)=>((typeof x==="number"||typeof x==="string"&&x.trim()!=="")&&Number.isFinite(Number(x))&&Number(x)>0&&Number(x)<=1e9)?Number(x):null
-export function networkPriceDeviation(price:unknown,reference:unknown){
+function networkPriceRatio(price:unknown,reference:unknown){
  const p=positive(price),r=positive(reference)
  if(p===null||r===null)return null
  const n=Math.round(p*10000),old=Math.round(r*10000)
- if(n<=0||old<=0||Math.abs(n-old)*10<old)return null
- return (n-old)*100/old
+ return n<=0||old<=0?null:{difference:n-old,old}
+}
+export function networkPriceDifference(price:unknown,reference:unknown){
+ const value=networkPriceRatio(price,reference)
+ return value===null?null:value.difference*100/value.old
+}
+export function networkPriceDeviation(price:unknown,reference:unknown){
+ const value=networkPriceRatio(price,reference)
+ return value===null||Math.abs(value.difference)*10<value.old?null:value.difference*100/value.old
 }
 export type NetworkPurchaseReference={date:string;cost:number}
 export function parseNetworkPurchaseReferences(data:unknown,codes:readonly string[]):Record<string,NetworkPurchaseReference|null>|null{

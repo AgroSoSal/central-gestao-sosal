@@ -1,5 +1,7 @@
 import { PURCHASE_BRANCHES } from "./purchase-branch-allocation"
-type Branch=typeof PURCHASE_BRANCHES[number]
+import {CASSILANDIA_PURCHASE_BRANCH} from "./purchase-order-destination"
+const BATCH_BRANCHES=[...PURCHASE_BRANCHES,CASSILANDIA_PURCHASE_BRANCH] as const
+type Branch=typeof BATCH_BRANCHES[number]
 type Input={code:string;unitCost:number|null;quantities:Readonly<Record<string,string|undefined>>}
 export type BatchPlan={ok:true;orders:{branch:Branch;total:number;items:{code:string;qty:number}[]}[];total:number}|{ok:false;reason:string}
 function decimalFraction(value:number):[bigint,bigint]{
@@ -20,7 +22,7 @@ export function purchaseBatchLineCents(qty:number,unitCost:number,discount:numbe
  return Number((BigInt(2)*numerator+denominator)/(BigInt(2)*denominator))
 }
 export function buildPurchaseBranchBatch(branches:readonly string[], rows:readonly Input[], discount:number):BatchPlan{
- const allowed=PURCHASE_BRANCHES.filter(b=>branches.includes(b))
+ const allowed=BATCH_BRANCHES.filter(b=>branches.includes(b))
  if(allowed.length<2||allowed.length!==branches.length)return {ok:false,reason:"Marque pelo menos duas filiais diferentes."}
  if(!rows.length||rows.length>40||new Set(rows.map(r=>r.code)).size!==rows.length)return {ok:false,reason:"Inclua de 1 a 40 itens sem duplicar códigos."}
  if(!Number.isFinite(discount)||discount<0||discount>=100)return {ok:false,reason:"Confira o desconto negociado."}

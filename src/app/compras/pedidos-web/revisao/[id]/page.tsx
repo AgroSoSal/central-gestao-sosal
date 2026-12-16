@@ -8,6 +8,8 @@ import {ComprasLogin} from "@/components/compras/compras-auth"
 import {readSupplierSalesperson} from "@/domains/compras/domain/purchase-supplier-salesperson"
 import {purchaseNeedsCostCenter} from "@/domains/compras/domain/purchase-cost-centers"
 import {purchaseTiedSaleLabel} from "@/domains/compras/domain/purchase-tied-sale"
+import {PurchasePriceDifference} from "@/components/compras/purchase-price-difference"
+import {parseNetworkPurchaseReferences} from "@/domains/compras/domain/purchase-network-reference"
 import {ReviewItemConsultation} from "@/components/compras/review-item-consultation"
 import {CommercialDecisionForm} from "@/components/compras/commercial-decision-form"
 import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
@@ -98,17 +100,24 @@ async function Content({params,searchParams}:PageProps){
 }
 type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
- if(quote.filial===CASSILANDIA_PURCHASE_BRANCH)return <section className="erp-surface rounded-lg border px-3 py-2">
-  <h2 className="font-bold">Itens do pedido</h2><p className="mt-1 text-xs text-muted-foreground">Cassilândia ainda não tem estoque, curva ABC ou DDE integrados.</p>
-  <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span><ReviewItemConsultation code={i.produto_codigo} description={i.descricao||i.produto_codigo} branch={quote.filial} target={null} unitCost={reviewNumber(i.custo_unitario)} quantity={reviewNumber(i.quantidade)} unit={i.unidade_medida}/> <span className="text-muted-foreground">· {i.produto_codigo}</span></span><span>{num(reviewNumber(i.quantidade))}{i.unidade_medida?" "+i.unidade_medida:""} · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%</span></li>)}</ul>
- </section>
- const {base,month}=needDates()
  const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
- const [raw,stocks,configured]=await Promise.all([
+ const referenceRequest=codes.length?client.rpc("compras_ultimas_compras_rede",{p_filial:quote.filial,p_codigos:codes}):Promise.resolve(null)
+ if(quote.filial===CASSILANDIA_PURCHASE_BRANCH){
+ const result=await referenceRequest
+ const prices=result&&!result.error?parseNetworkPurchaseReferences(result.data,codes):null
+ return <section className="erp-surface rounded-lg border px-3 py-2">
+  <h2 className="font-bold">Itens do pedido</h2><p className="mt-1 text-xs text-muted-foreground">Cassilândia ainda não tem estoque, curva ABC ou DDE integrados.</p>
+  <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span><ReviewItemConsultation code={i.produto_codigo} description={i.descricao||i.produto_codigo} branch={quote.filial} target={null} unitCost={reviewNumber(i.custo_unitario)} quantity={reviewNumber(i.quantidade)} unit={i.unidade_medida}/> <span className="text-muted-foreground">· {i.produto_codigo}</span></span><span>{num(reviewNumber(i.quantidade))}{i.unidade_medida?" "+i.unidade_medida:""} · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%<PurchasePriceDifference price={i.custo_unitario} reference={prices?.[i.produto_codigo]?.cost}/></span></li>)}</ul>
+ </section>
+ }
+ const {base,month}=needDates()
+ const [raw,stocks,configured,referencePrices]=await Promise.all([
   codes.length?readPurchaseNeedsRaw(client,quote.filial,base,codes):null,
   client.rpc("fn_gestao_revisao_estoque_itens",{p_id:quote.id}),
   codes.length?client.rpc("fn_compras_dde_plano_237",{p_codigos:codes,p_mes:month}):null,
+  referenceRequest,
  ])
+ const prices=referencePrices&&!referencePrices.error?parseNetworkPurchaseReferences(referencePrices.data,codes):null
  const byStock=new Map<string,number|null>((!stocks.error&&Array.isArray(stocks.data)?stocks.data:[]).map(r=>[String(r.produto_codigo),reviewNumber(r.estoque)]))
  const source=!raw?.error&&raw?.data?.base===base&&raw.data.filial===quote.filial?raw.data:null
  const branches=quote.filial==="REDE"?6:1
@@ -131,7 +140,7 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
     const projected=projectedReviewDde(stock,sales,90,reviewNumber(item.quantidade))
     const curve=abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"
     return <tr role="row" key={item.produto_codigo+"-"+i} className="border-t"><th role="rowheader" scope="row" className="px-3 py-2"><ReviewItemConsultation code={item.produto_codigo} description={item.descricao||item.produto_codigo} branch={quote.filial} target={target.days} unitCost={reviewNumber(item.custo_unitario)} referenceCost={reviewNumber(r?.ultimo_custo)} pending={reviewNumber(r?.pedido_pendente_qtde)} quantity={reviewNumber(item.quantidade)} unit={item.unidade_medida}/><span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
-     <td role="cell" data-mobile-label="Quantidade" className="px-3 py-2 tabular-nums">{num(reviewNumber(item.quantidade))}{item.unidade_medida?" "+item.unidade_medida:""}</td><td role="cell" data-mobile-label="Preço unitário" className="px-3 py-2 tabular-nums">{price(item.custo_unitario)}</td><td role="cell" data-mobile-label="Desconto" className="px-3 py-2 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
+     <td role="cell" data-mobile-label="Quantidade" className="px-3 py-2 tabular-nums">{num(reviewNumber(item.quantidade))}{item.unidade_medida?" "+item.unidade_medida:""}</td><td role="cell" data-mobile-label="Preço unitário" className="px-3 py-2 tabular-nums">{price(item.custo_unitario)}<PurchasePriceDifference price={item.custo_unitario} reference={prices?.[item.produto_codigo]?.cost}/></td><td role="cell" data-mobile-label="Desconto" className="px-3 py-2 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
      <td role="cell" data-mobile-label="Estoque" className="px-3 py-2 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">{stocks.error&&!comparable?"Consulta indisponível":"Sem registro na coleta"}</span>:num(stock)}</td><td role="cell" data-mobile-label="Curva ABC" className="px-3 py-2">{curve==="—"?<span className="text-xs text-muted-foreground">{abcOk?"Sem classificação":"Base ABC indisponível"}</span>:curve}</td>
      <td role="cell" data-mobile-label="DDE atual → após receber" className="whitespace-nowrap px-3 py-2 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">{sales===0?"Sem giro no período":"DDE indisponível"}</span>:num(dde.days)+" dias"}<span className="font-semibold"> → {projected===null?"—":num(projected)+" dias"}</span><span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td role="cell" data-mobile-label="Cobertura" className="px-3 py-2"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
    })}</tbody>

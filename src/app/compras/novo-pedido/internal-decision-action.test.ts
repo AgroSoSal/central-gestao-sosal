@@ -4,10 +4,11 @@ const {makeClient,canManage}=vi.hoisted(()=>({makeClient:vi.fn(),canManage:vi.fn
 vi.mock("@/lib/supabase/server",()=>({createSupabaseServerClient:makeClient}))
 vi.mock("@/domains/compras/server/purchase-financial-access",()=>({hasPurchaseFinancialAccess:canManage}))
 const user={id:"eab32a9d-edd0-41d9-92c9-3b2d34e80c35"}
+const sellerHeader={vendedor_fornecedor:"Vendedor de teste",data_pedido:"2026-12-09",finalidade:"Estoque",fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}
 const valid={request:"b9e95f5c-c4cd-4a2b-b7b4-c59d94a4600f",branch:"CG",items:[{
  produto_codigo:"200188",quantidade:6,custo_unitario:1286.25,desconto_percentual:0,descricao:null,marca:null,
  fornecedor:"FORNECEDOR TESTE",comprador:"TESTE",frete:"CIF",condicao_pagamento:"30",prazo_entrega_dias:7,
- chegada_prevista:"2026-12-16",rateio_filiais:null,
+ chegada_prevista:"2026-12-16",rateio_filiais:null,cabecalho_web:sellerHeader,
 }],notes:null}
 function session(active=true){
  const rpc=vi.fn().mockResolvedValue({data:[],error:null})
@@ -49,15 +50,15 @@ describe("ação de decisão interna do Novo pedido",()=>{
    data:{estado:"EM_ANALISE",motivos:[],cotacao_id:43,pedido_id:null},error:null,
   })
   const service={...valid.items[0],produto_codigo:"106399",descricao:"Manutenção industrial",quantidade:1,
-   cabecalho_web:{data_pedido:"2026-12-09",finalidade,...(["Misto","Despesa","Despesas"].includes(finalidade)?{centro_custo:"CENTRO DE CUSTO MARKETING"}:{}),fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
+   cabecalho_web:{vendedor_fornecedor:"Vendedor de teste",data_pedido:"2026-12-09",finalidade,...(["Misto","Despesa","Despesas"].includes(finalidade)?{centro_custo:"CENTRO DE CUSTO MARKETING"}:{}),fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
     informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}}
-  const input={...valid,items:finalidade==="Misto"?[service,valid.items[0]]:[service]}
+  const input={...valid,items:finalidade==="Misto"?[service,{...valid.items[0],cabecalho_web:undefined}]:[service]}
   vi.stubEnv("SOSAL_INTERNAL_ORDER_HMAC","a".repeat(64))
   try{
    expect(await decideNewPurchaseOrder(input)).toMatchObject({ok:true,status:"EM_ANALISE",pedido_id:null})
    expect(rpc.mock.calls.map(([name])=>name)).toEqual(["fn_listar_decisoes_compra","fn_gestao_pedido_decisao_interna_registrar"])
    const envelope=JSON.parse(rpc.mock.calls[1][1].p_envelope)
-   expect(envelope.commercial.itens).toEqual(input.items)
+   expect(envelope.commercial.itens).toEqual(JSON.parse(JSON.stringify(input.items)))
    expect(envelope.classification).toEqual([])
   }finally{vi.unstubAllEnvs()}
  })
@@ -71,7 +72,7 @@ describe("ação de decisão interna do Novo pedido",()=>{
 })
 
 describe("envio multifilial",()=>{
- const header={data_pedido:"2026-12-09",finalidade:"Estoque",fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
+ const header={vendedor_fornecedor:"Vendedor de teste",data_pedido:"2026-12-09",finalidade:"Estoque",fornecedor_codigo:"472",transportadora:"",endereco_entrega:"",
   informacoes_fiscais:"",parcelas:"1",primeira:"30",intervalo:"",condicao_digitada:"30",data_entrega_digitada:""}
  const orders=[
   {...valid,branch:"BDS",items:[{...valid.items[0],quantidade:4,cabecalho_web:header}]},
@@ -105,4 +106,11 @@ describe("envio multifilial",()=>{
   expect(rpc).not.toHaveBeenCalled()
   expect(await submitPurchaseBatch(orders,true)).toMatchObject({ok:false,retry:true})
  })
+})
+
+it("exige vendedor ao enviar, sem consultar banco com pedido incompleto",async()=>{
+ const rpc=session()
+ const item={...valid.items[0],cabecalho_web:{...sellerHeader,vendedor_fornecedor:"  "}}
+ expect(await decideNewPurchaseOrder({...valid,items:[item]})).toMatchObject({ok:false,message:"Informe o vendedor do fornecedor."})
+ expect(rpc).not.toHaveBeenCalled()
 })

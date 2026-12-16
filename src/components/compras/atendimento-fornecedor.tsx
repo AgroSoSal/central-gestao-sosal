@@ -6,11 +6,12 @@ import {PurchasePriceWarningDialog,useNetworkPurchaseReferences,type PurchasePri
 import {simulatePurchaseDecision,type BuyerDecisionReference} from "@/domains/compras/domain/automatic-purchase-preview"
 import {selectedDailyCost2314,type AttendanceProjectedCost} from "@/domains/compras/domain/attendance-finance-2314"
 
+import {PurchasePriceDifference} from "./purchase-price-difference"
 import {PurchaseItemInsights} from "@/components/compras/purchase-item-insights"
 import { PurchasePortalNumber } from "@/components/compras/purchase-portal-number"
 import { buyerOrderRetryMayHaveSaved } from "@/domains/compras/domain/purchase-portal-number"
 import { CASSILANDIA_PURCHASE_BRANCH, purchaseBranchLabel, purchaseCatalogBranch } from "@/domains/compras/domain/purchase-order-destination"
-import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -102,13 +103,14 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const cass=branch===CASSILANDIA_PURCHASE_BRANCH
   const destinationReady=!orderEntry||destination[0]===branch
   const batchSelected=destination.length>1?destination:[]
-  const batchBranches=destinationBranches.filter(b=>b.code!=="REDE"&&b.code!==CASSILANDIA_PURCHASE_BRANCH)
+  const batchBranches=destinationBranches.filter(b=>b.code!=="REDE")
   const [batchQty,setBatchQty]=useState<Record<string,Record<string,string>>>({})
-  const [batchEditor,setBatchEditor]=useState<string|null>(null)
+  const [batchTab,setBatchTab]=useState<string|null>(null)
   const [batchReview,setBatchReview]=useState(false)
   const [batchSaved,setBatchSaved]=useState<{branch:string;id:number}[]>([])
   const batchPending=useRef<{payload:string;ids:Record<string,string>}|null>(null)
   const batchActive=orderEntry&&batchSelected.length>=2
+  const entryBranch=batchActive?(batchTab&&batchSelected.includes(batchTab)?batchTab:destination[0]):branch
   const addressScope=destinationBranches.map(b=>b.code).sort().join("|")
   const missingFromServer=!!initialDeliveryAddresses&&(batchActive?batchSelected:[branch]).some(
     code=>code!=="REDE"&&!initialDeliveryAddresses[code])
@@ -230,10 +232,16 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   }, [orderEntry, products, selectedProducts,branch])
 
   function addProduct(product: AttendanceProduct) {
-    if(cass)product={...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}
-    if (!isPurchaseOrderItem(product) || selectedProducts.length >= 40 || selectedProducts.some(row => row.product.produto_cod === product.produto_cod)) return
-    setInspectedCode(product.produto_cod)
-    if(batchActive)setBatchEditor(product.produto_cod)
+    if(entryBranch===CASSILANDIA_PURCHASE_BRANCH)product={...product,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}
+    const code=product.produto_cod
+    const exists=selectedProducts.some(row=>row.product.produto_cod===code)
+    if(!isPurchaseOrderItem(product)||(!exists&&selectedProducts.length>=40)||(!batchActive&&exists))return
+    if(batchActive){
+      if(Object.hasOwn(batchQty[code]??{},entryBranch))return
+      setBatchQty(previous=>({...previous,[code]:{...previous[code],[entryBranch]:"1"}}))
+      setBatchReview(false)
+    }
+    setInspectedCode(code)
     requestAnimationFrame(() => {
       const field = qtyInputs.current.get(product.produto_cod)
       field?.focus()
@@ -241,18 +249,27 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     })
     setSelectedProducts(previous => previous.some(row => row.product.produto_cod === product.produto_cod)
       ? previous : [...previous, {
-        product,scope:branch,
-        meta: ddeMetas.find(row => row.produto_codigo === product.produto_cod),
+        product,scope:entryBranch,
+        meta: entryBranch===branch?ddeMetas.find(row => row.produto_codigo === product.produto_cod):undefined,
         projectedCost: projectedCosts.find(row => row.code === String(product.produto_cod) && row.group === product.grupo_subgrupo),
       }])
-    setQuantities(previous => ({ ...previous, [product.produto_cod]: "1" }))
+    if(exists)return
+    if(!batchActive)setQuantities(previous => ({ ...previous, [product.produto_cod]: "1" }))
     setCosts(previous => ({ ...previous, [product.produto_cod]: String(product.ultimo_custo ?? "") }))
   }
 
   function removeProduct(code: string) {
+    if(batchActive){
+      const assignments={...batchQty[code]}
+      delete assignments[entryBranch]
+      setBatchReview(false)
+      if(Object.keys(assignments).length){
+        setBatchQty(previous=>({...previous,[code]:assignments}))
+        return
+      }
+    }
     setSelectedProducts(previous => previous.filter(row => row.product.produto_cod !== code))
     setBatchQty(previous=>Object.fromEntries(Object.entries(previous).filter(([key])=>key!==code)))
-    setBatchEditor(previous=>previous===code?null:previous)
     setQuantities(previous => ({ ...previous, [code]: "0" }))
     setCosts(previous => {
       const next = { ...previous }
@@ -487,7 +504,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   type Requirement={text:string;tab?:string}
   const submissionIssues:Requirement[]=[]
   const validSeller=readSupplierSalesperson(seller)
-  if(seller.trim()&&!validSeller)submissionIssues.push({text:"Confira o nome do vendedor do fornecedor",tab:"dados"})
+  if(!validSeller)submissionIssues.push({text:"Informe o vendedor do fornecedor",tab:"dados"})
   if(expenseOrder&&!costCenter)submissionIssues.push({text:"Selecione o centro de custo",tab:"dados"})
   if(network.loading)submissionIssues.push({text:"Consultando o custo da última compra na rede",tab:"itens"})
   if(!selectedSupplier)submissionIssues.push({text:"Selecione o fornecedor",tab:"dados"})
@@ -497,6 +514,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   if(!validDiscount||pct>=100)submissionIssues.push({text:"Use um desconto de 0% a menos de 100%",tab:"dados"})
   if(!parsedDeclaredCosts.ok)submissionIssues.push({text:"Corrija o valor de "+declaredCostLabels[parsedDeclaredCosts.field],tab:parsedDeclaredCosts.field==="frete"?"transporte":"fiscal"})
   if(batchActive){
+    const missing=batchSelected.find(b=>entries.some(({p})=>{
+      const quantities=batchQty[p.produto_cod]??{}
+      return Object.hasOwn(quantities,b)&&!(Number(quantities[b])>0)
+    }))
+    if(missing)submissionIssues.push({text:"Informe a quantidade dos itens de "+branchName(missing)+" ou retire-os da aba."})
     if(!batchPlan.ok)submissionIssues.push({text:batchPlan.reason})
     if(missingBatchAddresses.length)submissionIssues.push({text:"Endereço indisponível: "+missingBatchAddresses.map(branchName).join(", "),tab:"transporte"})
     if(batchHasExtras&&parsedDeclaredCosts.ok)submissionIssues.push({text:"Para informar valores de frete ou impostos, crie um pedido por filial",tab:"fiscal"})
@@ -521,14 +543,25 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     if(saving||inFlight.current||batchPending.current||operationRequest.current){
       setNotice("Confira a tentativa de envio anterior antes de trocar o destino.");return false
     }
-    if(!next.length||new Set(next).size!==next.length||next.some(code=>!destinationBranches.some(b=>b.code===code))||(next.length>1&&next.some(code=>code==="REDE"||code===CASSILANDIA_PURCHASE_BRANCH)))return false
+    if(!next.length||new Set(next).size!==next.length||next.some(code=>!destinationBranches.some(b=>b.code===code))||(next.length>1&&next.some(code=>code==="REDE")))return false
     const update=changePurchaseDestination(destination,next,quantities,batchQty)
-    if(update.discarded.length){
-      const names=update.discarded.map(code=>destinationBranches.find(b=>b.code===code)?.name??code).join(", ")
-      if(!window.confirm("Ao aplicar, as quantidades de "+names+" serão descartadas. Os produtos e preços serão mantidos. Continuar?"))return false
+    const removed=batchActive?destination.filter(b=>!next.includes(b)&&Object.values(batchQty).some(q=>Object.hasOwn(q,b))):update.discarded
+    if(removed.length){
+      const names=removed.map(code=>destinationBranches.find(b=>b.code===code)?.name??code).join(", ")
+      if(!window.confirm("Ao aplicar, os itens e quantidades de "+names+" serão retirados do lote. Os outros pedidos ficam como estão. Continuar?"))return false
     }
-    setDestination(next);setQuantities(update.quantities);setBatchQty(update.allocations)
-    setBatchEditor(null);setBatchReview(false);setNotice("");setInspectedCode(null)
+    setDestination(next);setQuantities(update.quantities)
+    if(batchActive&&next[0]!=="REDE"){
+      const retained=new Set(selectedProducts.filter(({product})=>next.some(b=>Object.hasOwn(batchQty[product.produto_cod]??{},b))).map(({product})=>product.produto_cod))
+      setSelectedProducts(previous=>previous.filter(({product})=>retained.has(product.produto_cod)))
+      setBatchQty(Object.fromEntries(Object.entries(update.allocations).filter(([code])=>retained.has(code))))
+    }else if(next.length>1&&next.includes(branch)){
+      setBatchQty(Object.fromEntries(selectedProducts.map(({product})=>[product.produto_cod,{[branch]:quantities[product.produto_cod]??""}])))
+    }else if(next.length>1){
+      setSelectedProducts([])
+      setBatchQty({})
+    }else setBatchQty(update.allocations)
+    setBatchTab(next.includes(entryBranch)?entryBranch:next[0]);setBatchReview(false);setNotice("");setInspectedCode(null)
     if(orderTab==="rateio"||orderTab==="fornecedor"||orderTab==="rascunhos")setOrderTab("dados")
     if(next[0]!==branch){
       setBranchRows([]);setRateioError("")
@@ -600,7 +633,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         const parsed=purchaseWorkInProgress.safeParse(data)
         if(!parsed.success||parsed.data.destinos[0]!==branch||parsed.data.destinos.some(code=>!destinationBranches.some(option=>option.code===code)))throw Error()
         const d=parsed.data,fields=d.dados
-        setDestination(d.destinos);setBatchReview(false);setBatchEditor(null);setBatchQty(d.lote)
+        const restoredAllocations=Object.fromEntries(d.itens.map(i=>{
+          const allocated=Object.fromEntries(Object.entries(d.lote[i.produto_cod]??{}).filter(([code])=>d.destinos.some(b=>b===code)))
+          return [i.produto_cod,Object.keys(allocated).length?allocated:{[d.destinos[0]]:""}]
+        }))
+        setDestination(d.destinos);setBatchReview(false);setBatchTab(null);setBatchQty(d.destinos.length>1?restoredAllocations:{})
         setSelectedProducts(d.itens.map(i=>({scope:"rascunho",product:{...i,estoque_qtde:null,pedido_pendente_qtde:null,venda_qtde_90d:null,
           venda_valor_90d:null,cmv_90d:null,ultimo_custo:null,preco_venda_medio:null}})))
         setQuantities(d.quantidades);setCosts(d.custos);setInspectedCode(d.itens[0]?.produto_cod??null);setBranchRows([]);setRateioError("")
@@ -797,29 +834,34 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
   const deliveryDateField = <label className="text-xs text-slate-300">{orderEntry ? "Data prevista de entrega" : "Chegada prevista (opcional)"}
     <input type="date" value={orderEntry?(chegadaEstimada??""):deliveryDate} onChange={e=>setDeliveryDate(e.target.value)} className="erp-field mt-2 w-full px-3"/>
   </label>
-  const inspected = entries.find(row => row.p.produto_cod === inspectedCode) ?? entries[0]
+  const displayedEntries=batchActive?entries.filter(({p})=>Object.hasOwn(batchQty[p.produto_cod]??{},entryBranch)):entries
+  const displayedTotal=displayedEntries.reduce((total,{p,cost})=>{
+    const quantity=Number(batchQty[p.produto_cod]?.[entryBranch])
+    return cost!==null&&cost>0&&Number.isSafeInteger(quantity)&&quantity>0&&validDiscount?total+purchaseBatchLineCents(quantity,cost,pct):total
+  },0)/100
+  const inspected = displayedEntries.find(row => row.p.produto_cod === inspectedCode) ?? displayedEntries[0]
 
   const activeCode = orderEntry ? inspected?.p.produto_cod : undefined
   const [history,setHistory] = useState<{code:string; branch:string; sales:number|null; failed:boolean} | null>(null)
   useEffect(() => {
-    if (!activeCode||cass) return
+    if (!activeCode||entryBranch===CASSILANDIA_PURCHASE_BRANCH) return
     let current = true
     async function readHistory(code:string) {
       try {
         const client = createSupabaseBrowserClient()
         if (!client) throw new Error()
-        const {data,error} = buyerMode ? await buyerQuery("compras_comprador_historico",{p_filial:branch,p_codigo:code}) : await client.rpc("fn_compras_historico_item_web",{p_filial:branch,p_codigo:code})
+        const {data,error} = buyerMode ? await buyerQuery("compras_comprador_historico",{p_filial:entryBranch,p_codigo:code}) : await client.rpc("fn_compras_historico_item_web",{p_filial:entryBranch,p_codigo:code})
         if (error) throw error
         const row = data?.[0]
-        if (current) setHistory({code,branch,sales:num(row?.vendas_30d),failed:false})
+        if (current) setHistory({code,branch:entryBranch,sales:num(row?.vendas_30d),failed:false})
       } catch {
-        if (current) setHistory({code,branch,sales:null,failed:true})
+        if (current) setHistory({code,branch:entryBranch,sales:null,failed:true})
       }
     }
     void readHistory(activeCode)
     return () => { current=false }
-  },[branch,activeCode,buyerMode,cass])
-  const itemHistory = history?.code === activeCode && history?.branch===branch ? history : null
+  },[entryBranch,activeCode,buyerMode])
+  const itemHistory = history?.code === activeCode && history?.branch===entryBranch ? history : null
 
   if(needOnly)return <section className="erp-surface overflow-hidden rounded-xl border">
     <div className="p-4"><h2 className="font-bold">Necessidade de reposição · resultados da busca</h2><p className="mt-1 text-xs text-muted-foreground">Sugestões atuais do motor de atendimento, com vendas médias de 90 dias. São estimativas, não autorização. Fonte ausente não vira zero.</p></div>
@@ -963,7 +1005,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         <div className="novo-pedido-field-grid grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-6">
           <div className="sm:col-span-2">{supplierField}</div>
           <label className="text-xs"><span className="novo-pedido-field-caption">Código do fornecedor no SISCOM</span><input className="erp-field mt-2 w-full px-3"  maxLength={40} value={selectedSupplier?.codigo??supplierCode} readOnly/></label>{buyerField}
-          <label className="text-xs"><span className="novo-pedido-field-caption">Vendedor do fornecedor</span><input className="erp-field w-full px-3" maxLength={120} value={seller} onChange={e=>setSeller(e.target.value)} placeholder="Opcional"/></label>
+          <label className="text-xs"><span className="novo-pedido-field-caption">Vendedor do fornecedor</span><input className="erp-field w-full px-3" required maxLength={120} value={seller} onChange={e=>setSeller(e.target.value)} placeholder="Obrigatório para enviar"/></label>
           <div>{termsField}</div>{installmentsField}{installmentIntervalField}{averagePaymentField}
           {discountField}
           <label className="text-xs"><span className="novo-pedido-field-caption">Finalidade</span>
@@ -1030,7 +1072,13 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
       {testResult&&<p className="mt-3 text-sm font-semibold" role="status">{testResult}</p>}
     </section>}
 
-        {batchActive?<p className="p-2 text-xs text-muted-foreground">Confira o total de cada pedido no rodapé. A análise individual é feita depois do envio para revisão.</p>:conferencePanel}
+        {batchActive?<section aria-label="Resumo por filial" className="grid gap-2 p-2 sm:grid-cols-2">
+          {batchPlan.ok?batchPlan.orders.map(o=><article key={o.branch} className="rounded border px-3 py-2 text-xs">
+            <div className="flex justify-between gap-2 font-bold"><h3>{branchName(o.branch)}</h3><span>{money.format(o.total)}</span></div>
+            <p className="mt-1 text-muted-foreground">{deliveryAddresses?.[o.branch]??"Endereço conferido no envio."}</p>
+            <ul className="mt-1 divide-y">{o.items.map(i=><li key={i.code} className="flex justify-between gap-2 py-1"><span>{i.code} · {entries.find(e=>e.p.produto_cod===i.code)?.p.descricao??i.code}</span><strong className="shrink-0">Qtd. {qtyFmt.format(i.qty)}</strong></li>)}</ul>
+          </article>):<p>{batchPlan.reason}</p>}
+        </section>:conferencePanel}
       </div>
       <div role="tabpanel" hidden={orderTab!=="rascunhos"} id={orderTabsId+"-panel-rascunhos"} aria-labelledby={orderTabsId+"-tab-rascunhos"} className="novo-pedido-tab">
         <section aria-label="Rascunhos incompletos" className="space-y-2">
@@ -1044,62 +1092,63 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
         </section>{draftsList}</div>
       {branch==="REDE"&&!batchActive&&<div role="tabpanel" hidden={orderTab!=="rateio"} id={orderTabsId+"-panel-rateio"} aria-labelledby={orderTabsId+"-tab-rateio"} className="novo-pedido-tab">{rateioPanel||<p className="text-xs text-muted-foreground">Adicione itens com quantidade para calcular o rateio.</p>}</div>}
       {supplierForProducts&&<div role="tabpanel" hidden={orderTab!=="fornecedor"} id={orderTabsId+"-panel-fornecedor"} aria-labelledby={orderTabsId+"-tab-fornecedor"} className="novo-pedido-tab">
-        {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>}
+        {orderTab==="fornecedor"&&<SupplierCatalogSection key={supplierKey!} branch={branch} supplier={supplierForProducts} addedCodes={displayedEntries.map(row=>row.p.produto_cod)} onAdd={addProduct}/>}
       </div>}
     </section>
+    {batchActive&&<div role="group" aria-label="Pedidos por filial" className="erp-surface flex shrink-0 flex-wrap items-center gap-1 rounded-md border px-2 py-1">
+       <span className="px-1 text-xs font-semibold">Itens por filial</span>
+       {batchSelected.map(code=><button type="button" key={code} aria-pressed={entryBranch===code} className="min-h-8 rounded border px-2 text-xs font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={()=>{setBatchTab(code);setBatchReview(false);setInspectedCode(null)}}>{branchName(code)}</button>)}
+       <button type="button" className="min-h-8 rounded border px-2 text-xs font-semibold" onClick={()=>setOrderTab("conferencia")}>Ver resumo</button>
+    </div>}
     <div className="novo-pedido-order-grid">
     <section className="erp-surface novo-pedido-product-bar min-w-0 rounded-lg border" aria-labelledby="novo-pedido-adicionar-produto">
       <h2 id="novo-pedido-adicionar-produto" className="novo-pedido-catalog-heading text-sm font-bold">Catálogo de produtos</h2>
-      <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={purchaseCatalogBranch(branch)} buyerMode={buyerMode} addedCodes={selectedProducts.map(row=>row.product.produto_cod)} onAdd={addProduct}/>
+      <PurchaseCatalogAutocomplete compact initialQuery={initialCatalogQuery} branch={purchaseCatalogBranch(entryBranch)} buyerMode={buyerMode} addedCodes={displayedEntries.map(row=>row.p.produto_cod)} onAdd={addProduct}/>
     </section>
       <section className="erp-surface novo-pedido-items flex min-h-0 flex-col overflow-hidden rounded-lg border" aria-label="Grade do pedido">
         <div className="novo-pedido-items-heading flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-          <h2 className="text-sm font-bold text-foreground">Itens do pedido <span className="novo-pedido-count ml-2">{entries.length}</span></h2>
+          <h2 className="text-sm font-bold text-foreground">Itens {batchActive?"· "+branchName(entryBranch):"do pedido"} <span className="novo-pedido-count ml-2">{displayedEntries.length}</span></h2>
           <div className="text-right" aria-live="polite">
             <p className="text-xs text-slate-400">Total negociado</p>
-            <p className="text-sm font-bold tabular-nums text-primary">{batchActive?(batchPlan.ok?money.format(batchPlan.total):"—"):(invalid?"—":money.format(amount))}</p>
+            <p className="text-sm font-bold tabular-nums text-primary">{batchActive?money.format(displayedTotal):(invalid?"—":money.format(amount))}</p>
           </div>
         </div>
         <div className={`novo-pedido-item-body grid min-h-0 flex-1 ${inspected ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : "grid-cols-1"}`}>
           <div className="novo-pedido-item-table min-h-0 overflow-auto" tabIndex={0} aria-label="Itens e quantidades">
             <table role="table" className="mobile-pedido-items erp-table w-full min-w-[742px] text-left text-xs">
               <colgroup><col/><col className="novo-pedido-col-brand"/><col className="w-20"/><col className="novo-pedido-col-qty"/><col className="novo-pedido-col-unit"/><col className="novo-pedido-col-total"/><col className="novo-pedido-col-action"/></colgroup>
-              <thead role="rowgroup" className="sticky top-0 z-[1] bg-background shadow-sm"><tr role="row">{["Código / Item", "Marca", "Unidade", batchActive?"Filiais / Qtde.":"Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
+              <thead role="rowgroup" className="sticky top-0 z-[1] bg-background shadow-sm"><tr role="row">{["Código / Item", "Marca", "Unidade", "Qtde. pedido", "Preço unitário", "Preço total", "Ação"].map(label =>
                 <th role="columnheader" key={label} scope="col" className="px-2 py-1.5">{label}</th>)}</tr></thead>
-              <tbody role="rowgroup">{entries.length===0&&<tr role="row" className="novo-pedido-empty-row"><td role="cell" colSpan={7}>
+              <tbody role="rowgroup">{displayedEntries.length===0&&<tr role="row" className="novo-pedido-empty-row"><td role="cell" colSpan={7}>
                 <div className="novo-pedido-empty">
                   <PackageSearch size={21} aria-hidden="true"/>
                   <div><p className="font-semibold text-foreground">Nenhum item no pedido</p><p>Selecione um produto ou serviço no catálogo.</p></div>
                 </div>
-              </td></tr>}{entries.map(({p, qty, quote}) => {
+              </td></tr>}{displayedEntries.map(({p, qty, quote, cost}) => {
                 const code = p.produto_cod
-                const batchLineTotal=batchPlan.ok?batchPlan.orders.reduce((sum,o)=>{
-                  const allocated=o.items.find(i=>i.code===code)
-                  return sum+(allocated?purchaseBatchLineCents(allocated.qty,num(costs[code]??p.ultimo_custo)??0,pct):0)
-                },0)/100:null
-                const place=batchSelected.map(b=>[b,Number(batchQty[code]?.[b]??0)] as const).filter(([,v])=>v>0)
-                return <Fragment key={code}><tr role="row" onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
+                const branchQty=Number(batchQty[code]?.[entryBranch])
+                const batchLineTotal=batchActive&&cost!==null&&cost>0&&Number.isSafeInteger(branchQty)&&branchQty>0&&validDiscount?purchaseBatchLineCents(branchQty,cost,pct)/100:null
+                return <tr role="row" key={code} onFocus={() => setInspectedCode(code)} onClick={() => setInspectedCode(code)}>
                   <th role="rowheader" scope="row" className="px-2 py-1.5">
                     <button type="button" onClick={() => setInspectedCode(code)} aria-pressed={inspected?.p.produto_cod === code}
                       className="text-left hover:underline"><span className="block text-cyan-200">{code}</span>{p.descricao}{purchaseCatalogExpenseKind(p)&&<span className="ml-2 whitespace-nowrap text-[10px] font-semibold text-primary">{purchaseCatalogExpenseKind(p)}</span>}</button>
                   </th>
                   <td role="cell" data-mobile-label="Marca" className="px-2 py-1.5">{p.marca || "—"}</td>
                   <td role="cell" data-mobile-label="Unidade" className="px-2 py-1.5 text-muted-foreground"><span title="A unidade oficial ainda não está disponível no cadastro">Sem unidade cadastrada</span></td>
-                  <td role="cell" data-mobile-label={batchActive?"Filiais / quantidade":"Quantidade"} className="px-2 py-1.5">{batchActive?<button type="button" aria-expanded={batchEditor===code} aria-label={"Editar filiais de "+code}
-                    className="novo-pedido-batch-count rounded-md border px-2 py-1 text-left text-xs font-semibold" onClick={()=>setBatchEditor(previous=>previous===code?null:code)}>{place.length?place.map(([b,v],index)=><span className="inline-block whitespace-nowrap" key={b}>{index>0?" · ":""}{b} {v}</span>):"Definir"} ▾</button>:<input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
-                    value={quantities[code] ?? ""} onChange={event => setQuantities(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-20 px-2" />}</td>
+                  <td role="cell" data-mobile-label="Quantidade" className="px-2 py-1.5"><input ref={node => { if (node) qtyInputs.current.set(code,node); else qtyInputs.current.delete(code) }} aria-label={"Quantidade " + code} type="number" min="1" max="100000000" step="1"
+                    value={(batchActive?batchQty[code]?.[entryBranch]:quantities[code])??""} onChange={event=>{
+                     const v=event.target.value
+                     if(batchActive){setBatchQty(previous=>({...previous,[code]:{...previous[code],[entryBranch]:v}}));setBatchReview(false)}
+                     else setQuantities(previous=>({...previous,[code]:v}))
+                    }} className="erp-field !w-20 px-2" /></td>
                   <td role="cell" data-mobile-label="Preço unitário" className="px-2 py-1.5"><input aria-label={"Custo negociado " + code} type="number" min="0" step="any"
                     value={costs[code] ?? p.ultimo_custo ?? ""} onBlur={()=>setCheckPrices([code])} onChange={event => setCosts(previous => ({...previous, [code]: event.target.value}))} className="erp-field !w-24 px-2" />
+                    <PurchasePriceDifference price={costs[code]??p.ultimo_custo} reference={network.references?.[code]?.cost}/>
                     {priceWarning(code,costs[code]??p.ultimo_custo)&&<button type="button" className="block text-[11px] font-bold text-amber-800 underline" onClick={()=>setCheckPrices([code])}>Variação ≥ 10%</button>}</td>
                   <td role="cell" data-mobile-label="Total" className="px-2 py-1.5 text-right font-bold tabular-nums text-primary">{batchActive?(batchLineTotal!==null?money.format(batchLineTotal):"—"):(quote&&qty>0?money.format(quote.total):"—")}</td>
                   <td role="cell" className="px-2 py-1.5"><button type="button" onClick={() => removeProduct(code)} aria-label={"Remover " + code}
                     className="rounded p-2 text-slate-400 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={16} /></button></td>
-                </tr>{batchActive&&batchEditor===code&&<tr role="row" className="novo-pedido-batch-edit"><td role="cell" colSpan={6}>
-                  <div className="flex flex-wrap gap-2"><span className="self-center font-semibold">Quantidade por filial</span>{batchBranches.filter(b=>batchSelected.includes(b.code)).map(b=><label key={b.code} className="grid gap-1 text-[11px] font-semibold">
-                    {b.name}<input type="number" min={0} max={100000000} step={1} aria-label={b.name+" · "+code} value={batchQty[code]?.[b.code]??""}
-                     className="erp-field !w-24 px-2" placeholder="0" onChange={event=>{const value=event.target.value;setBatchQty(previous=>({...previous,[code]:{...previous[code],[b.code]:value}}));setBatchReview(false)}}/>
-                  </label>)}</div>
-                </td></tr>}</Fragment>
+                </tr>
               })}</tbody>
             </table>
           </div>
@@ -1111,11 +1160,11 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
               <div><dt>Última compra da rede</dt><dd className="font-bold">{(()=>{const info=network.references?.[inspected.p.produto_cod];return info?money.format(info.cost)+" · "+info.date.split("-").reverse().join("/"):network.loading?"Consultando…":network.failed?"Consulta indisponível":"Sem compra registrada"})()}</dd></div>
             </dl>
             {purchaseCatalogExpenseKind(inspected.p)?<p className="mt-2 text-xs text-muted-foreground">Item de despesa, sem controle de estoque nesta tela.</p>:<dl className="mt-2 space-y-1.5 text-xs">
-              <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Pedidos pendentes</dt><dd>{entryBranch!==branch||inspected.pending === null ? "—" : qtyFmt.format(inspected.pending)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Custo de referência do catálogo</dt><dd>{num(inspected.p.ultimo_custo) === null ? "—" : money.format(safe(inspected.p.ultimo_custo))}</dd></div>
               <div className="flex justify-between gap-2"><dt>Vendas em 30 dias</dt><dd>{itemHistory?.sales != null ? qtyFmt.format(itemHistory.sales) : "—"}</dd></div>
             </dl>}
-            {!purchaseCatalogExpenseKind(inspected.p)&&<PurchaseItemInsights code={inspected.p.produto_cod} branch={branch} target={inspected.target} quantity={!batchActive?inspected.qty:null} quantitiesByBranch={batchActive?(batchQty[inspected.p.produto_cod]??{}):undefined} branches={batchActive?batchBranches.filter(b=>batchSelected.includes(b.code)):undefined}/>}
+            {!purchaseCatalogExpenseKind(inspected.p)&&<PurchaseItemInsights showSuggestion code={inspected.p.produto_cod} branch={entryBranch} target={entryBranch===branch?inspected.target:null} quantity={batchActive?num(batchQty[inspected.p.produto_cod]?.[entryBranch]):inspected.qty}/>}
             {!purchaseCatalogExpenseKind(inspected.p)&&itemHistory?.failed && <p className="mt-2 text-xs">Histórico da filial indisponível.</p>}
           </aside>}
           </div>
@@ -1132,7 +1181,7 @@ export function AtendimentoFornecedor({products,branch,baseDate,drafts,ddeMetas,
     <footer className="erp-surface novo-pedido-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
       {batchActive?<><div><p className="text-xs">Resumo do envio por filial</p><strong>{batchPlan.ok?batchPlan.orders.length+" pedidos · "+money.format(batchPlan.total):"Confira a distribuição"}</strong></div>
        <div className="flex flex-wrap gap-2">{batchReview?<><button type="button" onClick={()=>setBatchReview(false)} className="rounded-md border px-3 py-2 text-xs font-bold">Voltar</button><button type="button" onClick={()=>void sendBatch()} disabled={!batchCanSubmit||saving} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{saving?"Enviando…":"Confirmar envio para revisão"}</button></>:
-        <button type="button" onClick={()=>setBatchReview(true)} disabled={!batchCanSubmit||saving} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Conferir e enviar {batchPlan.ok?batchPlan.orders.length+" pedidos":"pedidos"}</button>}</div>
+        <button type="button" onClick={()=>{setBatchReview(true);setOrderTab("conferencia")}} disabled={!batchCanSubmit||saving} className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Conferir e enviar {batchPlan.ok?batchPlan.orders.length+" pedidos":"pedidos"}</button>}</div>
        {batchPlan.ok&&<div className="basis-full rounded border bg-muted/40 p-2 text-xs" aria-label={batchReview?"Confirmação dos pedidos":"Totais por filial"}>{batchPlan.orders.map(o=><span key={o.branch} className="mr-4 inline-block"><strong>{batchBranches.find(b=>b.code===o.branch)?.name??o.branch}</strong> · {money.format(o.total)}</span>)}{batchReview&&<><p>Um pedido por filial, todos para revisão do Master.</p>{deliveryAddresses&&<ul aria-label="Endereços do envio" className="mt-1 max-h-24 space-y-1 overflow-y-auto">{batchPlan.orders.map(o=><li key={o.branch}><strong>{branchName(o.branch)}:</strong> {deliveryAddresses[o.branch]}</li>)}</ul>}</>}</div>}
        </>:<><div><p className="text-xs">{chosen.length} produto(s) · Total negociado</p><strong className="tabular-nums">{invalid ? "—" : money.format(amount)}</strong></div>
       <div className="flex flex-wrap gap-2">

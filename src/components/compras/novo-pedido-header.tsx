@@ -11,7 +11,7 @@ type Props={
 }
 
 export function NovoPedidoHeader({selection,branches,onApply,syncing=false,outOfDate=false}:Props){
- const explanation=selection.length>1?"Um pedido por filial. Informe as quantidades de cada loja nos itens.":selection[0]==="REDE"?"Um pedido com rateio entre as lojas.":"Um pedido para "+(branches.find(b=>b.code===selection[0])?.name??selection[0])+"."
+ const explanation=selection.length>1?"Um pedido por filial. Adicione os itens de cada loja na aba da filial.":selection[0]==="REDE"?"Um pedido com rateio entre as lojas.":"Um pedido para "+(branches.find(b=>b.code===selection[0])?.name??selection[0])+"."
  return <header className="erp-surface shrink-0 rounded-lg border px-3 py-2">
   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
    <h1 className="text-sm font-bold text-foreground">Novo pedido de compra</h1>

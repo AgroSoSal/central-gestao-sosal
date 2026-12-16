@@ -19,8 +19,8 @@ describe("destino do pedido",()=>{
  })
 })
 
-it("mantém Cassilândia como destino individual sem entrar no rateio ou lote", () => {
- expect(togglePurchaseDestination(["BDS","CG"],"CASSILANDIA")).toEqual(["CASSILANDIA"])
- expect(togglePurchaseDestination(["CASSILANDIA"],"CG")).toEqual(["CG"])
+it("permite Cassilândia em lote sem misturar com Rede e rateio", () => {
+ expect(togglePurchaseDestination(["BDS","CG"],"CASSILANDIA")).toEqual(["BDS","CG","CASSILANDIA"])
+ expect(togglePurchaseDestination(["CASSILANDIA"],"CG")).toEqual(["CASSILANDIA","CG"])
  expect(togglePurchaseDestination(["CASSILANDIA"],"CASSILANDIA")).toEqual([])
 })

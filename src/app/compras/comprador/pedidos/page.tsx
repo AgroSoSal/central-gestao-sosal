@@ -1,2 +1,4 @@
-import { WebOrdersList } from "@/components/compras/web-orders-list"
-export default function Page({searchParams}:{searchParams:Promise<{filial?:string;situacao?:string;busca?:string}>}){return <WebOrdersList searchParams={searchParams} buyerPreview/>}
+import {SharedWebHistory,type SharedWebHistoryParams} from "@/components/compras/shared-web-history"
+export default function Page({searchParams}:{searchParams:Promise<SharedWebHistoryParams>}){
+ return <SharedWebHistory searchParams={searchParams} buyerRoute/>
+}

@@ -1,0 +1,17 @@
+import {expect,it} from "vitest"
+import {sharedSiscomStatus,canMarkSiscomEntry,historyCursor} from "./shared-web-history"
+it("só dá o controle para a conta autorizada e em pedido já aprovado sem vínculo",()=>{
+ expect(canMarkSiscomEntry(true,"AUTORIZADO_SISCOM",null)).toBe(true)
+ for(const state of ["EM_REVISAO","CANCELADO","VINCULADO_SISCOM","REPROVADO"])expect(canMarkSiscomEntry(true,state,null)).toBe(false)
+ expect(canMarkSiscomEntry(false,"AUTORIZADO_SISCOM",null)).toBe(false)
+ expect(canMarkSiscomEntry(true,"AUTORIZADO_SISCOM","9704")).toBe(false)
+})
+it("separa conferência manual do vínculo confirmado",()=>{
+ expect(sharedSiscomStatus("AUTORIZADO_SISCOM",null,null)).toBe("Não conferido")
+ expect(sharedSiscomStatus("AUTORIZADO_SISCOM",false,null)).toBe("Não digitado")
+ expect(sharedSiscomStatus("AUTORIZADO_SISCOM",true,null)).toBe("Digitado (manual)")
+ expect(sharedSiscomStatus("VINCULADO_SISCOM",false,"9704")).toBe("Vinculado ao SISCOM")
+ expect(sharedSiscomStatus("EM_REVISAO",null,null)).toBe("Aguardando aprovação")
+ expect(historyCursor("34")).toBe(34)
+ expect(historyCursor("-34")).toBeNull()
+})

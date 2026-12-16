@@ -5,6 +5,7 @@ import Link from "next/link"
 import {connection} from "next/server"
 import {ArrowLeft} from "lucide-react"
 import {ComprasLogin} from "@/components/compras/compras-auth"
+import {ReviewItemConsultation} from "@/components/compras/review-item-consultation"
 import {CommercialDecisionForm} from "@/components/compras/commercial-decision-form"
 import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
@@ -90,7 +91,7 @@ type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
 async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
  if(quote.filial===CASSILANDIA_PURCHASE_BRANCH)return <section className="erp-surface rounded-xl border p-4">
   <h2 className="font-bold">Itens do pedido</h2><p className="mt-1 text-xs text-muted-foreground">Cassilândia ainda não tem estoque, curva ABC ou DDE integrados.</p>
-  <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{i.produto_codigo} · {i.descricao||"Item do pedido"}</span><span>{num(reviewNumber(i.quantidade))} un. · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%</span></li>)}</ul>
+  <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span><ReviewItemConsultation code={i.produto_codigo} description={i.descricao||i.produto_codigo} branch={quote.filial} target={null} unitCost={reviewNumber(i.custo_unitario)}/> <span className="text-muted-foreground">· {i.produto_codigo}</span></span><span>{num(reviewNumber(i.quantidade))} un. · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%</span></li>)}</ul>
  </section>
  const {base,month}=needDates()
  const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
@@ -119,12 +120,12 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
     const target=reviewTarget(targets.get(item.produto_codigo),configuredByCode.get(item.produto_codigo),month)
     const dde=reviewCoverage(stock,sales,90,target.days)
     const curve=abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"
-    return <tr role="row" key={item.produto_codigo+"-"+i} className="border-t"><th role="rowheader" scope="row" className="p-3">{item.descricao||item.produto_codigo}<span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
+    return <tr role="row" key={item.produto_codigo+"-"+i} className="border-t"><th role="rowheader" scope="row" className="p-3"><ReviewItemConsultation code={item.produto_codigo} description={item.descricao||item.produto_codigo} branch={quote.filial} target={target.days} unitCost={reviewNumber(item.custo_unitario)} referenceCost={reviewNumber(r?.ultimo_custo)} pending={reviewNumber(r?.pedido_pendente_qtde)}/><span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
      <td role="cell" data-mobile-label="Quantidade" className="p-3 tabular-nums">{num(reviewNumber(item.quantidade))}</td><td role="cell" data-mobile-label="Preço unitário" className="p-3 tabular-nums">{price(item.custo_unitario)}</td><td role="cell" data-mobile-label="Desconto" className="p-3 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
-     <td role="cell" data-mobile-label="Estoque" className="p-3 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">Sem registro</span>:num(stock)}</td><td role="cell" data-mobile-label="Curva ABC" className="p-3">{curve==="—"?<span className="text-xs text-muted-foreground">Sem classificação</span>:curve}</td>
-     <td role="cell" data-mobile-label="DDE / Meta" className="whitespace-nowrap p-3 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">DDE indisponível</span>:num(dde.days)+" dias"}<span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td role="cell" data-mobile-label="Cobertura" className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
+     <td role="cell" data-mobile-label="Estoque" className="p-3 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">{stocks.error&&!comparable?"Consulta indisponível":"Sem registro na coleta"}</span>:num(stock)}</td><td role="cell" data-mobile-label="Curva ABC" className="p-3">{curve==="—"?<span className="text-xs text-muted-foreground">{abcOk?"Sem classificação":"Base ABC indisponível"}</span>:curve}</td>
+     <td role="cell" data-mobile-label="DDE / Meta" className="whitespace-nowrap p-3 tabular-nums">{dde.days===null?<span className="text-xs text-muted-foreground">{sales===0?"Sem giro no período":"DDE indisponível"}</span>:num(dde.days)+" dias"}<span className="block text-xs text-muted-foreground">{target.days===null?"Sem meta cadastrada":(target.reference?"Meta cadastrada: ":"Meta do plano: ")+num(target.days)+" dias"}</span></td><td role="cell" data-mobile-label="Cobertura" className="p-3"><span className={"inline-block rounded-full border px-2 py-1 text-xs font-semibold "+reviewTone[dde.tone]}>{dde.label}</span></td></tr>
    })}</tbody>
   </table></div>
-  <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou até 15 dias abaixo da meta. Sem giro apurado ou sem meta (exceto ruptura) não recebe cor. A meta cadastrada é a referência mensal, usada quando o plano não retorna um valor. Serviços não têm cobertura de estoque.</p>
+  <p className="border-t p-3 text-xs text-muted-foreground">Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou cobertura de até 15 dias quando abaixo da meta. Sem giro apurado ou sem meta (exceto ruptura) não recebe cor. A meta cadastrada é a referência mensal, usada quando o plano não retorna um valor. Serviços não têm cobertura de estoque.</p>
  </section>
 }

@@ -47,3 +47,9 @@ describe("dados parciais na revisão de compras",()=>{
   expect(reviewTarget(null,{days:246,month:"2026-11-01"},"2026-12-01").days).toBeNull()
  })
 })
+
+it("distingue estoque não recebido, giro inexistente e consulta indisponível",()=>{
+ expect(reviewCoverage(null,0,90,null).label).toBe("Sem estoque registrado")
+ expect(reviewCoverage(10,null,90,null).label).toBe("Giro indisponível")
+ expect(reviewCoverage(10,0,90,null).label).toBe("Sem giro no período")
+})

@@ -16,7 +16,8 @@ export const reviewNumber=(v:unknown):number|null=>
  (typeof v==="number"||typeof v==="string"&&v.trim()!=="")&&Number.isFinite(Number(v))?Number(v):null
 
 export function reviewCoverage(stock:number|null,sales:number|null,period:number,target:number|null):{days:number|null;tone:keyof typeof reviewTone;label:string}{
- if(stock===null||sales===null||period<=0)return {days:null,tone:"neutral",label:"Dados indisponíveis"}
+ if(stock===null)return {days:null,tone:"neutral",label:"Sem estoque registrado"}
+ if(sales===null||period<=0)return {days:null,tone:"neutral",label:"Giro indisponível"}
  if(sales<=0)return {days:null,tone:"neutral",label:"Sem giro no período"}
  const days=Math.max(0,stock)*period/sales
  if(stock<=0)return {days,tone:"red",label:"Ruptura"}

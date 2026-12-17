@@ -11,6 +11,8 @@ import {purchaseTiedSaleLabel} from "@/domains/compras/domain/purchase-tied-sale
 import {PurchasePriceDifference} from "@/components/compras/purchase-price-difference"
 import {parseNetworkPurchaseReferences} from "@/domains/compras/domain/purchase-network-reference"
 import {ReviewItemConsultation} from "@/components/compras/review-item-consultation"
+import {CommercialReviewAdviceCard} from "@/components/compras/commercial-review-advice-card"
+import {buildCommercialReviewAdvice,type ReviewAdviceItem} from "@/domains/compras/domain/commercial-review-advice"
 import {CommercialDecisionForm} from "@/components/compras/commercial-decision-form"
 import {PurchasePageLoading} from "@/components/compras/purchase-page-loading"
 import {createSupabaseServerClient} from "@/lib/supabase/server"
@@ -61,6 +63,7 @@ async function Content({params,searchParams}:PageProps){
  const historyOk=!history.error&&Array.isArray(history.data)
  const revisions=historyOk?history.data as Revision[]:[]
  const latest=revisions[0]
+ const pendingReview=historyOk&&latest?.estado==="EM_REVISAO"
  const portalNumber=purchasePortalNumbers(!numbers.error?numbers.data:null).get(p_id)
  const first=quote.itens[0]
  const reportedCosts=declaredCostRows(first.cabecalho_web)
@@ -83,7 +86,7 @@ async function Content({params,searchParams}:PageProps){
    {!!reportedCosts.length&&<dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Impostos e frete informados">{reportedCosts.map(cost=><div key={cost.key}><dt className="inline text-muted-foreground">{cost.label}: </dt><dd className="inline font-semibold">{cost.value}</dd></div>)}</dl>}
    {quote.observacao&&<p className="mt-1 text-xs"><strong>Observação:</strong> {quote.observacao}</p>}
   </header>
-  <Suspense fallback={<PurchasePageLoading label="Consultando estoque, curva e cobertura…"/>}><ReviewItems client={client} quote={quote}/></Suspense>
+  <Suspense fallback={<PurchasePageLoading label="Consultando estoque, curva e cobertura…"/>}><ReviewItems client={client} quote={quote} showAdvice={pendingReview} purpose={finalidade} costCenter={typeof head.centro_custo==="string"?head.centro_custo:undefined}/></Suspense>
   {quote.filial==="REDE"&&<section className="erp-surface rounded-lg border px-3 py-2">
    <h2 className="font-bold">Rateio por filial</h2>
    <ul className="mt-2 space-y-1 text-sm">{quote.itens.map((item,i)=><li key={item.produto_codigo+"-"+i}><strong>{item.produto_codigo}</strong>: {Array.isArray(item.rateio_filiais)&&item.rateio_filiais.length===6?item.rateio_filiais.map((v,index)=>{const qtd=reviewNumber(v);return qtd!==null&&qtd>0?["BDS","CG","RIO","CX","PG","AN"][index]+" "+num(qtd):null}).filter(Boolean).join(" · ")||"Não informado":"Não informado"}</li>)}</ul>
@@ -99,16 +102,25 @@ async function Content({params,searchParams}:PageProps){
  </main>
 }
 type Client=NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>
-async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
+async function ReviewItems({client,quote,showAdvice,purpose,costCenter}:{client:Client;quote:Quote;showAdvice:boolean;purpose:string;costCenter?:string}){
+ const advicePanel=(items:ReviewAdviceItem[])=>showAdvice?<CommercialReviewAdviceCard
+  advice={buildCommercialReviewAdvice({items,scope:quote.filial,purpose,costCenter,delivery:quote.itens[0]?.chegada_prevista})}
+  branch={purchaseBranchLabel(quote.filial)} multiple={items.length>1}/>:null
+ const adviceItem=(item:Item,lastPrice:number|null,metrics:Partial<ReviewAdviceItem>={}):ReviewAdviceItem=>({
+  code:item.produto_codigo,label:item.descricao||item.produto_codigo,quantity:reviewNumber(item.quantidade),
+  price:reviewNumber(item.custo_unitario),lastPrice,stock:null,dde:null,projected:null,target:null,pending:null,service:false,...metrics,
+ })
  const codes=[...new Set(quote.itens.map(i=>i.produto_codigo))].filter(s=>/^[A-Za-z0-9._-]{1,60}$/.test(s))
  const referenceRequest=codes.length?client.rpc("compras_ultimas_compras_rede",{p_filial:quote.filial,p_codigos:codes}):Promise.resolve(null)
  if(quote.filial===CASSILANDIA_PURCHASE_BRANCH){
  const result=await referenceRequest
  const prices=result&&!result.error?parseNetworkPurchaseReferences(result.data,codes):null
- return <section className="erp-surface rounded-lg border px-3 py-2">
+ return <><section className="erp-surface rounded-lg border px-3 py-2">
   <h2 className="font-bold">Itens do pedido</h2><p className="mt-1 text-xs text-muted-foreground">Cassilândia ainda não tem estoque, curva ABC ou DDE integrados.</p>
   <ul className="mt-3 divide-y">{quote.itens.map((i,j)=><li key={i.produto_codigo+"-"+j} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span><ReviewItemConsultation code={i.produto_codigo} description={i.descricao||i.produto_codigo} branch={quote.filial} target={null} unitCost={reviewNumber(i.custo_unitario)} quantity={reviewNumber(i.quantidade)} unit={i.unidade_medida}/> <span className="text-muted-foreground">· {i.produto_codigo}</span></span><span>{num(reviewNumber(i.quantidade))}{i.unidade_medida?" "+i.unidade_medida:""} · {price(i.custo_unitario)} / un. · Desc.: {num(reviewNumber(i.desconto_percentual))}%<PurchasePriceDifference price={i.custo_unitario} reference={prices?.[i.produto_codigo]?.cost}/></span></li>)}</ul>
  </section>
+ {advicePanel(quote.itens.map(i=>adviceItem(i,prices?.[i.produto_codigo]?.cost??null)))}
+ </>
  }
  const {base,month}=needDates()
  const [raw,stocks,configured,referencePrices]=await Promise.all([
@@ -127,11 +139,7 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
  const need=raw&&source&&byCode.size?await loadPurchaseNeeds(client,quote.filial,base,month,codes,raw,AbortSignal.timeout(4500)).catch(()=>null):null
  const targets=new Map(need?.state==="ready"?need.rows.map(r=>[r.product.produto_cod,r.target]):[])
  const configuredByCode=new Map<string,{days:unknown;month:unknown}>(!configured?.error&&Array.isArray(configured?.data)?configured.data.map(r=>[String(r.produto_codigo),{days:r.dde_meta,month:r.competencia}]):[])
- return <section className="erp-surface overflow-hidden rounded-xl border">
-  <header className="px-3 py-2"><h2 className="font-bold">Itens e cobertura de estoque</h2><p className="mt-1 text-xs text-muted-foreground">Posição da filial do pedido · DDE físico pelo giro dos últimos 90 dias · Curva ABC histórica por filial · Base {base.split("-").reverse().join("/")}</p></header>
-  <div className="overflow-x-auto"><table role="table" className="mobile-review-table mobile-review-items erp-table w-full min-w-[780px] text-left text-sm">
-   <thead role="rowgroup"><tr role="row">{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE atual → após receber","Cobertura"].map(v=><th key={v} scope="col" className="px-3 py-2">{v}</th>)}</tr></thead>
-   <tbody role="rowgroup">{quote.itens.map((item,i)=>{
+ const rows=quote.itens.map(item=>{
     const r=byCode.get(item.produto_codigo)
     const sales=abcOk?reviewNumber(r?.venda_qtde_90d):null
     const stock=reviewStock(byStock.get(item.produto_codigo),r?.estoque_qtde,comparable&&sales!==null&&sales>0)
@@ -139,6 +147,13 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
     const dde=reviewCoverage(stock,sales,90,target.days)
     const projected=projectedReviewDde(stock,sales,90,reviewNumber(item.quantidade))
     const curve=abcOk?reviewCurves(r?.curvas_filiais,quote.filial):"—"
+    return {item,r,sales,stock,target,dde,projected,curve}
+ })
+ return <><section className="erp-surface overflow-hidden rounded-xl border">
+  <header className="px-3 py-2"><h2 className="font-bold">Itens e cobertura de estoque</h2><p className="mt-1 text-xs text-muted-foreground">Posição da filial do pedido · DDE físico pelo giro dos últimos 90 dias · Curva ABC histórica por filial · Base {base.split("-").reverse().join("/")}</p></header>
+  <div className="overflow-x-auto"><table role="table" className="mobile-review-table mobile-review-items erp-table w-full min-w-[780px] text-left text-sm">
+   <thead role="rowgroup"><tr role="row">{["Produto / serviço","Qtd. pedida","Preço unitário","Desc.","Estoque atual","Curva ABC","DDE atual → após receber","Cobertura"].map(v=><th key={v} scope="col" className="px-3 py-2">{v}</th>)}</tr></thead>
+   <tbody role="rowgroup">{rows.map(({item,r,sales,stock,target,dde,projected,curve},i)=>{
     return <tr role="row" key={item.produto_codigo+"-"+i} className="border-t"><th role="rowheader" scope="row" className="px-3 py-2"><ReviewItemConsultation code={item.produto_codigo} description={item.descricao||item.produto_codigo} branch={quote.filial} target={target.days} unitCost={reviewNumber(item.custo_unitario)} referenceCost={reviewNumber(r?.ultimo_custo)} pending={reviewNumber(r?.pedido_pendente_qtde)} quantity={reviewNumber(item.quantidade)} unit={item.unidade_medida}/><span className="block text-xs font-normal text-muted-foreground">{item.produto_codigo}</span></th>
      <td role="cell" data-mobile-label="Quantidade" className="px-3 py-2 tabular-nums">{num(reviewNumber(item.quantidade))}{item.unidade_medida?" "+item.unidade_medida:""}</td><td role="cell" data-mobile-label="Preço unitário" className="px-3 py-2 tabular-nums">{price(item.custo_unitario)}<PurchasePriceDifference price={item.custo_unitario} reference={prices?.[item.produto_codigo]?.cost}/></td><td role="cell" data-mobile-label="Desconto" className="px-3 py-2 tabular-nums">{item.desconto_percentual==null?"—":num(reviewNumber(item.desconto_percentual))+"%"}</td>
      <td role="cell" data-mobile-label="Estoque" className="px-3 py-2 tabular-nums">{stock===null?<span className="text-xs text-muted-foreground">{stocks.error&&!comparable?"Consulta indisponível":"Sem registro na coleta"}</span>:num(stock)}</td><td role="cell" data-mobile-label="Curva ABC" className="px-3 py-2">{curve==="—"?<span className="text-xs text-muted-foreground">{abcOk?"Sem classificação":"Base ABC indisponível"}</span>:curve}</td>
@@ -147,4 +162,10 @@ async function ReviewItems({client,quote}:{client:Client;quote:Quote}){
   </table></div>
   <details className="border-t px-3 py-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Como a cobertura é calculada</summary><p>O DDE após receber considera apenas a quantidade deste pedido. Verde: meta atendida. Amarelo: abaixo da meta. Vermelho: ruptura ou cobertura de até 15 dias quando abaixo da meta. Sem giro apurado ou sem meta (exceto ruptura) não recebe cor. A meta cadastrada é a referência mensal, usada quando o plano não retorna um valor. Serviços não têm cobertura de estoque.</p></details>
  </section>
+ {advicePanel(rows.map(({item,r,stock,target,dde,projected})=>adviceItem(item,prices?.[item.produto_codigo]?.cost??null,{
+  stock,target:target.days,dde:dde.days,projected,
+  pending:reviewNumber(r?.pedido_pendente_qtde),
+  service:r?.grupo_subgrupo==="SERVIÇOS"||r?.grupo_subgrupo==="MATERIAIS DE DESPESA",
+ })))}
+ </>
 }
